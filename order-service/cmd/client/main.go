@@ -13,8 +13,9 @@ import (
 )
 
 func main() {
-	log.Println("[Client] Connecting to gRPC server at localhost:50051...")
-	conn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	target := "passthrough:///127.0.0.1:50051"
+	log.Printf("[Client] Connecting to gRPC server at %s...\n", target)
+	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		log.Fatalf("[Client] Failed to connect: %v", err)
 	}
