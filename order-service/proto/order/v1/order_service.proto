@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package order.v1;
+
+option go_package = "routeforce/order-service/gen/proto/order/v1;orderv1";
+
+service OrderService {
+  rpc CreateOrder (CreateOrderRequest) returns (CreateOrderResponse);
+  rpc GetOrder (GetOrderRequest) returns (OrderResponse);
+  rpc SyncOfflineData (SyncDataRequest) returns (SyncDataResponse);
+}
+
+message OrderItemInput {
+  string product_id = 1;
+  int32 qty = 2;
+  string notes = 3;
+}
+
+message CreateOrderRequest {
+  string store_id = 1;
+  string sales_rep_id = 2;
+  string visit_id = 3;
+  repeated OrderItemInput items = 4;
+  string channel = 5; // "field_visit" | "self_order"
+}
+
+message CreateOrderResponse {
+  string order_id = 1;
+  string status = 2;
+}
+
+message GetOrderRequest {
+  string order_id = 1;
+}
+
+message OrderItemOutput {
+  string id = 1;
+  string product_id = 2;
+  int32 qty = 3;
+  double price_at_order = 4;
+  string notes = 5;
+}
+
+message OrderResponse {
+  string id = 1;
+  string store_id = 2;
+  string sales_rep_id = 3;
+  string visit_id = 4;
+  string channel = 5;
+  string status = 6;
+  string payment_status = 7;
+  double total_amount = 8;
+  string created_at = 9;
+  repeated OrderItemOutput items = 10;
+}
+
+message SyncDataRequest {
+  string device_id = 1;
+  repeated CreateOrderRequest orders = 2;
+}
+
+message SyncDataResponse {
+  repeated string synced_order_ids = 1;
+}
