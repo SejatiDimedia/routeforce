@@ -18,8 +18,11 @@ import (
 
 	orderv1 "routeforce/order-service/gen/proto/order/v1"
 	grpcadapter "routeforce/order-service/internal/adapter/inbound/grpc"
+	httpadapter "routeforce/order-service/internal/adapter/inbound/http"
+	jwtadapter "routeforce/order-service/internal/adapter/outbound/jwt"
 	postgresadapter "routeforce/order-service/internal/adapter/outbound/postgres"
 	"routeforce/order-service/internal/application"
+	"routeforce/order-service/internal/domain"
 )
 
 func getEnv(key, defaultVal string) string {
@@ -35,6 +38,7 @@ func main() {
 	dbURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/routeforce?sslmode=disable")
 	grpcPort := getEnv("GRPC_PORT", "50051")
 	httpPort := getEnv("HTTP_PORT", "8081")
+	jwtSecret := getEnv("JWT_SECRET", "routeforce-super-secret-jwt-key-for-development")
 
 	// Connect to PostgreSQL with exponential backoff retry
 	var db *sql.DB
@@ -58,14 +62,20 @@ func main() {
 	defer db.Close()
 
 	// Dependency Injection (Hexagonal Architecture wiring)
-	// Outbound adapter
+	// Outbound adapters
 	orderRepo := postgresadapter.NewOrderRepository(db)
+	staffRepo := postgresadapter.NewStaffPostgresRepository(db)
+	storeRepo := postgresadapter.NewStorePostgresRepository(db)
+	tokenService := jwtadapter.NewTokenService(jwtSecret)
 
-	// Application Use Case (depends on domain interfaces)
+	// Application Use Cases
 	createOrderUseCase := application.NewCreateOrderUseCase(orderRepo, orderRepo)
+	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
+	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)
 
-	// Inbound gRPC Adapter
+	// Inbound Adapters
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
+	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
 
 	// gRPC Server setup
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%s", grpcPort))
@@ -77,8 +87,10 @@ func main() {
 	orderv1.RegisterOrderServiceServer(grpcServer, orderServer)
 	reflection.Register(grpcServer) // Enable gRPC server reflection for grpcurl / testing
 
-	// HTTP Server setup (health checks & readiness)
+	// HTTP Server & Routes setup (REST API & RBAC Middleware)
 	httpMux := http.NewServeMux()
+
+	// 1. Healthcheck
 	httpMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -88,6 +100,21 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"healthy"}`))
 	})
+
+	// 2. Auth routes
+	httpMux.HandleFunc("/api/v1/auth/login", authHandler.HandleLogin)
+
+	// 3. Protected Profile route (Any authenticated staff)
+	authMiddleware := httpadapter.AuthMiddleware(tokenService)
+	httpMux.Handle("/api/v1/staff/profile", authMiddleware(http.HandlerFunc(authHandler.HandleProfile)))
+
+	// 4. Protected Store Assignment (Supervisor & Owner only)
+	supervisorOwnerGuard := httpadapter.RequireRole(domain.RoleSupervisor, domain.RoleOwner)
+	httpMux.Handle("/api/v1/stores/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(authHandler.HandleAssignStore))))
+
+	// 5. Protected Routes Today (Sales Rep only)
+	salesRepGuard := httpadapter.RequireRole(domain.RoleSalesRep)
+	httpMux.Handle("/api/v1/routes/today", authMiddleware(salesRepGuard(http.HandlerFunc(authHandler.HandleRoutesToday))))
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),

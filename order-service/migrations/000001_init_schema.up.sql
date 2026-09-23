@@ -104,18 +104,35 @@ CREATE TABLE IF NOT EXISTS order_item (
 );
 
 -- Seed initial records for testing
+-- 1. Territories
 INSERT INTO territory (id, name)
-VALUES ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Wilayah Bandung Timur')
+VALUES 
+    ('a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Wilayah Bandung Timur'),
+    ('a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'Wilayah Bandung Barat')
 ON CONFLICT (id) DO NOTHING;
 
+-- 2. Staff (password: Password123! hashed with bcrypt)
 INSERT INTO staff (id, territory_id, name, email, password_hash, role)
-VALUES ('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Budi Sales', 'budi@routeforce.local', 'hash123', 'sales_rep')
-ON CONFLICT (id) DO NOTHING;
+VALUES 
+    ('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Budi Sales', 'sales@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'sales_rep'),
+    ('b1eebc99-9c0b-4ef8-bb6d-6bb9bd380a23', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Dedi Gudang', 'warehouse@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'warehouse_staff'),
+    ('b2eebc99-9c0b-4ef8-bb6d-6bb9bd380a24', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Siti Supervisor', 'supervisor@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'supervisor'),
+    ('b3eebc99-9c0b-4ef8-bb6d-6bb9bd380a25', NULL, 'Hendra Owner', 'owner@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'owner'),
+    ('b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26', 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'Agus Sales Barat', 'sales.west@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'sales_rep')
+ON CONFLICT (id) DO UPDATE SET 
+    email = EXCLUDED.email,
+    name = EXCLUDED.name,
+    password_hash = EXCLUDED.password_hash, 
+    role = EXCLUDED.role;
 
+-- 3. Stores
 INSERT INTO store (id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit)
-VALUES ('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22', 'Toko Berkah Jaya', 'Jl. Sukajadi No. 12, Bandung', -6.8912, 107.5982, 50000000)
+VALUES 
+    ('c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22', 'Toko Berkah Jaya', 'Jl. Sukajadi No. 12, Bandung', -6.8912, 107.5982, 50000000),
+    ('c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a34', 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26', 'Toko Mandiri Sejahtera', 'Jl. Raya Cimahi No. 88, Cimahi', -6.8821, 107.5432, 35000000)
 ON CONFLICT (id) DO NOTHING;
 
+-- 4. Product
 INSERT INTO product (id, sku, name, base_price, category, is_active)
 VALUES ('d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44', 'SKU-MGO-2L', 'Minyak Goreng Sania 2L', 38000, 'Sembako', TRUE)
 ON CONFLICT (id) DO NOTHING;
