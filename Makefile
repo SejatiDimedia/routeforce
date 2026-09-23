@@ -22,7 +22,11 @@ docker-logs:
 	docker compose logs -f
 
 test-create-order:
-	@echo "Sending CreateOrder request via grpcurl..."
-	grpcurl -plaintext \
+	@echo "Sending CreateOrder & GetOrder request via Go gRPC client..."
+	cd order-service && go run ./cmd/client/main.go
+
+test-create-order-grpcurl:
+	@echo "Sending CreateOrder request via grpcurl docker..."
+	docker run --rm --network host fullstorydev/grpcurl -plaintext \
 		-d '{"store_id":"c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33","sales_rep_id":"b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22","channel":"field_visit","items":[{"product_id":"d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44","qty":2,"notes":"Test order Phase 0"}]}' \
 		localhost:50051 order.v1.OrderService/CreateOrder
