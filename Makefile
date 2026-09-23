@@ -6,8 +6,8 @@ help:
 	@echo "  make docker-up    - Start infrastructure and services via Docker Compose"
 	@echo "  make docker-down  - Stop all running containers and remove volumes"
 	@echo "  make docker-logs  - Stream logs from Docker Compose"
-	@echo "  make test-create-order - Call gRPC CreateOrder using Go test client
-  make test-auth         - Run Phase 1 Auth & RBAC verification tests"
+	@echo "  make test-create-order - Call gRPC CreateOrder using Go test client"
+	@echo "  make test-auth         - Run Phase 1 Auth & RBAC verification tests"
 
 test:
 	@echo "Running order-service unit tests..."

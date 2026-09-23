@@ -119,7 +119,11 @@ VALUES
     ('b2eebc99-9c0b-4ef8-bb6d-6bb9bd380a24', 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'Siti Supervisor', 'supervisor@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'supervisor'),
     ('b3eebc99-9c0b-4ef8-bb6d-6bb9bd380a25', NULL, 'Hendra Owner', 'owner@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'owner'),
     ('b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26', 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a12', 'Agus Sales Barat', 'sales.west@routeforce.local', '$2a$10$nU9GZ1ypwBB/v5IbdK5lLuVzbqo3leKPYHgRvLxYi0ExrTwYs8Xp6', 'sales_rep')
-ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role;
+ON CONFLICT (id) DO UPDATE SET 
+    email = EXCLUDED.email,
+    name = EXCLUDED.name,
+    password_hash = EXCLUDED.password_hash, 
+    role = EXCLUDED.role;
 
 -- 3. Stores
 INSERT INTO store (id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit)
