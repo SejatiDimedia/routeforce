@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"time"
 )
 
 // OrderRepository defines the outbound port for persisting and retrieving orders.
@@ -13,4 +14,40 @@ type OrderRepository interface {
 // ProductPriceProvider defines the outbound port to retrieve the current base price of a product.
 type ProductPriceProvider interface {
 	GetPrice(ctx context.Context, productID string) (float64, error)
+}
+
+// StaffRepository defines the outbound port for staff data access.
+type StaffRepository interface {
+	FindByEmail(ctx context.Context, email string) (*Staff, error)
+	FindByID(ctx context.Context, id string) (*Staff, error)
+	Save(ctx context.Context, staff *Staff) error
+}
+
+// StoreRepository defines the outbound port for store data access.
+type StoreRepository interface {
+	FindByID(ctx context.Context, id string) (*Store, error)
+	FindBySalesRepID(ctx context.Context, salesRepID string) ([]*Store, error)
+	Save(ctx context.Context, store *Store) error
+}
+
+// TerritoryRepository defines the outbound port for territory data access.
+type TerritoryRepository interface {
+	FindByID(ctx context.Context, id string) (*Territory, error)
+	FindAll(ctx context.Context) ([]*Territory, error)
+	Save(ctx context.Context, territory *Territory) error
+}
+
+// TokenClaims represents the decrypted payload of a validated JWT.
+type TokenClaims struct {
+	StaffID     string
+	Email       string
+	Name        string
+	Role        StaffRole
+	TerritoryID *string
+}
+
+// TokenProvider defines the outbound port for JWT issuance and verification.
+type TokenProvider interface {
+	GenerateToken(staff *Staff, ttl time.Duration) (string, error)
+	ValidateToken(tokenString string) (*TokenClaims, error)
 }
