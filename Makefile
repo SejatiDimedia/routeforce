@@ -6,7 +6,8 @@ help:
 	@echo "  make docker-up    - Start infrastructure and services via Docker Compose"
 	@echo "  make docker-down  - Stop all running containers and remove volumes"
 	@echo "  make docker-logs  - Stream logs from Docker Compose"
-	@echo "  make test-create-order - Call gRPC CreateOrder using grpcurl"
+	@echo "  make test-create-order - Call gRPC CreateOrder using Go test client"
+	@echo "  make test-auth         - Run Phase 1 Auth & RBAC verification tests"
 
 test:
 	@echo "Running order-service unit tests..."
@@ -30,3 +31,8 @@ test-create-order-grpcurl:
 	docker run --rm --network host fullstorydev/grpcurl -plaintext \
 		-d '{"store_id":"c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33","sales_rep_id":"b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22","channel":"field_visit","items":[{"product_id":"d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44","qty":2,"notes":"Test order Phase 0"}]}' \
 		localhost:50051 order.v1.OrderService/CreateOrder
+
+test-auth:
+	@echo "Running Phase 1 Auth & RBAC verification tests..."
+	bash scripts/test_auth.sh
+
