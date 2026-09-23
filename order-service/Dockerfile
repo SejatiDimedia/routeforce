@@ -15,6 +15,9 @@ RUN go mod download
 # Copy application source code
 COPY . .
 
+# Ensure all dependencies and checksums are resolved
+RUN go mod tidy
+
 # Build static binary
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /bin/order-service ./cmd/main.go
 
