@@ -36,3 +36,8 @@ test-auth:
 	@echo "Running Phase 1 Auth & RBAC verification tests..."
 	bash scripts/test_auth.sh
 
+test-visit:
+	@echo "Running Phase 2 Visit & Check-in verification tests..."
+	bash scripts/test_visit.sh
+
+

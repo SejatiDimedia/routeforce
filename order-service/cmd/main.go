@@ -66,16 +66,21 @@ func main() {
 	orderRepo := postgresadapter.NewOrderRepository(db)
 	staffRepo := postgresadapter.NewStaffPostgresRepository(db)
 	storeRepo := postgresadapter.NewStorePostgresRepository(db)
+	visitRepo := postgresadapter.NewVisitPostgresRepository(db)
 	tokenService := jwtadapter.NewTokenService(jwtSecret)
 
 	// Application Use Cases
 	createOrderUseCase := application.NewCreateOrderUseCase(orderRepo, orderRepo)
 	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
 	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)
+	checkinVisitUseCase := application.NewCheckinVisitUseCase(visitRepo, storeRepo)
+	checkoutVisitUseCase := application.NewCheckoutVisitUseCase(visitRepo)
+	getVisitsUseCase := application.NewGetVisitsUseCase(visitRepo)
 
 	// Inbound Adapters
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
+	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 
 	// gRPC Server setup
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%s", grpcPort))
@@ -115,6 +120,11 @@ func main() {
 	// 5. Protected Routes Today (Sales Rep only)
 	salesRepGuard := httpadapter.RequireRole(domain.RoleSalesRep)
 	httpMux.Handle("/api/v1/routes/today", authMiddleware(salesRepGuard(http.HandlerFunc(authHandler.HandleRoutesToday))))
+
+	// 6. Protected Visit & Check-in routes
+	httpMux.Handle("/api/v1/visits/checkin", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleCheckin))))
+	httpMux.Handle("/api/v1/visits/today", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleGetTodayVisits))))
+	httpMux.Handle("/api/v1/visits/", authMiddleware(http.HandlerFunc(visitHandler.HandleVisitRoute)))
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),
