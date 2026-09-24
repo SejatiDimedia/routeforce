@@ -37,6 +37,15 @@ type TerritoryRepository interface {
 	Save(ctx context.Context, territory *Territory) error
 }
 
+// VisitRepository defines the outbound port for visit persistence and retrieval.
+type VisitRepository interface {
+	Save(ctx context.Context, visit *Visit) error
+	FindByID(ctx context.Context, id string) (*Visit, error)
+	FindBySalesRepAndDate(ctx context.Context, salesRepID string, date time.Time) ([]*Visit, error)
+	FindActiveBySalesRep(ctx context.Context, salesRepID string) (*Visit, error)
+}
+
+
 // TokenClaims represents the decrypted payload of a validated JWT.
 type TokenClaims struct {
 	StaffID     string
