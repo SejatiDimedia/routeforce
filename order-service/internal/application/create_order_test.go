@@ -33,6 +33,18 @@ func (m *MockOrderRepository) FindByID(ctx context.Context, id string) (*domain.
 	return nil, domain.ErrOrderNotFound
 }
 
+func (m *MockOrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter) ([]*domain.Order, error) {
+	if m.SavedOrder != nil {
+		return []*domain.Order{m.SavedOrder}, nil
+	}
+	return []*domain.Order{}, nil
+}
+
+func (m *MockOrderRepository) Update(ctx context.Context, order *domain.Order) error {
+	m.SavedOrder = order
+	return nil
+}
+
 // MockPriceProvider implements domain.ProductPriceProvider in-memory for testing.
 type MockPriceProvider struct {
 	GetPriceFunc func(ctx context.Context, productID string) (float64, error)
