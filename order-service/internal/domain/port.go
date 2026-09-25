@@ -5,10 +5,29 @@ import (
 	"time"
 )
 
-// OrderRepository defines the outbound port for persisting and retrieving orders.
+// OrderFilter defines query filtering for orders.
+type OrderFilter struct {
+	StoreID    *string
+	SalesRepID *string
+	Status     *OrderStatus
+	Limit      int
+	Offset     int
+}
+
+// OrderRepository defines the outbound port for persisting, querying, and updating orders.
 type OrderRepository interface {
 	Save(ctx context.Context, order *Order) error
 	FindByID(ctx context.Context, id string) (*Order, error)
+	FindAll(ctx context.Context, filter OrderFilter) ([]*Order, error)
+	Update(ctx context.Context, order *Order) error
+}
+
+// ProductRepository defines the outbound port for master product catalog data access.
+type ProductRepository interface {
+	FindByID(ctx context.Context, id string) (*Product, error)
+	FindBySKU(ctx context.Context, sku string) (*Product, error)
+	FindAllActive(ctx context.Context) ([]*Product, error)
+	Save(ctx context.Context, product *Product) error
 }
 
 // ProductPriceProvider defines the outbound port to retrieve the current base price of a product.

@@ -1,0 +1,92 @@
+package application
+
+import (
+	"context"
+	"time"
+
+	"routeforce/order-service/internal/domain"
+)
+
+type OrderItemDetail struct {
+	ID           string  `json:"id"`
+	ProductID    string  `json:"product_id"`
+	ProductName  string  `json:"product_name,omitempty"`
+	ProductSKU   string  `json:"product_sku,omitempty"`
+	Qty          int     `json:"qty"`
+	PriceAtOrder float64 `json:"price_at_order"`
+	Subtotal     float64 `json:"subtotal"`
+	Notes        string  `json:"notes,omitempty"`
+}
+
+type OrderDetailOutput struct {
+	ID              string            `json:"id"`
+	StoreID         string            `json:"store_id"`
+	SalesRepID      *string           `json:"sales_rep_id,omitempty"`
+	VisitID         *string           `json:"visit_id,omitempty"`
+	Channel         string            `json:"channel"`
+	Status          string            `json:"status"`
+	PaymentStatus   string            `json:"payment_status"`
+	TotalAmount     float64           `json:"total_amount"`
+	CreatedAtClient time.Time         `json:"created_at_client"`
+	SyncedAt        *time.Time        `json:"synced_at,omitempty"`
+	CreatedAt       time.Time         `json:"created_at"`
+	Items           []OrderItemDetail `json:"items"`
+}
+
+type GetOrderUseCase struct {
+	orderRepo   domain.OrderRepository
+	productRepo domain.ProductRepository
+}
+
+func NewGetOrderUseCase(
+	orderRepo domain.OrderRepository,
+	productRepo domain.ProductRepository,
+) *GetOrderUseCase {
+	return &GetOrderUseCase{
+		orderRepo:   orderRepo,
+		productRepo: productRepo,
+	}
+}
+
+func (uc *GetOrderUseCase) Execute(ctx context.Context, orderID string) (*OrderDetailOutput, error) {
+	order, err := uc.orderRepo.FindByID(ctx, orderID)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]OrderItemDetail, 0, len(order.Items))
+	for _, item := range order.Items {
+		itemDetail := OrderItemDetail{
+			ID:           item.ID,
+			ProductID:    item.ProductID,
+			Qty:          item.Qty,
+			PriceAtOrder: item.PriceAtOrder,
+			Subtotal:     float64(item.Qty) * item.PriceAtOrder,
+			Notes:        item.Notes,
+		}
+
+		if uc.productRepo != nil {
+			if prod, err := uc.productRepo.FindByID(ctx, item.ProductID); err == nil && prod != nil {
+				itemDetail.ProductName = prod.Name
+				itemDetail.ProductSKU = prod.SKU
+			}
+		}
+
+		items = append(items, itemDetail)
+	}
+
+	return &OrderDetailOutput{
+		ID:              order.ID,
+		StoreID:         order.StoreID,
+		SalesRepID:      order.SalesRepID,
+		VisitID:         order.VisitID,
+		Channel:         string(order.Channel),
+		Status:          string(order.Status),
+		PaymentStatus:   string(order.PaymentStatus),
+		TotalAmount:     order.TotalAmount,
+		CreatedAtClient: order.CreatedAtClient,
+		SyncedAt:        order.SyncedAt,
+		CreatedAt:       order.CreatedAt,
+		Items:           items,
+	}, nil
+}

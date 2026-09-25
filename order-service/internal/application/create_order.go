@@ -15,25 +15,26 @@ var (
 )
 
 type CreateOrderItemInput struct {
-	ProductID string
-	Qty       int
-	Notes     string
+	ProductID string `json:"product_id"`
+	Qty       int    `json:"qty"`
+	Notes     string `json:"notes,omitempty"`
 }
 
 type CreateOrderInput struct {
-	OrderID         string
-	StoreID         string
-	SalesRepID      *string
-	VisitID         *string
-	Channel         string
-	Items           []CreateOrderItemInput
-	CreatedAtClient time.Time
+	OrderID         string                 `json:"id,omitempty"`
+	StoreID         string                 `json:"store_id"`
+	SalesRepID      *string                `json:"sales_rep_id,omitempty"`
+	VisitID         *string                `json:"visit_id,omitempty"`
+	Channel         string                 `json:"channel"`
+	Status          string                 `json:"status,omitempty"` // optional: defaults to confirmed for Phase 0 compatibility
+	Items           []CreateOrderItemInput `json:"items"`
+	CreatedAtClient time.Time              `json:"created_at_client,omitempty"`
 }
 
 type CreateOrderOutput struct {
-	OrderID     string
-	Status      string
-	TotalAmount float64
+	OrderID     string  `json:"order_id"`
+	Status      string  `json:"status"`
+	TotalAmount float64 `json:"total_amount"`
 }
 
 type CreateOrderUseCase struct {
@@ -92,8 +93,12 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 		return nil, fmt.Errorf("order validation failed: %w", err)
 	}
 
-	// In Phase 0 (without reservation lock), orders are confirmed directly upon successful creation
-	order.Confirm()
+	if input.Status != "" {
+		order.Status = domain.OrderStatus(input.Status)
+	} else {
+		// In Phase 0 (without reservation lock), orders default to confirmed
+		order.Confirm()
+	}
 
 	if err := uc.orderRepo.Save(ctx, order); err != nil {
 		return nil, fmt.Errorf("failed to persist order: %w", err)
