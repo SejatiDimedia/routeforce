@@ -42,8 +42,10 @@ echo "✅ Warehouse Staff authenticated."
 echo ""
 echo "3. Simulating Offline Check-in (client records GPS and ULID locally before syncing)..."
 # Sample 26-char Crockford Base32 ULID
-CLIENT_VISIT_ULID="01J8VISITM4F8D6T5P00000001"
-CLIENT_CHECKIN_TIME="2026-09-23T08:15:00Z"
+TODAY_DATE=$(date -u +"%Y-%m-%d")
+# Append a unique suffix per test run to allow multiple runs on the same day
+CLIENT_VISIT_ULID="01J8VISITM4F8D6T5P$(date +%s | tail -c 7)"
+CLIENT_CHECKIN_TIME="${TODAY_DATE}T08:15:00Z"
 STORE_ID="c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33" # Toko Berkah Jaya (-6.8912, 107.5982)
 
 CHECKIN_RESP=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/visits/checkin" \
@@ -164,7 +166,7 @@ fi
 # 7. Simulate Checkout from Visit
 echo ""
 echo "7. Simulating Checkout from Visit (30 minutes duration)..."
-CLIENT_CHECKOUT_TIME="2026-09-23T08:45:00Z"
+CLIENT_CHECKOUT_TIME="${TODAY_DATE}T08:45:00Z"
 
 CHECKOUT_RESP=$(curl -s -w "\n%{http_code}" -X POST "${BASE_URL}/api/v1/visits/${CLIENT_VISIT_ULID}/checkout" \
   -H "Authorization: Bearer ${SALES_TOKEN}" \
@@ -193,7 +195,7 @@ echo "   a. Attempting second checkout on same visit..."
 ALREADY_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${BASE_URL}/api/v1/visits/${CLIENT_VISIT_ULID}/checkout" \
   -H "Authorization: Bearer ${SALES_TOKEN}" \
   -H "Content-Type: application/json" \
-  -d "{\"checkout_at_client\": \"2026-09-23T09:00:00Z\"}")
+  -d "{\"checkout_at_client\": \"${TODAY_DATE}T09:00:00Z\"}")
 if [ "$ALREADY_STATUS" -eq 409 ]; then
   echo "      ✅ Blocked with HTTP 409 Conflict"
 else

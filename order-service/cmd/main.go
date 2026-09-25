@@ -67,10 +67,17 @@ func main() {
 	staffRepo := postgresadapter.NewStaffPostgresRepository(db)
 	storeRepo := postgresadapter.NewStorePostgresRepository(db)
 	visitRepo := postgresadapter.NewVisitPostgresRepository(db)
+	productRepo := postgresadapter.NewProductPostgresRepository(db)
 	tokenService := jwtadapter.NewTokenService(jwtSecret)
 
 	// Application Use Cases
-	createOrderUseCase := application.NewCreateOrderUseCase(orderRepo, orderRepo)
+	createOrderUseCase := application.NewCreateOrderUseCase(orderRepo, productRepo)
+	getOrderUseCase := application.NewGetOrderUseCase(orderRepo, productRepo)
+	listOrdersUseCase := application.NewListOrdersUseCase(orderRepo)
+	updateOrderUseCase := application.NewUpdateOrderUseCase(orderRepo, productRepo, productRepo)
+	cancelOrderUseCase := application.NewCancelOrderUseCase(orderRepo)
+	listProductsUseCase := application.NewListProductsUseCase(productRepo)
+
 	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
 	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)
 	checkinVisitUseCase := application.NewCheckinVisitUseCase(visitRepo, storeRepo)
@@ -81,6 +88,8 @@ func main() {
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
+	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase)
+	productHandler := httpadapter.NewProductHandler(listProductsUseCase)
 
 	// gRPC Server setup
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%s", grpcPort))
@@ -125,6 +134,12 @@ func main() {
 	httpMux.Handle("/api/v1/visits/checkin", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleCheckin))))
 	httpMux.Handle("/api/v1/visits/today", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleGetTodayVisits))))
 	httpMux.Handle("/api/v1/visits/", authMiddleware(http.HandlerFunc(visitHandler.HandleVisitRoute)))
+
+	// 7. Protected Product & Order routes (Fase 3)
+	httpMux.Handle("/api/v1/products", authMiddleware(http.HandlerFunc(productHandler.HandleListProducts)))
+	httpMux.Handle("/api/v1/orders", authMiddleware(http.HandlerFunc(orderHandler.HandleOrders)))
+	httpMux.Handle("/api/v1/orders/", authMiddleware(http.HandlerFunc(orderHandler.HandleOrderRoute)))
+
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),

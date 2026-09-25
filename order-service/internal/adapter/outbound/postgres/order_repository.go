@@ -220,6 +220,206 @@ func (r *OrderRepository) FindByID(ctx context.Context, id string) (*domain.Orde
 	return &order, nil
 }
 
+// FindAll queries orders matching the specified filter criteria.
+func (r *OrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter) ([]*domain.Order, error) {
+	query := `
+		SELECT
+			id,
+			store_id,
+			sales_rep_id,
+			visit_id,
+			channel,
+			status,
+			payment_status,
+			total_amount,
+			created_at_client,
+			synced_at,
+			created_at
+		FROM "order"
+		WHERE 1=1
+	`
+	var args []interface{}
+	argIdx := 1
+
+	if filter.StoreID != nil && *filter.StoreID != "" {
+		query += fmt.Sprintf(" AND store_id = $%d", argIdx)
+		args = append(args, *filter.StoreID)
+		argIdx++
+	}
+
+	if filter.SalesRepID != nil && *filter.SalesRepID != "" {
+		query += fmt.Sprintf(" AND sales_rep_id = $%d", argIdx)
+		args = append(args, *filter.SalesRepID)
+		argIdx++
+	}
+
+	if filter.Status != nil && *filter.Status != "" {
+		query += fmt.Sprintf(" AND status = $%d", argIdx)
+		args = append(args, string(*filter.Status))
+		argIdx++
+	}
+
+	query += " ORDER BY created_at_client DESC"
+
+	if filter.Limit > 0 {
+		query += fmt.Sprintf(" LIMIT $%d", argIdx)
+		args = append(args, filter.Limit)
+		argIdx++
+	} else {
+		query += " LIMIT 100"
+	}
+
+	if filter.Offset > 0 {
+		query += fmt.Sprintf(" OFFSET $%d", argIdx)
+		args = append(args, filter.Offset)
+		argIdx++
+	}
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query orders: %w", err)
+	}
+	defer rows.Close()
+
+	var orders []*domain.Order
+	for rows.Next() {
+		var (
+			order           domain.Order
+			channelStr      string
+			statusStr       string
+			paymentStr      string
+			salesRepID      sql.NullString
+			visitID         sql.NullString
+			syncedAt        sql.NullTime
+			createdAtClient time.Time
+			createdAt       time.Time
+		)
+
+		if err := rows.Scan(
+			&order.ID,
+			&order.StoreID,
+			&salesRepID,
+			&visitID,
+			&channelStr,
+			&statusStr,
+			&paymentStr,
+			&order.TotalAmount,
+			&createdAtClient,
+			&syncedAt,
+			&createdAt,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan order row: %w", err)
+		}
+
+		order.Channel = domain.Channel(channelStr)
+		order.Status = domain.OrderStatus(statusStr)
+		order.PaymentStatus = domain.PaymentStatus(paymentStr)
+		order.CreatedAtClient = createdAtClient
+		order.CreatedAt = createdAt
+
+		if salesRepID.Valid {
+			order.SalesRepID = &salesRepID.String
+		}
+		if visitID.Valid {
+			order.VisitID = &visitID.String
+		}
+		if syncedAt.Valid {
+			order.SyncedAt = &syncedAt.Time
+		}
+
+		orders = append(orders, &order)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error during orders iteration: %w", err)
+	}
+
+	return orders, nil
+}
+
+// Update updates order headers and replaces its order items within a transaction.
+func (r *OrderRepository) Update(ctx context.Context, order *domain.Order) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	queryOrder := `
+		UPDATE "order" SET
+			status = $1,
+			payment_status = $2,
+			total_amount = $3,
+			synced_at = $4
+		WHERE id = $5;
+	`
+	var syncedAt sql.NullTime
+	if order.SyncedAt != nil {
+		syncedAt = sql.NullTime{Time: *order.SyncedAt, Valid: true}
+	}
+
+	res, err := tx.ExecContext(
+		ctx,
+		queryOrder,
+		string(order.Status),
+		string(order.PaymentStatus),
+		order.TotalAmount,
+		syncedAt,
+		order.ID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to update order: %w", err)
+	}
+	rowsAff, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to read affected rows: %w", err)
+	}
+	if rowsAff == 0 {
+		return domain.ErrOrderNotFound
+	}
+
+	// Delete existing order items and insert updated items
+	_, err = tx.ExecContext(ctx, `DELETE FROM order_item WHERE order_id = $1`, order.ID)
+	if err != nil {
+		return fmt.Errorf("failed to clear existing order items: %w", err)
+	}
+
+	if len(order.Items) > 0 {
+		queryItem := `
+			INSERT INTO order_item (
+				id,
+				order_id,
+				product_id,
+				qty,
+				price_at_order,
+				notes
+			) VALUES ($1, $2, $3, $4, $5, $6);
+		`
+		stmtItem, err := tx.PrepareContext(ctx, queryItem)
+		if err != nil {
+			return fmt.Errorf("failed to prepare order_item statement: %w", err)
+		}
+		defer stmtItem.Close()
+
+		for _, item := range order.Items {
+			_, err = stmtItem.ExecContext(
+				ctx,
+				item.ID,
+				order.ID,
+				item.ProductID,
+				item.Qty,
+				item.PriceAtOrder,
+				item.Notes,
+			)
+			if err != nil {
+				return fmt.Errorf("failed to insert order_item record: %w", err)
+			}
+		}
+	}
+
+	return tx.Commit()
+}
+
 // GetPrice queries the base_price of an active product from PostgreSQL.
 func (r *OrderRepository) GetPrice(ctx context.Context, productID string) (float64, error) {
 	query := `
@@ -240,3 +440,4 @@ func (r *OrderRepository) GetPrice(ctx context.Context, productID string) (float
 
 	return price, nil
 }
+

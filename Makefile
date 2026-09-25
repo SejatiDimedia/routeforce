@@ -40,4 +40,9 @@ test-visit:
 	@echo "Running Phase 2 Visit & Check-in verification tests..."
 	bash scripts/test_visit.sh
 
+test-order-core:
+	@echo "Running Phase 3 Order & Product Core verification tests..."
+	bash scripts/test_order_core.sh
+
+
 

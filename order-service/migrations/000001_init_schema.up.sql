@@ -134,5 +134,9 @@ ON CONFLICT (id) DO NOTHING;
 
 -- 4. Product
 INSERT INTO product (id, sku, name, base_price, category, is_active)
-VALUES ('d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44', 'SKU-MGO-2L', 'Minyak Goreng Sania 2L', 38000, 'Sembako', TRUE)
+VALUES 
+    ('d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44', 'SKU-MGO-2L', 'Minyak Goreng Sania 2L', 38000, 'Sembako', TRUE),
+    ('d1eebc99-9c0b-4ef8-bb6d-6bb9bd380a45', 'SKU-BRS-5K', 'Beras Ramos Premium 5kg', 75000, 'Sembako', TRUE),
+    ('d2eebc99-9c0b-4ef8-bb6d-6bb9bd380a46', 'SKU-GLA-1K', 'Gula Pasir Gulaku 1kg', 18000, 'Sembako', TRUE)
 ON CONFLICT (id) DO NOTHING;
+

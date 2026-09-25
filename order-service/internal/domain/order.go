@@ -13,10 +13,13 @@ var (
 	ErrEmptyStoreID     = errors.New("store_id cannot be empty")
 	ErrInvalidChannel   = errors.New("invalid channel, must be 'field_visit' or 'self_order'")
 	ErrEmptyItems       = errors.New("order must contain at least one item")
-	ErrEmptyProductID   = errors.New("product_id cannot be empty")
-	ErrInvalidQuantity  = errors.New("item quantity must be greater than zero")
-	ErrInvalidPrice     = errors.New("item price cannot be negative")
-	ErrOrderNotFound    = errors.New("order not found")
+	ErrEmptyProductID          = errors.New("product_id cannot be empty")
+	ErrInvalidQuantity         = errors.New("item quantity must be greater than zero")
+	ErrInvalidPrice            = errors.New("item price cannot be negative")
+	ErrOrderNotFound           = errors.New("order not found")
+	ErrOrderCannotBeModified   = errors.New("order cannot be modified in its current status")
+	ErrOrderCannotBeCancelled  = errors.New("order cannot be cancelled in its current status")
+	ErrUnauthorizedOrderAccess = errors.New("unauthorized: order belongs to a different sales rep")
 )
 
 type Channel string
@@ -163,6 +166,31 @@ func (o *Order) AddItem(itemID string, productID string, qty int, priceAtOrder f
 // Confirm marks the order as confirmed.
 func (o *Order) Confirm() {
 	o.Status = OrderStatusConfirmed
+}
+
+// CanBeModified returns true only if the order is still in pending status.
+func (o *Order) CanBeModified() bool {
+	return o.Status == OrderStatusPending
+}
+
+// CanBeCancelled returns true if the order is in a cancellable status (pending or confirmed).
+func (o *Order) CanBeCancelled() bool {
+	return o.Status == OrderStatusPending || o.Status == OrderStatusConfirmed
+}
+
+// ClearItems resets the items slice and total amount to zero for item replacements.
+func (o *Order) ClearItems() {
+	o.Items = make([]OrderItem, 0)
+	o.TotalAmount = 0
+}
+
+// Cancel updates the order status to cancelled if allowed by business rules.
+func (o *Order) Cancel() error {
+	if !o.CanBeCancelled() {
+		return ErrOrderCannotBeCancelled
+	}
+	o.Status = OrderStatusCancelled
+	return nil
 }
 
 // Validate ensures business invariants before persistence.
