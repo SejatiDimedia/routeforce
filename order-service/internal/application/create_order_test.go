@@ -254,3 +254,169 @@ func TestCreateOrder_RepositoryFailure(t *testing.T) {
 		t.Errorf("expected nil result on failure, got %v", result)
 	}
 }
+
+// ----------------- PHASE 4 INVENTORY RESERVATION TESTS -----------------
+
+type MockStoreRepoForOrder struct {
+	store *domain.Store
+}
+
+func (m *MockStoreRepoForOrder) FindByID(ctx context.Context, id string) (*domain.Store, error) {
+	if m.store != nil && m.store.ID == id {
+		return m.store, nil
+	}
+	return nil, domain.ErrStoreNotFound
+}
+func (m *MockStoreRepoForOrder) FindBySalesRepID(ctx context.Context, salesRepID string) ([]*domain.Store, error) {
+	return nil, nil
+}
+func (m *MockStoreRepoForOrder) Save(ctx context.Context, store *domain.Store) error {
+	return nil
+}
+
+type MockWarehouseRepoForOrder struct {
+	warehouseID string
+}
+
+func (m *MockWarehouseRepoForOrder) FindIDByTerritoryID(ctx context.Context, territoryID string) (string, error) {
+	if m.warehouseID != "" {
+		return m.warehouseID, nil
+	}
+	return "", domain.ErrWarehouseNotFound
+}
+
+type MockInventoryServiceClient struct {
+	ReserveCalled bool
+	ReleaseCalled bool
+	ReserveFunc   func(ctx context.Context, orderID, warehouseID string, items []domain.InventoryStockItem, ttlSeconds int) (bool, string, error)
+	ReleaseFunc   func(ctx context.Context, orderID, reason string) (bool, error)
+}
+
+func (m *MockInventoryServiceClient) ReserveStock(ctx context.Context, orderID, warehouseID string, items []domain.InventoryStockItem, ttlSeconds int) (bool, string, error) {
+	m.ReserveCalled = true
+	if m.ReserveFunc != nil {
+		return m.ReserveFunc(ctx, orderID, warehouseID, items, ttlSeconds)
+	}
+	return true, "", nil
+}
+
+func (m *MockInventoryServiceClient) ConfirmStock(ctx context.Context, orderID string) (bool, string, error) {
+	return true, "", nil
+}
+
+func (m *MockInventoryServiceClient) ReleaseStock(ctx context.Context, orderID, reason string) (bool, error) {
+	m.ReleaseCalled = true
+	if m.ReleaseFunc != nil {
+		return m.ReleaseFunc(ctx, orderID, reason)
+	}
+	return true, nil
+}
+
+func TestCreateOrder_WithInventoryReservation_Success(t *testing.T) {
+	// Arrange
+	mockOrderRepo := &MockOrderRepository{}
+	mockPrice := &MockPriceProvider{}
+	store, _ := domain.NewStore("store-1", "terr-1", "Toko ABC", "Jl. ABC", -6.9, 107.6, 50000000)
+	mockStoreRepo := &MockStoreRepoForOrder{store: store}
+	mockWarehouseRepo := &MockWarehouseRepoForOrder{warehouseID: "wh-1"}
+	mockInvClient := &MockInventoryServiceClient{}
+
+	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPrice).
+		WithInventory(mockStoreRepo, mockWarehouseRepo, mockInvClient)
+
+	input := application.CreateOrderInput{
+		StoreID: "store-1",
+		Channel: "field_visit",
+		Items: []application.CreateOrderItemInput{
+			{ProductID: "prod-1", Qty: 5},
+		},
+	}
+
+	// Act
+	out, err := uc.Execute(context.Background(), input)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+	if !mockInvClient.ReserveCalled {
+		t.Fatal("expected inventory reservation to be called")
+	}
+	if out.Status != "pending" {
+		t.Errorf("expected status 'pending' awaiting confirmation, got %s", out.Status)
+	}
+}
+
+func TestCreateOrder_WithInventoryReservation_InsufficientStock(t *testing.T) {
+	// Arrange
+	mockOrderRepo := &MockOrderRepository{}
+	mockPrice := &MockPriceProvider{}
+	store, _ := domain.NewStore("store-1", "terr-1", "Toko ABC", "Jl. ABC", -6.9, 107.6, 50000000)
+	mockStoreRepo := &MockStoreRepoForOrder{store: store}
+	mockWarehouseRepo := &MockWarehouseRepoForOrder{warehouseID: "wh-1"}
+	mockInvClient := &MockInventoryServiceClient{
+		ReserveFunc: func(ctx context.Context, orderID, warehouseID string, items []domain.InventoryStockItem, ttlSeconds int) (bool, string, error) {
+			return false, "insufficient_stock", nil
+		},
+	}
+
+	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPrice).
+		WithInventory(mockStoreRepo, mockWarehouseRepo, mockInvClient)
+
+	input := application.CreateOrderInput{
+		StoreID: "store-1",
+		Channel: "field_visit",
+		Items: []application.CreateOrderItemInput{
+			{ProductID: "prod-1", Qty: 500},
+		},
+	}
+
+	// Act
+	_, err := uc.Execute(context.Background(), input)
+
+	// Assert
+	if err == nil {
+		t.Fatal("expected error due to insufficient stock, got nil")
+	}
+	if !errors.Is(err, domain.ErrInsufficientStock) {
+		t.Fatalf("expected ErrInsufficientStock, got %v", err)
+	}
+	if mockOrderRepo.SavedOrder != nil {
+		t.Fatal("order should NOT be saved if reservation fails")
+	}
+}
+
+func TestCancelOrder_WithInventoryRelease(t *testing.T) {
+	// Arrange
+	salesRepID := "rep-1"
+	order, _ := domain.NewOrder("order-1", "store-1", &salesRepID, nil, domain.ChannelFieldVisit, time.Now().UTC())
+	order.Status = domain.OrderStatusPending
+
+	mockOrderRepo := &MockOrderRepository{
+		SavedOrder: order,
+		FindByIDFunc: func(ctx context.Context, id string) (*domain.Order, error) {
+			return order, nil
+		},
+	}
+	mockInvClient := &MockInventoryServiceClient{}
+
+	cancelUC := application.NewCancelOrderUseCase(mockOrderRepo).WithInventory(mockInvClient)
+
+	// Act
+	err := cancelUC.Execute(context.Background(), application.CancelOrderInput{
+		OrderID:    "order-1",
+		SalesRepID: "rep-1",
+	})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+	if !mockInvClient.ReleaseCalled {
+		t.Fatal("expected inventory ReleaseStock to be called on order cancel")
+	}
+	if order.Status != domain.OrderStatusCancelled {
+		t.Errorf("expected order status cancelled, got %s", order.Status)
+	}
+}
+

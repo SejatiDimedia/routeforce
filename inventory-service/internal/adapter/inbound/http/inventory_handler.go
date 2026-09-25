@@ -1,0 +1,183 @@
+package http
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"routeforce/inventory-service/internal/application"
+	"routeforce/inventory-service/internal/domain"
+)
+
+type InventoryHttpHandler struct {
+	stockRepo  domain.StockRepository
+	reserveUC  *application.ReserveStockUseCase
+	confirmUC  *application.ConfirmStockUseCase
+	releaseUC  *application.ReleaseStockUseCase
+	getStockUC *application.GetStockUseCase
+}
+
+func NewInventoryHttpHandler(
+	stockRepo domain.StockRepository,
+	reserveUC *application.ReserveStockUseCase,
+	confirmUC *application.ConfirmStockUseCase,
+	releaseUC *application.ReleaseStockUseCase,
+	getStockUC *application.GetStockUseCase,
+) *InventoryHttpHandler {
+	return &InventoryHttpHandler{
+		stockRepo:  stockRepo,
+		reserveUC:  reserveUC,
+		confirmUC:  confirmUC,
+		releaseUC:  releaseUC,
+		getStockUC: getStockUC,
+	}
+}
+
+func (h *InventoryHttpHandler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/health", h.handleHealth)
+	mux.HandleFunc("/api/v1/inventory/reserve", h.handleReserve)
+	mux.HandleFunc("/api/v1/inventory/confirm", h.handleConfirm)
+	mux.HandleFunc("/api/v1/inventory/release", h.handleRelease)
+	mux.HandleFunc("/api/v1/inventory/warehouses/", h.handleWarehouseRoutes)
+	mux.HandleFunc("/api/v1/inventory/stocks/", h.handleStockRoutes)
+}
+
+func (h *InventoryHttpHandler) handleHealth(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "inventory-service"})
+}
+
+func (h *InventoryHttpHandler) handleReserve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	var req application.ReserveStockInput
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+
+	out, err := h.reserveUC.Execute(r.Context(), req)
+	if err != nil {
+		if out != nil && !out.Success {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]interface{}{"success": false, "reason": out.Reason})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InventoryHttpHandler) handleConfirm(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	var req application.ConfirmStockInput
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+
+	out, err := h.confirmUC.Execute(r.Context(), req)
+	if err != nil {
+		if out != nil && !out.Success {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]interface{}{"success": false, "reason": out.Reason})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InventoryHttpHandler) handleRelease(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	var req application.ReleaseStockInput
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+
+	out, err := h.releaseUC.Execute(r.Context(), req)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *InventoryHttpHandler) handleWarehouseRoutes(w http.ResponseWriter, r *http.Request) {
+	// Pattern: /api/v1/inventory/warehouses/{id}/stocks
+	path := strings.TrimPrefix(r.URL.Path, "/api/v1/inventory/warehouses/")
+	parts := strings.Split(path, "/")
+	if len(parts) >= 2 && parts[1] == "stocks" {
+		warehouseID := parts[0]
+		stocks, err := h.stockRepo.ListWarehouseStocks(r.Context(), warehouseID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+
+		type StockDTO struct {
+			ID             string  `json:"id"`
+			WarehouseID    string  `json:"warehouse_id"`
+			ProductID      string  `json:"product_id"`
+			CurrentStock   float64 `json:"current_stock"`
+			ReservedStock  float64 `json:"reserved_stock"`
+			AvailableStock float64 `json:"available_stock"`
+		}
+
+		result := make([]StockDTO, 0, len(stocks))
+		for _, s := range stocks {
+			activeReserved, _ := h.stockRepo.GetActiveReservedQty(r.Context(), s.ID)
+			result = append(result, StockDTO{
+				ID:             s.ID,
+				WarehouseID:    s.WarehouseID,
+				ProductID:      s.ProductID,
+				CurrentStock:   s.CurrentStock,
+				ReservedStock:  activeReserved,
+				AvailableStock: s.AvailableStock(activeReserved),
+			})
+		}
+
+		writeJSON(w, http.StatusOK, map[string]interface{}{"data": result})
+		return
+	}
+
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint not found"})
+}
+
+func (h *InventoryHttpHandler) handleStockRoutes(w http.ResponseWriter, r *http.Request) {
+	// Pattern: /api/v1/inventory/stocks/{id}/mutations
+	path := strings.TrimPrefix(r.URL.Path, "/api/v1/inventory/stocks/")
+	parts := strings.Split(path, "/")
+	if len(parts) >= 2 && parts[1] == "mutations" {
+		stockID := parts[0]
+		mutations, err := h.stockRepo.ListMutations(r.Context(), stockID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"data": mutations})
+		return
+	}
+
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint not found"})
+}
+
+func writeJSON(w http.ResponseWriter, status int, data interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(data)
+}
