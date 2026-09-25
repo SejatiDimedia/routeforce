@@ -19,6 +19,7 @@ import (
 	orderv1 "routeforce/order-service/gen/proto/order/v1"
 	grpcadapter "routeforce/order-service/internal/adapter/inbound/grpc"
 	httpadapter "routeforce/order-service/internal/adapter/inbound/http"
+	inventoryadapter "routeforce/order-service/internal/adapter/outbound/inventory"
 	jwtadapter "routeforce/order-service/internal/adapter/outbound/jwt"
 	postgresadapter "routeforce/order-service/internal/adapter/outbound/postgres"
 	"routeforce/order-service/internal/application"
@@ -68,6 +69,7 @@ func main() {
 	storeRepo := postgresadapter.NewStorePostgresRepository(db)
 	visitRepo := postgresadapter.NewVisitPostgresRepository(db)
 	productRepo := postgresadapter.NewProductPostgresRepository(db)
+	warehouseRepo := postgresadapter.NewWarehousePostgresRepository(db)
 	tokenService := jwtadapter.NewTokenService(jwtSecret)
 
 	// Application Use Cases
@@ -77,6 +79,18 @@ func main() {
 	updateOrderUseCase := application.NewUpdateOrderUseCase(orderRepo, productRepo, productRepo)
 	cancelOrderUseCase := application.NewCancelOrderUseCase(orderRepo)
 	listProductsUseCase := application.NewListProductsUseCase(productRepo)
+
+	// Connect to Inventory Service via gRPC
+	inventoryAddr := getEnv("INVENTORY_GRPC_ADDR", "localhost:50052")
+	inventoryClient, err := inventoryadapter.NewInventoryGrpcClient(inventoryAddr)
+	if err != nil {
+		log.Printf("[OrderService] Warning: failed to connect to inventory-service at %s: %v", inventoryAddr, err)
+	} else {
+		defer inventoryClient.Close()
+		createOrderUseCase.WithInventory(storeRepo, warehouseRepo, inventoryClient)
+		cancelOrderUseCase.WithInventory(inventoryClient)
+		log.Printf("[OrderService] Connected to InventoryService at %s", inventoryAddr)
+	}
 
 	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
 	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)

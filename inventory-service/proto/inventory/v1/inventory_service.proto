@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option go_package = "routeforce/gen/proto/inventory/v1;inventoryv1";
+
+service InventoryService {
+  rpc ReserveStock (ReserveStockRequest) returns (ReserveStockResponse);
+  rpc ConfirmStock (ConfirmStockRequest) returns (ConfirmStockResponse);
+  rpc ReleaseStock (ReleaseStockRequest) returns (ReleaseStockResponse);
+  rpc GetStock (GetStockRequest) returns (GetStockResponse);
+}
+
+message StockItem {
+  string product_id = 1;
+  double qty = 2;
+}
+
+message ReserveStockRequest {
+  string order_id = 1;
+  string warehouse_id = 2;
+  repeated StockItem items = 3;
+  int32 ttl_seconds = 4;
+}
+
+message ReserveStockResponse {
+  bool success = 1;
+  string reason = 2;
+}
+
+message ConfirmStockRequest {
+  string order_id = 1;
+}
+
+message ConfirmStockResponse {
+  bool success = 1;
+  string reason = 2;
+}
+
+message ReleaseStockRequest {
+  string order_id = 1;
+  string reason = 2;
+}
+
+message ReleaseStockResponse {
+  bool success = 1;
+  string reason = 2;
+}
+
+message GetStockRequest {
+  string warehouse_id = 1;
+  string product_id = 2;
+}
+
+message GetStockResponse {
+  string warehouse_id = 1;
+  string product_id = 2;
+  double current_stock = 3;
+  double available_stock = 4;
+  double reserved_stock = 5;
+}

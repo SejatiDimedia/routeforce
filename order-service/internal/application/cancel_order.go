@@ -14,11 +14,17 @@ type CancelOrderInput struct {
 }
 
 type CancelOrderUseCase struct {
-	orderRepo domain.OrderRepository
+	orderRepo       domain.OrderRepository
+	inventoryClient domain.InventoryServiceClient
 }
 
 func NewCancelOrderUseCase(orderRepo domain.OrderRepository) *CancelOrderUseCase {
 	return &CancelOrderUseCase{orderRepo: orderRepo}
+}
+
+func (uc *CancelOrderUseCase) WithInventory(inventoryClient domain.InventoryServiceClient) *CancelOrderUseCase {
+	uc.inventoryClient = inventoryClient
+	return uc
 }
 
 func (uc *CancelOrderUseCase) Execute(ctx context.Context, input CancelOrderInput) error {
@@ -39,6 +45,10 @@ func (uc *CancelOrderUseCase) Execute(ctx context.Context, input CancelOrderInpu
 
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return fmt.Errorf("failed to persist cancelled order: %w", err)
+	}
+
+	if uc.inventoryClient != nil {
+		_, _ = uc.inventoryClient.ReleaseStock(ctx, order.ID, "order_cancelled")
 	}
 
 	return nil

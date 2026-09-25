@@ -20,6 +20,8 @@ var (
 	ErrOrderCannotBeModified   = errors.New("order cannot be modified in its current status")
 	ErrOrderCannotBeCancelled  = errors.New("order cannot be cancelled in its current status")
 	ErrUnauthorizedOrderAccess = errors.New("unauthorized: order belongs to a different sales rep")
+	ErrInsufficientStock       = errors.New("insufficient stock")
+	ErrWarehouseNotFound       = errors.New("warehouse not found for territory")
 )
 
 type Channel string

@@ -38,8 +38,11 @@ type CreateOrderOutput struct {
 }
 
 type CreateOrderUseCase struct {
-	orderRepo     domain.OrderRepository
-	priceProvider domain.ProductPriceProvider
+	orderRepo       domain.OrderRepository
+	priceProvider   domain.ProductPriceProvider
+	storeRepo       domain.StoreRepository
+	warehouseRepo   domain.WarehouseRepository
+	inventoryClient domain.InventoryServiceClient
 }
 
 func NewCreateOrderUseCase(
@@ -50,6 +53,17 @@ func NewCreateOrderUseCase(
 		orderRepo:     orderRepo,
 		priceProvider: priceProvider,
 	}
+}
+
+func (uc *CreateOrderUseCase) WithInventory(
+	storeRepo domain.StoreRepository,
+	warehouseRepo domain.WarehouseRepository,
+	inventoryClient domain.InventoryServiceClient,
+) *CreateOrderUseCase {
+	uc.storeRepo = storeRepo
+	uc.warehouseRepo = warehouseRepo
+	uc.inventoryClient = inventoryClient
+	return uc
 }
 
 func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInput) (*CreateOrderOutput, error) {
@@ -95,9 +109,40 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 
 	if input.Status != "" {
 		order.Status = domain.OrderStatus(input.Status)
+	} else if uc.inventoryClient != nil {
+		order.Status = domain.OrderStatusPending
 	} else {
 		// In Phase 0 (without reservation lock), orders default to confirmed
 		order.Confirm()
+	}
+
+	// In Phase 4: Reserve stock with TTL if inventory service is connected
+	if uc.inventoryClient != nil && uc.warehouseRepo != nil && uc.storeRepo != nil {
+		store, err := uc.storeRepo.FindByID(ctx, order.StoreID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to retrieve store: %w", err)
+		}
+
+		warehouseID, err := uc.warehouseRepo.FindIDByTerritoryID(ctx, store.TerritoryID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to find warehouse for territory %s: %w", store.TerritoryID, err)
+		}
+
+		stockItems := make([]domain.InventoryStockItem, len(order.Items))
+		for i, it := range order.Items {
+			stockItems[i] = domain.InventoryStockItem{
+				ProductID: it.ProductID,
+				Qty:       float64(it.Qty),
+			}
+		}
+
+		success, reason, err := uc.inventoryClient.ReserveStock(ctx, order.ID, warehouseID, stockItems, 900)
+		if err != nil {
+			return nil, fmt.Errorf("failed to call inventory service: %w", err)
+		}
+		if !success {
+			return nil, fmt.Errorf("%w: %s", domain.ErrInsufficientStock, reason)
+		}
 	}
 
 	if err := uc.orderRepo.Save(ctx, order); err != nil {

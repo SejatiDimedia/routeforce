@@ -12,6 +12,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./order-service/migrations/000001_init_schema.up.sql:/docker-entrypoint-initdb.d/000001_init_schema.sql:ro
+      - ./inventory-service/migrations/000001_init_inventory.up.sql:/docker-entrypoint-initdb.d/000002_init_inventory.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d routeforce"]
       interval: 5s
@@ -57,6 +58,27 @@ services:
       timeout: 5s
       retries: 5
 
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: routeforce-inventory-service
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      GRPC_PORT: 50052
+      HTTP_PORT: 8082
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/routeforce?sslmode=disable
+      REDIS_ADDR: redis:6379
+    ports:
+      - "50052:50052"
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   order-service:
     build:
       context: ./order-service
@@ -70,6 +92,7 @@ services:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/routeforce?sslmode=disable
       REDIS_ADDR: redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      INVENTORY_GRPC_ADDR: inventory-service:50052
     ports:
       - "50051:50051"
       - "8081:8081"
@@ -80,6 +103,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      inventory-service:
+        condition: service_started
 
 volumes:
   postgres_data:

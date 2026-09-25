@@ -79,3 +79,21 @@ type TokenProvider interface {
 	GenerateToken(staff *Staff, ttl time.Duration) (string, error)
 	ValidateToken(tokenString string) (*TokenClaims, error)
 }
+
+// WarehouseRepository defines the outbound port for warehouse lookup.
+type WarehouseRepository interface {
+	FindIDByTerritoryID(ctx context.Context, territoryID string) (string, error)
+}
+
+// InventoryStockItem defines item to reserve in inventory-service.
+type InventoryStockItem struct {
+	ProductID string
+	Qty       float64
+}
+
+// InventoryServiceClient defines the outbound port for gRPC inventory reservation calls.
+type InventoryServiceClient interface {
+	ReserveStock(ctx context.Context, orderID, warehouseID string, items []InventoryStockItem, ttlSeconds int) (bool, string, error)
+	ConfirmStock(ctx context.Context, orderID string) (bool, string, error)
+	ReleaseStock(ctx context.Context, orderID, reason string) (bool, error)
+}
