@@ -1,17 +1,21 @@
-.PHONY: all test lint docker-up docker-down docker-logs proto help
+.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory
 
 help:
 	@echo "RouteForce Development Commands:"
-	@echo "  make test         - Run unit tests for all services"
-	@echo "  make docker-up    - Start infrastructure and services via Docker Compose"
-	@echo "  make docker-down  - Stop all running containers and remove volumes"
-	@echo "  make docker-logs  - Stream logs from Docker Compose"
-	@echo "  make test-create-order - Call gRPC CreateOrder using Go test client"
+	@echo "  make test              - Run unit tests for all services"
+	@echo "  make docker-up         - Start infrastructure and services via Docker Compose"
+	@echo "  make docker-down       - Stop all running containers and remove volumes"
+	@echo "  make docker-logs       - Stream logs from Docker Compose"
 	@echo "  make test-auth         - Run Phase 1 Auth & RBAC verification tests"
+	@echo "  make test-visit        - Run Phase 2 Visit & Check-in verification tests"
+	@echo "  make test-order-core   - Run Phase 3 Order & Product Core verification tests"
+	@echo "  make test-inventory    - Run Phase 4 Inventory & Reservation Lock verification tests"
 
 test:
 	@echo "Running order-service unit tests..."
 	cd order-service && go test -v -race ./internal/application/...
+	@echo "Running inventory-service unit tests..."
+	cd inventory-service && go test -v -race ./internal/application/...
 
 docker-up:
 	docker compose up -d --build
@@ -44,5 +48,6 @@ test-order-core:
 	@echo "Running Phase 3 Order & Product Core verification tests..."
 	bash scripts/test_order_core.sh
 
-
-
+test-inventory:
+	@echo "Running Phase 4 Inventory & Reservation Lock verification tests..."
+	bash scripts/test_inventory_reservation.sh
