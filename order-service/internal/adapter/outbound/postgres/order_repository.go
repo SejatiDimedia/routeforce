@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"routeforce/order-service/internal/domain"
@@ -367,6 +368,56 @@ func (r *OrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter
 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("error during orders iteration: %w", err)
+	}
+
+	// Batch load order items for all queried orders
+	if len(orders) > 0 {
+		orderIDs := make([]interface{}, len(orders))
+		placeholders := make([]string, len(orders))
+		orderMap := make(map[string]*domain.Order, len(orders))
+		for i, o := range orders {
+			orderIDs[i] = o.ID
+			placeholders[i] = fmt.Sprintf("$%d", i+1)
+			orderMap[o.ID] = o
+			o.Items = make([]domain.OrderItem, 0)
+		}
+
+		queryItems := fmt.Sprintf(`
+			SELECT
+				id,
+				order_id,
+				product_id,
+				qty,
+				price_at_order,
+				notes
+			FROM order_item
+			WHERE order_id IN (%s)
+			ORDER BY id ASC;
+		`, strings.Join(placeholders, ", "))
+
+		itemRows, err := r.db.QueryContext(ctx, queryItems, orderIDs...)
+		if err == nil {
+			defer itemRows.Close()
+			for itemRows.Next() {
+				var item domain.OrderItem
+				var notes sql.NullString
+				if err := itemRows.Scan(
+					&item.ID,
+					&item.OrderID,
+					&item.ProductID,
+					&item.Qty,
+					&item.PriceAtOrder,
+					&notes,
+				); err == nil {
+					if notes.Valid {
+						item.Notes = notes.String
+					}
+					if targetOrder, ok := orderMap[item.OrderID]; ok {
+						targetOrder.Items = append(targetOrder.Items, item)
+					}
+				}
+			}
+		}
 	}
 
 	return orders, nil

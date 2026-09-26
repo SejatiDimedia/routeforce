@@ -75,6 +75,20 @@ export async function getOrders(token, status = '') {
   return resp.json();
 }
 
+export async function getOrder(orderId, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch order details');
+  }
+  return resp.json();
+}
+
 export async function approveOrder(orderId, token) {
   const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/approve`, {
     method: 'POST',

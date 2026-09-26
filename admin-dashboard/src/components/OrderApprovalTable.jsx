@@ -377,7 +377,7 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.75rem' }}>
                               <div>
                                 <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: '#0f172a' }}>
-                                  Rincian SKU & Snapshot Harga ({ord.items?.length || 1} Item)
+                                  Rincian SKU & Snapshot Harga ({ord.items ? ord.items.length : 0} Item)
                                 </h4>
                                 <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
                                   Stok ter-reservasi di Gudang Utama Bandung Timur via Redis Atomic Lock.
@@ -413,7 +413,7 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                               <thead>
                                 <tr style={{ color: '#64748b', borderBottom: '1px solid #f1f5f9', textAlign: 'left' }}>
                                   <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>Produk</th>
-                                  <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>Kategori</th>
+                                  <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>SKU / Kategori</th>
                                   <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'center' }}>Kuantitas</th>
                                   <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'right' }}>Harga Snapshot</th>
                                   <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'right' }}>Subtotal</th>
@@ -424,34 +424,26 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                                   ord.items.map((it, idx) => (
                                     <tr key={it.id || idx} style={{ borderBottom: '1px solid #f8fafc' }}>
                                       <td style={{ padding: '0.65rem 0', fontWeight: '600', color: '#0f172a' }}>
-                                        {it.product_name || 'Minyak Goreng Sania 2L'}
+                                        {it.product_name || `Produk #${it.product_id?.substring(0, 8)}`}
                                       </td>
-                                      <td style={{ padding: '0.65rem 0', color: '#64748b' }}>Sembako</td>
+                                      <td style={{ padding: '0.65rem 0', color: '#64748b' }}>
+                                        {it.product_sku || 'Sembako'}
+                                      </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'center', fontWeight: '700' }}>
                                         {it.qty} unit
                                       </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'right', color: '#64748b' }}>
-                                        {formatCurrency(it.price_at_order || 38000)}
+                                        {formatCurrency(it.price_at_order || 0)}
                                       </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'right', fontWeight: '700', color: '#0f172a' }}>
-                                        {formatCurrency((it.price_at_order || 38000) * (it.qty || 1))}
+                                        {formatCurrency(it.subtotal != null ? it.subtotal : (it.price_at_order || 0) * (it.qty || 1))}
                                       </td>
                                     </tr>
                                   ))
                                 ) : (
                                   <tr>
-                                    <td style={{ padding: '0.65rem 0', fontWeight: '600', color: '#0f172a' }}>
-                                      Beras Ramos Premium 5kg
-                                    </td>
-                                    <td style={{ padding: '0.65rem 0', color: '#64748b' }}>Sembako</td>
-                                    <td style={{ padding: '0.65rem 0', textAlign: 'center', fontWeight: '700' }}>
-                                      5 unit
-                                    </td>
-                                    <td style={{ padding: '0.65rem 0', textAlign: 'right', color: '#64748b' }}>
-                                      {formatCurrency(75000)}
-                                    </td>
-                                    <td style={{ padding: '0.65rem 0', textAlign: 'right', fontWeight: '700', color: '#0f172a' }}>
-                                      {formatCurrency(375000)}
+                                    <td colSpan={5} style={{ padding: '1.25rem 0', textAlign: 'center', color: '#64748b', fontStyle: 'italic' }}>
+                                      Tidak ada rincian item produk untuk pesanan ini.
                                     </td>
                                   </tr>
                                 )}
