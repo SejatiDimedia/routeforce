@@ -241,9 +241,32 @@ func (r *StorePostgresRepository) FindBySalesRepID(ctx context.Context, salesRep
 
 func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store, error) {
 	query := `
-		SELECT id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, created_at
-		FROM store
-		ORDER BY name ASC;
+		SELECT 
+			s.id,
+			s.territory_id,
+			COALESCE(t.name, '') as territory_name,
+			s.assigned_sales_rep_id,
+			COALESCE(st.name, 'Belum Ditugaskan') as sales_rep_name,
+			s.name,
+			s.address,
+			s.latitude,
+			s.longitude,
+			s.credit_limit,
+			s.created_at,
+			EXISTS (
+				SELECT 1 FROM visit v 
+				WHERE v.store_id = s.id 
+				  AND DATE(v.checkin_at_client) = CURRENT_DATE
+			) as visited_today,
+			(
+				SELECT MAX(v.checkin_at_client) 
+				FROM visit v 
+				WHERE v.store_id = s.id
+			) as last_visited_at
+		FROM store s
+		LEFT JOIN territory t ON s.territory_id = t.id
+		LEFT JOIN staff st ON s.assigned_sales_rep_id = st.id
+		ORDER BY s.name ASC;
 	`
 
 	rows, err := r.db.QueryContext(ctx, query)
@@ -255,29 +278,43 @@ func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store,
 	stores := make([]*domain.Store, 0)
 	for rows.Next() {
 		var (
-			store     domain.Store
-			repID     sql.NullString
-			lat       sql.NullFloat64
-			lng       sql.NullFloat64
-			createdAt time.Time
+			store         domain.Store
+			territoryName sql.NullString
+			repID         sql.NullString
+			repName       sql.NullString
+			lat           sql.NullFloat64
+			lng           sql.NullFloat64
+			createdAt     time.Time
+			visitedToday  bool
+			lastVisitedAt sql.NullTime
 		)
 
 		if err := rows.Scan(
 			&store.ID,
 			&store.TerritoryID,
+			&territoryName,
 			&repID,
+			&repName,
 			&store.Name,
 			&store.Address,
 			&lat,
 			&lng,
 			&store.CreditLimit,
 			&createdAt,
+			&visitedToday,
+			&lastVisitedAt,
 		); err != nil {
 			return nil, err
 		}
 
+		if territoryName.Valid {
+			store.TerritoryName = territoryName.String
+		}
 		if repID.Valid {
 			store.AssignedSalesRepID = &repID.String
+		}
+		if repName.Valid {
+			store.SalesRepName = repName.String
 		}
 		if lat.Valid {
 			store.Latitude = lat.Float64
@@ -286,6 +323,10 @@ func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store,
 			store.Longitude = lng.Float64
 		}
 		store.CreatedAt = createdAt
+		store.VisitedToday = visitedToday
+		if lastVisitedAt.Valid {
+			store.LastVisitedAt = &lastVisitedAt.Time
+		}
 
 		stores = append(stores, &store)
 	}

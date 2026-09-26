@@ -13,15 +13,19 @@ var (
 )
 
 type Store struct {
-	ID                 string
-	TerritoryID        string
-	AssignedSalesRepID *string
-	Name               string
-	Address            string
-	Latitude           float64
-	Longitude          float64
-	CreditLimit        float64
-	CreatedAt          time.Time
+	ID                 string     `json:"id"`
+	TerritoryID        string     `json:"territory_id"`
+	TerritoryName      string     `json:"territory_name,omitempty"`
+	AssignedSalesRepID *string    `json:"assigned_sales_rep_id,omitempty"`
+	SalesRepName       string     `json:"sales_rep_name,omitempty"`
+	Name               string     `json:"name"`
+	Address            string     `json:"address"`
+	Latitude           float64    `json:"latitude"`
+	Longitude          float64    `json:"longitude"`
+	CreditLimit        float64    `json:"credit_limit"`
+	VisitedToday       bool       `json:"visited_today"`
+	LastVisitedAt      *time.Time `json:"last_visited_at,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
 func NewStore(

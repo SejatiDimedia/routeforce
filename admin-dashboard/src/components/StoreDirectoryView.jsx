@@ -4,22 +4,27 @@ import { formatCurrency } from '../services/dashboardLogic.js';
 
 export default function StoreDirectoryView({ stores = [] }) {
   // Map stores from backend or fallback to seeded defaults
-  const displayStores = stores.length > 0 ? stores.map((st) => ({
-    id: st.ID || st.id,
-    name: st.Name || st.name,
-    address: st.Address || st.address,
-    territory: (st.TerritoryID || st.territory_id) === 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'
-      ? 'Wilayah Bandung Timur'
-      : 'Wilayah Bandung Barat',
-    salesRep: (st.AssignedSalesRepID || st.assigned_sales_rep_id) === 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'
-      ? 'Budi Sales'
-      : (st.AssignedSalesRepID || st.assigned_sales_rep_id) === 'b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26'
-        ? 'Agus Sales Barat'
-        : 'Belum Ditugaskan',
-    creditLimit: st.CreditLimit != null ? st.CreditLimit : (st.credit_limit || 0),
-    coords: st.Latitude && st.Longitude ? `${st.Latitude}, ${st.Longitude}` : (st.coords || '-'),
-    status: (st.ID || st.id) === 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33' ? 'visited' : 'scheduled',
-  })) : [
+  const displayStores = stores.length > 0 ? stores.map((st) => {
+    const isVisited = st.visited_today != null
+      ? Boolean(st.visited_today)
+      : (st.VisitedToday != null ? Boolean(st.VisitedToday) : (st.status === 'visited'));
+
+    return {
+      id: st.id || st.ID,
+      name: st.name || st.Name,
+      address: st.address || st.Address,
+      territory: st.territory_name || ((st.territory_id || st.TerritoryID) === 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'
+        ? 'Wilayah Bandung Timur'
+        : 'Wilayah Bandung Barat'),
+      salesRep: st.sales_rep_name || ((st.assigned_sales_rep_id || st.AssignedSalesRepID) === 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'
+        ? 'Budi Sales'
+        : 'Agus Sales Barat'),
+      creditLimit: st.credit_limit != null ? st.credit_limit : (st.CreditLimit || 0),
+      coords: st.latitude && st.longitude ? `${st.latitude}, ${st.longitude}` : (st.coords || '-'),
+      status: isVisited ? 'visited' : 'scheduled',
+      lastVisitedAt: st.last_visited_at || st.LastVisitedAt || null,
+    };
+  }) : [
     {
       id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
       name: 'Toko Berkah Jaya',
@@ -29,6 +34,7 @@ export default function StoreDirectoryView({ stores = [] }) {
       creditLimit: 50000000,
       coords: '-6.8912, 107.5982',
       status: 'visited',
+      lastVisitedAt: '2026-09-26T14:55:20.116Z',
     },
     {
       id: 'c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a34',
@@ -38,7 +44,8 @@ export default function StoreDirectoryView({ stores = [] }) {
       salesRep: 'Agus Sales Barat',
       creditLimit: 35000000,
       coords: '-6.8821, 107.5432',
-      status: 'scheduled',
+      status: 'visited',
+      lastVisitedAt: '2026-09-26T14:20:02.5Z',
     },
   ];
 
@@ -140,6 +147,11 @@ export default function StoreDirectoryView({ stores = [] }) {
                     {st.status === 'visited' ? <CheckCircle size={12} /> : <Clock size={12} />}
                     <span>{st.status === 'visited' ? 'Sudah Dikunjungi' : 'Dalam Jadwal'}</span>
                   </span>
+                  {st.lastVisitedAt && (
+                    <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem' }}>
+                      Pukul {new Date(st.lastVisitedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
