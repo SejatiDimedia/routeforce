@@ -2,8 +2,8 @@
  * RouteForce OrderService API Client for Admin Dashboard
  */
 
-const API_BASE_URL = typeof window !== 'undefined' && window.__API_URL__
-  ? window.__API_URL__
+const API_BASE_URL = typeof window !== 'undefined'
+  ? (window.__API_URL__ || '')
   : 'http://localhost:8081';
 
 export async function login(email, password) {
@@ -18,9 +18,17 @@ export async function login(email, password) {
     throw new Error(data.error || 'Login failed');
   }
 
+  const staff = data.Staff || data.staff || {
+    id: data.StaffID || data.staff_id || '',
+    name: data.Name || data.name || email,
+    email: data.Email || data.email || email,
+    role: data.Role || data.role || 'supervisor',
+    territory_id: data.TerritoryID || data.territory_id || '',
+  };
+
   return {
     token: data.Token || data.token,
-    staff: data.Staff || data.staff,
+    staff,
   };
 }
 

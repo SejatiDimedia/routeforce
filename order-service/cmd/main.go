@@ -215,7 +215,7 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),
-		Handler: httpMux,
+		Handler: httpadapter.CORSMiddleware(httpMux),
 	}
 
 	// Start servers in goroutines
