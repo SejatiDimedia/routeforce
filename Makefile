@@ -1,8 +1,9 @@
-.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox
+.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox test-sync test-client
 
 help:
 	@echo "RouteForce Development Commands:"
-	@echo "  make test              - Run unit tests for all services"
+	@echo "  make test              - Run unit tests for all services and field-client"
+	@echo "  make test-client       - Run unit tests for offline field-client"
 	@echo "  make docker-up         - Start infrastructure and services via Docker Compose"
 	@echo "  make docker-down       - Stop all running containers and remove volumes"
 	@echo "  make docker-logs       - Stream logs from Docker Compose"
@@ -11,12 +12,19 @@ help:
 	@echo "  make test-order-core   - Run Phase 3 Order & Product Core verification tests"
 	@echo "  make test-inventory    - Run Phase 4 Inventory & Reservation Lock verification tests"
 	@echo "  make test-outbox       - Run Phase 5 Outbox Pattern & Warehouse Events verification tests"
+	@echo "  make test-sync         - Run Phase 6 Offline Batch Sync verification tests"
 
 test:
 	@echo "Running order-service unit tests..."
 	cd order-service && go test -v -race ./internal/application/...
 	@echo "Running inventory-service unit tests..."
 	cd inventory-service && go test -v -race ./internal/application/...
+	@echo "Running field-client unit tests..."
+	cd field-client && npm test
+
+test-client:
+	@echo "Running field-client unit tests..."
+	cd field-client && npm test
 
 docker-up:
 	docker compose up -d --build
@@ -56,4 +64,8 @@ test-inventory:
 test-outbox:
 	@echo "Running Phase 5 Outbox Pattern & Warehouse Events verification tests..."
 	bash scripts/test_outbox_events.sh
+
+test-sync:
+	@echo "Running Phase 6 Offline Batch Sync verification tests..."
+	bash scripts/test_offline_sync.sh
 
