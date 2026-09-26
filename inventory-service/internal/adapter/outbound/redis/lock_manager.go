@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"routeforce/inventory-service/internal/domain"
+
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
-	"routeforce/inventory-service/internal/domain"
 )
 
 const releaseLockLuaScript = `

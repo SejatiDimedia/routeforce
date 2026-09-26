@@ -20,6 +20,11 @@ func NewOrderRepository(db *sql.DB) *OrderRepository {
 
 // Save persists the Order and its OrderItems atomically within a database transaction.
 func (r *OrderRepository) Save(ctx context.Context, order *domain.Order) error {
+	return r.SaveWithOutbox(ctx, order, nil)
+}
+
+// SaveWithOutbox persists the Order, its OrderItems, and the OutboxEvent atomically within a single database transaction.
+func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
@@ -95,6 +100,36 @@ func (r *OrderRepository) Save(ctx context.Context, order *domain.Order) error {
 		)
 		if err != nil {
 			return fmt.Errorf("failed to insert order_item record (item_id: %s): %w", item.ID, err)
+		}
+	}
+
+	if event != nil {
+		queryOutbox := `
+			INSERT INTO outbox_event (
+				id,
+				aggregate_type,
+				aggregate_id,
+				event_type,
+				payload,
+				status,
+				retry_count,
+				created_at
+			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		`
+		_, err = tx.ExecContext(
+			ctx,
+			queryOutbox,
+			event.ID,
+			event.AggregateType,
+			event.AggregateID,
+			event.EventType,
+			event.Payload,
+			string(event.Status),
+			event.RetryCount,
+			event.CreatedAt,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to insert outbox_event record: %w", err)
 		}
 	}
 

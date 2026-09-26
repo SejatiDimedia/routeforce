@@ -10,9 +10,9 @@ import (
 )
 
 var (
-	ErrEmptyStoreID     = errors.New("store_id cannot be empty")
-	ErrInvalidChannel   = errors.New("invalid channel, must be 'field_visit' or 'self_order'")
-	ErrEmptyItems       = errors.New("order must contain at least one item")
+	ErrEmptyStoreID            = errors.New("store_id cannot be empty")
+	ErrInvalidChannel          = errors.New("invalid channel, must be 'field_visit' or 'self_order'")
+	ErrEmptyItems              = errors.New("order must contain at least one item")
 	ErrEmptyProductID          = errors.New("product_id cannot be empty")
 	ErrInvalidQuantity         = errors.New("item quantity must be greater than zero")
 	ErrInvalidPrice            = errors.New("item price cannot be negative")
