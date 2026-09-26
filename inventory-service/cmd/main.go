@@ -20,6 +20,7 @@ import (
 	inventoryv1 "routeforce/inventory-service/gen/proto/inventory/v1"
 	grpcadapter "routeforce/inventory-service/internal/adapter/inbound/grpc"
 	httpadapter "routeforce/inventory-service/internal/adapter/inbound/http"
+	rabbitmqadapter "routeforce/inventory-service/internal/adapter/inbound/rabbitmq"
 	postgresadapter "routeforce/inventory-service/internal/adapter/outbound/postgres"
 	redisadapter "routeforce/inventory-service/internal/adapter/outbound/redis"
 	"routeforce/inventory-service/internal/application"
@@ -87,9 +88,26 @@ func main() {
 		}
 	}()
 
-	// 5. Inbound HTTP REST Server
+	// 5. RabbitMQ Consumer for Order Events & Notification Service
+	rabbitURL := getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
+	notifService := application.NewWarehouseNotificationService(100)
+
+	workerCtx, workerCancel := context.WithCancel(context.Background())
+	defer workerCancel()
+
+	orderConsumer := rabbitmqadapter.NewOrderConsumer(
+		rabbitURL,
+		"routeforce.events",
+		"warehouse.order.notifications",
+		[]string{"order.created", "order.confirmed", "order.cancelled"},
+		notifService,
+	)
+	go orderConsumer.Start(workerCtx)
+
+	// 6. Inbound HTTP REST Server
 	mux := http.NewServeMux()
-	httpHandler := httpadapter.NewInventoryHttpHandler(stockRepo, reserveUC, confirmUC, releaseUC, getStockUC)
+	httpHandler := httpadapter.NewInventoryHttpHandler(stockRepo, reserveUC, confirmUC, releaseUC, getStockUC).
+		WithNotificationService(notifService)
 	httpHandler.RegisterRoutes(mux)
 
 	httpServer := &http.Server{
@@ -104,12 +122,13 @@ func main() {
 		}
 	}()
 
-	// 6. Graceful Shutdown
+	// 7. Graceful Shutdown
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	log.Println("[inventory-service] Shutting down gracefully...")
 
+	workerCancel()
 	grpcServer.GracefulStop()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

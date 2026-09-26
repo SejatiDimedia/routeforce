@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -10,11 +11,12 @@ import (
 )
 
 type InventoryHttpHandler struct {
-	stockRepo  domain.StockRepository
-	reserveUC  *application.ReserveStockUseCase
-	confirmUC  *application.ConfirmStockUseCase
-	releaseUC  *application.ReleaseStockUseCase
-	getStockUC *application.GetStockUseCase
+	stockRepo    domain.StockRepository
+	reserveUC    *application.ReserveStockUseCase
+	confirmUC    *application.ConfirmStockUseCase
+	releaseUC    *application.ReleaseStockUseCase
+	getStockUC   *application.GetStockUseCase
+	notifService *application.WarehouseNotificationService
 }
 
 func NewInventoryHttpHandler(
@@ -33,6 +35,11 @@ func NewInventoryHttpHandler(
 	}
 }
 
+func (h *InventoryHttpHandler) WithNotificationService(notifService *application.WarehouseNotificationService) *InventoryHttpHandler {
+	h.notifService = notifService
+	return h
+}
+
 func (h *InventoryHttpHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/health", h.handleHealth)
 	mux.HandleFunc("/api/v1/inventory/reserve", h.handleReserve)
@@ -40,6 +47,8 @@ func (h *InventoryHttpHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/v1/inventory/release", h.handleRelease)
 	mux.HandleFunc("/api/v1/inventory/warehouses/", h.handleWarehouseRoutes)
 	mux.HandleFunc("/api/v1/inventory/stocks/", h.handleStockRoutes)
+	mux.HandleFunc("/api/v1/warehouse/notifications", h.handleWarehouseNotifications)
+	mux.HandleFunc("/api/v1/warehouse/events", h.handleWarehouseEventsStream)
 }
 
 func (h *InventoryHttpHandler) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +183,70 @@ func (h *InventoryHttpHandler) handleStockRoutes(w http.ResponseWriter, r *http.
 	}
 
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "endpoint not found"})
+}
+
+func (h *InventoryHttpHandler) handleWarehouseNotifications(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	if h.notifService == nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"notifications": []interface{}{},
+			"count":         0,
+		})
+		return
+	}
+
+	notifs := h.notifService.GetNotifications(50)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"notifications": notifs,
+		"count":         len(notifs),
+	})
+}
+
+func (h *InventoryHttpHandler) handleWarehouseEventsStream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+
+	if h.notifService == nil {
+		fmt.Fprintf(w, ": notification service unavailable\n\n")
+		flusher.Flush()
+		return
+	}
+
+	ch, unsub := h.notifService.Subscribe()
+	defer unsub()
+
+	// Send initial ping event
+	fmt.Fprintf(w, "event: connected\ndata: {\"status\":\"connected\"}\n\n")
+	flusher.Flush()
+
+	notify := r.Context().Done()
+	for {
+		select {
+		case <-notify:
+			return
+		case notif, ok := <-ch:
+			if !ok {
+				return
+			}
+			data, err := json.Marshal(notif)
+			if err == nil {
+				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", notif.EventType, string(data))
+				flusher.Flush()
+			}
+		}
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, data interface{}) {

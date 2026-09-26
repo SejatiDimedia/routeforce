@@ -1,4 +1,4 @@
-.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory
+.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox
 
 help:
 	@echo "RouteForce Development Commands:"
@@ -10,6 +10,7 @@ help:
 	@echo "  make test-visit        - Run Phase 2 Visit & Check-in verification tests"
 	@echo "  make test-order-core   - Run Phase 3 Order & Product Core verification tests"
 	@echo "  make test-inventory    - Run Phase 4 Inventory & Reservation Lock verification tests"
+	@echo "  make test-outbox       - Run Phase 5 Outbox Pattern & Warehouse Events verification tests"
 
 test:
 	@echo "Running order-service unit tests..."
@@ -51,3 +52,8 @@ test-order-core:
 test-inventory:
 	@echo "Running Phase 4 Inventory & Reservation Lock verification tests..."
 	bash scripts/test_inventory_reservation.sh
+
+test-outbox:
+	@echo "Running Phase 5 Outbox Pattern & Warehouse Events verification tests..."
+	bash scripts/test_outbox_events.sh
+

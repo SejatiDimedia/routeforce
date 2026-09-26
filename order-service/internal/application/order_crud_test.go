@@ -26,6 +26,11 @@ func (m *mockOrderRepository) Save(ctx context.Context, order *domain.Order) err
 	return nil
 }
 
+func (m *mockOrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent) error {
+	m.orders[order.ID] = order
+	return nil
+}
+
 func (m *mockOrderRepository) FindByID(ctx context.Context, id string) (*domain.Order, error) {
 	o, exists := m.orders[id]
 	if !exists {
