@@ -14,6 +14,7 @@ services:
       - ./order-service/migrations/000001_init_schema.up.sql:/docker-entrypoint-initdb.d/000001_init_schema.sql:ro
       - ./inventory-service/migrations/000001_init_inventory.up.sql:/docker-entrypoint-initdb.d/000002_init_inventory.sql:ro
       - ./order-service/migrations/000002_outbox_event.up.sql:/docker-entrypoint-initdb.d/000003_outbox_event.sql:ro
+      - ./order-service/migrations/000003_sync_conflict_log.up.sql:/docker-entrypoint-initdb.d/000004_sync_conflict.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d routeforce"]
       interval: 5s
