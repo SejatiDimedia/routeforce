@@ -99,6 +99,12 @@ export default function App() {
     }
   }, [token, loadDashboardData]);
 
+  const handleManualSync = async () => {
+    setLoading(true);
+    await loadDashboardData();
+    showToast('Sinkronisasi data transaksional server berhasil diperbarui!');
+  };
+
   const handleApproveOrder = async (orderId) => {
     setApprovingId(orderId);
     setError('');
@@ -327,7 +333,7 @@ export default function App() {
         staff={staff}
         period={period}
         onPeriodChange={setPeriod}
-        onRefresh={loadDashboardData}
+        onRefresh={handleManualSync}
         onLogout={handleLogout}
         loading={loading}
       />
@@ -462,7 +468,7 @@ export default function App() {
                 reports={reports}
                 orders={orders}
                 onSelectNav={setActiveNav}
-                onRefresh={loadDashboardData}
+                onRefresh={handleManualSync}
               />
             </div>
           </div>

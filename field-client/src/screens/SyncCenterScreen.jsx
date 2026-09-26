@@ -101,7 +101,7 @@ export default function SyncCenterScreen() {
         disabled={!isOnline || isSyncing || queue.length === 0}
         onPress={handleSyncNow}
       >
-        <RefreshCw size={17} color="#ffffff" style={isSyncing && styles.spin} />
+        <RefreshCw size={17} color="#ffffff" />
         <Text style={styles.syncBtnText}>
           {isSyncing ? 'Sedang Menyinkronkan...' : queue.length === 0 ? 'Semua Data Terkini' : `Kirim Antrean Sync (${queue.length})`}
         </Text>
