@@ -13,6 +13,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./order-service/migrations/000001_init_schema.up.sql:/docker-entrypoint-initdb.d/000001_init_schema.sql:ro
       - ./inventory-service/migrations/000001_init_inventory.up.sql:/docker-entrypoint-initdb.d/000002_init_inventory.sql:ro
+      - ./order-service/migrations/000002_outbox_event.up.sql:/docker-entrypoint-initdb.d/000003_outbox_event.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d routeforce"]
       interval: 5s
@@ -70,6 +71,7 @@ services:
       HTTP_PORT: 8082
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/routeforce?sslmode=disable
       REDIS_ADDR: redis:6379
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
     ports:
       - "50052:50052"
       - "8082:8082"
@@ -77,6 +79,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   order-service:

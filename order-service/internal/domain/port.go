@@ -17,6 +17,7 @@ type OrderFilter struct {
 // OrderRepository defines the outbound port for persisting, querying, and updating orders.
 type OrderRepository interface {
 	Save(ctx context.Context, order *Order) error
+	SaveWithOutbox(ctx context.Context, order *Order, event *OutboxEvent) error
 	FindByID(ctx context.Context, id string) (*Order, error)
 	FindAll(ctx context.Context, filter OrderFilter) ([]*Order, error)
 	Update(ctx context.Context, order *Order) error
@@ -64,7 +65,6 @@ type VisitRepository interface {
 	FindActiveBySalesRep(ctx context.Context, salesRepID string) (*Visit, error)
 }
 
-
 // TokenClaims represents the decrypted payload of a validated JWT.
 type TokenClaims struct {
 	StaffID     string
@@ -97,3 +97,17 @@ type InventoryServiceClient interface {
 	ConfirmStock(ctx context.Context, orderID string) (bool, string, error)
 	ReleaseStock(ctx context.Context, orderID, reason string) (bool, error)
 }
+
+// OutboxRepository defines the outbound port for outbox event persistence and polling.
+type OutboxRepository interface {
+	Save(ctx context.Context, event *OutboxEvent) error
+	FindPendingEvents(ctx context.Context, limit int) ([]*OutboxEvent, error)
+	MarkSent(ctx context.Context, id string, sentAt time.Time) error
+	MarkFailed(ctx context.Context, id string) error
+}
+
+// EventPublisher defines the outbound port for publishing events to a message broker (RabbitMQ).
+type EventPublisher interface {
+	Publish(ctx context.Context, exchange, routingKey string, payload []byte) error
+}
+

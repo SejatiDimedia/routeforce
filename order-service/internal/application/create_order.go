@@ -2,11 +2,13 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"routeforce/order-service/internal/domain"
 )
 
@@ -145,8 +147,51 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 		}
 	}
 
-	if err := uc.orderRepo.Save(ctx, order); err != nil {
-		return nil, fmt.Errorf("failed to persist order: %w", err)
+	// Create Outbox Event for Transactional Outbox Pattern
+	type orderItemPayload struct {
+		ProductID    string  `json:"product_id"`
+		Qty          int     `json:"qty"`
+		PriceAtOrder float64 `json:"price_at_order"`
+		Notes        string  `json:"notes,omitempty"`
+	}
+	itemsPayload := make([]orderItemPayload, len(order.Items))
+	for i, it := range order.Items {
+		itemsPayload[i] = orderItemPayload{
+			ProductID:    it.ProductID,
+			Qty:          it.Qty,
+			PriceAtOrder: it.PriceAtOrder,
+			Notes:        it.Notes,
+		}
+	}
+	eventPayload := map[string]interface{}{
+		"order_id":     order.ID,
+		"store_id":     order.StoreID,
+		"sales_rep_id": order.SalesRepID,
+		"visit_id":     order.VisitID,
+		"channel":      string(order.Channel),
+		"status":       string(order.Status),
+		"total_amount": order.TotalAmount,
+		"created_at":   order.CreatedAt,
+		"items":        itemsPayload,
+	}
+	payloadBytes, err := json.Marshal(eventPayload)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal outbox event payload: %w", err)
+	}
+
+	outboxEvent, err := domain.NewOutboxEvent(
+		uuid.New().String(),
+		"order",
+		order.ID,
+		"order.created",
+		payloadBytes,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create outbox event: %w", err)
+	}
+
+	if err := uc.orderRepo.SaveWithOutbox(ctx, order, outboxEvent); err != nil {
+		return nil, fmt.Errorf("failed to persist order and outbox event: %w", err)
 	}
 
 	return &CreateOrderOutput{

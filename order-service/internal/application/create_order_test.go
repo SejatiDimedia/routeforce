@@ -13,13 +13,27 @@ import (
 
 // MockOrderRepository implements domain.OrderRepository in-memory for testing.
 type MockOrderRepository struct {
-	SaveFunc     func(ctx context.Context, order *domain.Order) error
-	FindByIDFunc func(ctx context.Context, id string) (*domain.Order, error)
-	SavedOrder   *domain.Order
+	SaveFunc           func(ctx context.Context, order *domain.Order) error
+	SaveWithOutboxFunc func(ctx context.Context, order *domain.Order, event *domain.OutboxEvent) error
+	FindByIDFunc       func(ctx context.Context, id string) (*domain.Order, error)
+	SavedOrder         *domain.Order
+	SavedOutboxEvent   *domain.OutboxEvent
 }
 
 func (m *MockOrderRepository) Save(ctx context.Context, order *domain.Order) error {
 	m.SavedOrder = order
+	if m.SaveFunc != nil {
+		return m.SaveFunc(ctx, order)
+	}
+	return nil
+}
+
+func (m *MockOrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent) error {
+	m.SavedOrder = order
+	m.SavedOutboxEvent = event
+	if m.SaveWithOutboxFunc != nil {
+		return m.SaveWithOutboxFunc(ctx, order, event)
+	}
 	if m.SaveFunc != nil {
 		return m.SaveFunc(ctx, order)
 	}
