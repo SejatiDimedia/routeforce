@@ -98,6 +98,7 @@ services:
       REDIS_ADDR: redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       INVENTORY_GRPC_ADDR: inventory-service:50052
+      MONGODB_URI: mongodb://mongodb:27017
     ports:
       - "50051:50051"
       - "8081:8081"
@@ -107,6 +108,8 @@ services:
       redis:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      mongodb:
         condition: service_healthy
       inventory-service:
         condition: service_started

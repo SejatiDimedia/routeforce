@@ -23,6 +23,7 @@ import (
 	jwtadapter "routeforce/order-service/internal/adapter/outbound/jwt"
 	postgresadapter "routeforce/order-service/internal/adapter/outbound/postgres"
 	rabbitmqadapter "routeforce/order-service/internal/adapter/outbound/rabbitmq"
+	mongoadapter "routeforce/order-service/internal/adapter/outbound/mongo"
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
 )
@@ -129,6 +130,29 @@ func main() {
 		WithInventory(warehouseRepo, inventoryClient)
 	syncHandler := httpadapter.NewSyncHandler(syncBatchUseCase)
 
+	// MongoDB Connection & Repositories (Fase 7 - Catalog & Reporting)
+	mongoURI := getEnv("MONGODB_URI", "mongodb://localhost:27017")
+	var catalogRepo domain.CatalogRepository
+	var reportRepo domain.ReportRepository
+
+	mongoClient, err := mongoadapter.NewMongoClient(mongoURI, "routeforce")
+	if err != nil {
+		log.Printf("[OrderService] Warning: failed to connect to MongoDB at %s: %v (running with Postgres fallback for read model)", mongoURI, err)
+	} else {
+		defer mongoClient.Close()
+		catalogRepo = mongoadapter.NewCatalogMongoRepository(mongoClient.Database)
+		reportRepo = mongoadapter.NewReportMongoRepository(mongoClient.Database)
+		log.Printf("[OrderService] Connected to MongoDB at %s (database: routeforce)", mongoURI)
+	}
+
+	reportAggregatorRepo := postgresadapter.NewReportAggregatorRepository(db)
+	generateReportUseCase := application.NewGenerateTerritoryReportUseCase(reportAggregatorRepo, reportRepo)
+	getReportUseCase := application.NewGetTerritoryReportUseCase(reportRepo, generateReportUseCase)
+	getCatalogUseCase := application.NewGetCatalogUseCase(catalogRepo, productRepo)
+
+	reportHandler := httpadapter.NewReportHandler(getReportUseCase, generateReportUseCase)
+	catalogHandler := httpadapter.NewCatalogHandler(getCatalogUseCase)
+
 	// gRPC Server setup
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%s", grpcPort))
 	if err != nil {
@@ -181,6 +205,10 @@ func main() {
 	// 8. Protected Batch Sync route (Fase 6)
 	syncGuard := httpadapter.RequireRole(domain.RoleSalesRep, domain.RoleSupervisor, domain.RoleOwner)
 	httpMux.Handle("/api/v1/sync/batch", authMiddleware(syncGuard(http.HandlerFunc(syncHandler.HandleSyncBatch))))
+
+	// 9. Protected Catalog & Reports routes (Fase 7 - MongoDB Read Model)
+	httpMux.Handle("/api/v1/catalog/products", authMiddleware(http.HandlerFunc(catalogHandler.HandleGetCatalog)))
+	httpMux.Handle("/api/v1/reports/territory", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(reportHandler.HandleTerritoryReports))))
 
 
 	httpServer := &http.Server{
