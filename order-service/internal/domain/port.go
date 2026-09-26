@@ -117,3 +117,23 @@ type ConflictRepository interface {
 	FindByDeviceID(ctx context.Context, deviceID string) ([]*SyncConflictLog, error)
 }
 
+// CatalogRepository defines the outbound port for accessing the rich MongoDB product catalog.
+type CatalogRepository interface {
+	Save(ctx context.Context, catalog *ProductCatalogDoc) error
+	FindAll(ctx context.Context) ([]*ProductCatalogDoc, error)
+	FindByProductID(ctx context.Context, productID string) (*ProductCatalogDoc, error)
+}
+
+// ReportRepository defines the outbound port for persisting and querying territory sales reports in MongoDB.
+type ReportRepository interface {
+	UpsertReport(ctx context.Context, report *SalesReportByTerritoryDoc) error
+	FindByTerritoryAndPeriod(ctx context.Context, territoryID, period string) (*SalesReportByTerritoryDoc, error)
+	FindAllByPeriod(ctx context.Context, period string) ([]*SalesReportByTerritoryDoc, error)
+}
+
+// ReportAggregatorRepository defines the outbound port for calculating territory aggregates from transactional PostgreSQL.
+type ReportAggregatorRepository interface {
+	AggregateTerritoryReport(ctx context.Context, territoryID, period string) (*SalesReportByTerritoryDoc, error)
+	ListTerritoryIDs(ctx context.Context) ([]string, error)
+}
+
