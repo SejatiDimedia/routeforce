@@ -1,0 +1,70 @@
+/**
+ * Dashboard business logic & data transformations
+ */
+
+export function formatCurrency(amount) {
+  if (amount == null || isNaN(amount)) return 'Rp 0';
+  const num = Math.round(Number(amount));
+  return 'Rp ' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+export function calculateKPISummary(reports = [], orders = []) {
+  let totalRevenue = 0;
+  let totalOrders = 0;
+  let totalStores = 0;
+  let visitedStores = 0;
+
+  for (const rep of reports) {
+    totalRevenue += Number(rep.total_revenue || 0);
+    totalOrders += Number(rep.total_orders || 0);
+    if (rep.store_coverage) {
+      totalStores += Number(rep.store_coverage.total_stores || 0);
+      visitedStores += Number(rep.store_coverage.visited_stores || 0);
+    }
+  }
+
+  const coveragePercentage = totalStores > 0
+    ? Math.round((visitedStores / totalStores) * 100)
+    : 0;
+
+  const pendingOrders = orders.filter((o) => o.status === 'pending');
+  const highValuePending = pendingOrders.filter((o) => Number(o.total_amount || 0) >= 100000);
+
+  return {
+    totalRevenue,
+    totalOrders,
+    totalStores,
+    visitedStores,
+    coveragePercentage,
+    pendingOrdersCount: pendingOrders.length,
+    highValuePendingCount: highValuePending.length,
+  };
+}
+
+export function filterHighValueOrders(orders = [], threshold = 100000) {
+  return orders.filter((o) => Number(o.total_amount || 0) >= threshold);
+}
+
+export function aggregateTopProducts(reports = []) {
+  const productMap = new Map();
+
+  for (const rep of reports) {
+    if (!rep.top_products || !Array.isArray(rep.top_products)) continue;
+    for (const prod of rep.top_products) {
+      const existing = productMap.get(prod.product_id);
+      if (existing) {
+        existing.total_qty += Number(prod.total_qty || 0);
+        existing.revenue += Number(prod.revenue || 0);
+      } else {
+        productMap.set(prod.product_id, {
+          product_id: prod.product_id,
+          product_name: prod.product_name,
+          total_qty: Number(prod.total_qty || 0),
+          revenue: Number(prod.revenue || 0),
+        });
+      }
+    }
+  }
+
+  return Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue);
+}

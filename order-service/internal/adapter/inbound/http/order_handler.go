@@ -27,11 +27,12 @@ type UpdateOrderRequestBody struct {
 
 // OrderHandler handles HTTP requests related to orders.
 type OrderHandler struct {
-	createOrderUseCase *application.CreateOrderUseCase
-	getOrderUseCase    *application.GetOrderUseCase
-	listOrdersUseCase  *application.ListOrdersUseCase
-	updateOrderUseCase *application.UpdateOrderUseCase
-	cancelOrderUseCase *application.CancelOrderUseCase
+	createOrderUseCase  *application.CreateOrderUseCase
+	getOrderUseCase     *application.GetOrderUseCase
+	listOrdersUseCase   *application.ListOrdersUseCase
+	updateOrderUseCase  *application.UpdateOrderUseCase
+	cancelOrderUseCase  *application.CancelOrderUseCase
+	approveOrderUseCase *application.ApproveOrderUseCase
 }
 
 // NewOrderHandler creates a new OrderHandler instance.
@@ -49,6 +50,11 @@ func NewOrderHandler(
 		updateOrderUseCase: updateOrderUseCase,
 		cancelOrderUseCase: cancelOrderUseCase,
 	}
+}
+
+func (h *OrderHandler) WithApproveOrder(approveOrderUseCase *application.ApproveOrderUseCase) *OrderHandler {
+	h.approveOrderUseCase = approveOrderUseCase
+	return h
 }
 
 // HandleOrders handles POST /api/v1/orders (Create) and GET /api/v1/orders (List)
@@ -153,6 +159,12 @@ func (h *OrderHandler) HandleOrderRoute(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if len(parts) == 2 && parts[1] == "approve" {
+		// POST /api/v1/orders/{id}/approve
+		h.handleApprove(w, r, parts[0], claims)
+		return
+	}
+
 	if len(parts) == 1 && parts[0] != "" {
 		orderID := parts[0]
 		switch r.Method {
@@ -250,5 +262,45 @@ func (h *OrderHandler) handleCancel(w http.ResponseWriter, r *http.Request, orde
 		"message":  "order cancelled successfully",
 		"order_id": orderID,
 		"status":   string(domain.OrderStatusCancelled),
+	})
+}
+
+func (h *OrderHandler) handleApprove(w http.ResponseWriter, r *http.Request, orderID string, claims *domain.TokenClaims) {
+	if r.Method != http.MethodPost {
+		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+
+	// Only Supervisor or Owner can approve orders
+	if claims.Role != domain.RoleSupervisor && claims.Role != domain.RoleOwner {
+		respondJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: only supervisor or owner can approve orders"})
+		return
+	}
+
+	if h.approveOrderUseCase == nil {
+		respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "approve order not configured"})
+		return
+	}
+
+	output, err := h.approveOrderUseCase.Execute(r.Context(), application.ApproveOrderInput{
+		OrderID:    orderID,
+		ApproverID: claims.StaffID,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrOrderNotFound):
+			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		case errors.Is(err, domain.ErrOrderCannotBeModified):
+			respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "order cannot be approved: only pending orders can be approved"})
+		default:
+			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"message":  "order approved successfully",
+		"order_id": output.ID,
+		"status":   output.Status,
 	})
 }

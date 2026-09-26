@@ -118,10 +118,12 @@ func main() {
 	getVisitsUseCase := application.NewGetVisitsUseCase(visitRepo)
 
 	// Inbound Adapters
+	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
-	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase)
+	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
+		WithApproveOrder(approveOrderUseCase)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase)
 
 	// Conflict Repository & Sync Batch Use Case (Fase 6)

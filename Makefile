@@ -1,8 +1,8 @@
-.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox test-sync test-report test-client
+.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox test-sync test-dashboard test-report test-client
 
 help:
 	@echo "RouteForce Development Commands:"
-	@echo "  make test              - Run unit tests for all services and field-client"
+	@echo "  make test              - Run unit tests for all services, field-client, and admin-dashboard"
 	@echo "  make test-client       - Run unit tests for offline field-client"
 	@echo "  make docker-up         - Start infrastructure and services via Docker Compose"
 	@echo "  make docker-down       - Stop all running containers and remove volumes"
@@ -13,6 +13,7 @@ help:
 	@echo "  make test-inventory    - Run Phase 4 Inventory & Reservation Lock verification tests"
 	@echo "  make test-outbox       - Run Phase 5 Outbox Pattern & Warehouse Events verification tests"
 	@echo "  make test-sync         - Run Phase 6 Offline Batch Sync verification tests"
+	@echo "  make test-dashboard    - Run Phase 6b Admin Dashboard & Order Approval verification tests"
 	@echo "  make test-report       - Run Phase 7 MongoDB Catalog & Reporting verification tests"
 
 test:
@@ -22,6 +23,8 @@ test:
 	cd inventory-service && go test -v -race ./internal/application/...
 	@echo "Running field-client unit tests..."
 	cd field-client && npm test
+	@echo "Running admin-dashboard unit tests..."
+	cd admin-dashboard && npm test
 
 test-client:
 	@echo "Running field-client unit tests..."
@@ -69,6 +72,10 @@ test-outbox:
 test-sync:
 	@echo "Running Phase 6 Offline Batch Sync verification tests..."
 	bash scripts/test_offline_sync.sh
+
+test-dashboard:
+	@echo "Running Phase 6b Admin Dashboard & Order Approval verification tests..."
+	bash scripts/test_admin_dashboard.sh
 
 test-report:
 	@echo "Running Phase 7 MongoDB Catalog & Reporting verification tests..."
