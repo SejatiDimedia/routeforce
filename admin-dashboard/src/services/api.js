@@ -120,3 +120,17 @@ export async function cancelOrder(orderId, token) {
   }
   return data;
 }
+
+export async function getStores(token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/stores`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch stores');
+  }
+  return resp.json();
+}

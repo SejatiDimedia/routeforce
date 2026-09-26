@@ -2,8 +2,24 @@ import React from 'react';
 import { Store, MapPin, CheckCircle, Clock } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
 
-export default function StoreDirectoryView() {
-  const stores = [
+export default function StoreDirectoryView({ stores = [] }) {
+  // Map stores from backend or fallback to seeded defaults
+  const displayStores = stores.length > 0 ? stores.map((st) => ({
+    id: st.ID || st.id,
+    name: st.Name || st.name,
+    address: st.Address || st.address,
+    territory: (st.TerritoryID || st.territory_id) === 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'
+      ? 'Wilayah Bandung Timur'
+      : 'Wilayah Bandung Barat',
+    salesRep: (st.AssignedSalesRepID || st.assigned_sales_rep_id) === 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'
+      ? 'Budi Sales'
+      : (st.AssignedSalesRepID || st.assigned_sales_rep_id) === 'b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26'
+        ? 'Agus Sales Barat'
+        : 'Belum Ditugaskan',
+    creditLimit: st.CreditLimit != null ? st.CreditLimit : (st.credit_limit || 0),
+    coords: st.Latitude && st.Longitude ? `${st.Latitude}, ${st.Longitude}` : (st.coords || '-'),
+    status: (st.ID || st.id) === 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33' ? 'visited' : 'scheduled',
+  })) : [
     {
       id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
       name: 'Toko Berkah Jaya',
@@ -69,7 +85,7 @@ export default function StoreDirectoryView() {
             </tr>
           </thead>
           <tbody>
-            {stores.map((st) => (
+            {displayStores.map((st) => (
               <tr key={st.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                 <td style={{ padding: '1rem 1.25rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>

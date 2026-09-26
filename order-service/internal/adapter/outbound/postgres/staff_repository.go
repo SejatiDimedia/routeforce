@@ -239,6 +239,60 @@ func (r *StorePostgresRepository) FindBySalesRepID(ctx context.Context, salesRep
 	return stores, nil
 }
 
+func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store, error) {
+	query := `
+		SELECT id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, created_at
+		FROM store
+		ORDER BY name ASC;
+	`
+
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query all stores: %w", err)
+	}
+	defer rows.Close()
+
+	stores := make([]*domain.Store, 0)
+	for rows.Next() {
+		var (
+			store     domain.Store
+			repID     sql.NullString
+			lat       sql.NullFloat64
+			lng       sql.NullFloat64
+			createdAt time.Time
+		)
+
+		if err := rows.Scan(
+			&store.ID,
+			&store.TerritoryID,
+			&repID,
+			&store.Name,
+			&store.Address,
+			&lat,
+			&lng,
+			&store.CreditLimit,
+			&createdAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if repID.Valid {
+			store.AssignedSalesRepID = &repID.String
+		}
+		if lat.Valid {
+			store.Latitude = lat.Float64
+		}
+		if lng.Valid {
+			store.Longitude = lng.Float64
+		}
+		store.CreatedAt = createdAt
+
+		stores = append(stores, &store)
+	}
+
+	return stores, nil
+}
+
 func (r *StorePostgresRepository) Save(ctx context.Context, store *domain.Store) error {
 	query := `
 		INSERT INTO store (id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, created_at)

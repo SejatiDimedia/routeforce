@@ -47,6 +47,7 @@ type StaffRepository interface {
 type StoreRepository interface {
 	FindByID(ctx context.Context, id string) (*Store, error)
 	FindBySalesRepID(ctx context.Context, salesRepID string) ([]*Store, error)
+	FindAll(ctx context.Context) ([]*Store, error)
 	Save(ctx context.Context, store *Store) error
 }
 

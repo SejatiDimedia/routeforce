@@ -31,8 +31,10 @@ func (h *ReportHandler) HandleTerritoryReports(w http.ResponseWriter, r *http.Re
 
 	query := r.URL.Query()
 	period := strings.TrimSpace(query.Get("period"))
-	if period == "" {
+	if period == "" || period == "this_month" {
 		period = time.Now().UTC().Format("2006-01")
+	} else if period == "last_month" {
+		period = time.Now().UTC().AddDate(0, -1, 0).Format("2006-01")
 	}
 
 	var territoryIDPtr *string

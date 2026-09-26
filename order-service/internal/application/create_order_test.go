@@ -284,6 +284,12 @@ func (m *MockStoreRepoForOrder) FindByID(ctx context.Context, id string) (*domai
 func (m *MockStoreRepoForOrder) FindBySalesRepID(ctx context.Context, salesRepID string) ([]*domain.Store, error) {
 	return nil, nil
 }
+func (m *MockStoreRepoForOrder) FindAll(ctx context.Context) ([]*domain.Store, error) {
+	if m.store != nil {
+		return []*domain.Store{m.store}, nil
+	}
+	return nil, nil
+}
 func (m *MockStoreRepoForOrder) Save(ctx context.Context, store *domain.Store) error {
 	return nil
 }

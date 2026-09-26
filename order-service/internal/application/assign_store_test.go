@@ -30,6 +30,10 @@ func (m *MockStoreRepository) FindBySalesRepID(ctx context.Context, salesRepID s
 	return nil, nil
 }
 
+func (m *MockStoreRepository) FindAll(ctx context.Context) ([]*domain.Store, error) {
+	return nil, nil
+}
+
 func (m *MockStoreRepository) Save(ctx context.Context, store *domain.Store) error {
 	m.SavedStore = store
 	if m.SaveFunc != nil {

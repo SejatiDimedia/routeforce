@@ -88,8 +88,18 @@ type AssignStoreRequestBody struct {
 	SalesRepID string `json:"sales_rep_id"`
 }
 
-// HandleAssignStore handles POST /api/v1/stores/{id}/assign
+// HandleAssignStore handles GET /api/v1/stores and POST /api/v1/stores/{id}/assign
 func (h *AuthHandler) HandleAssignStore(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		stores, err := h.storeRepo.FindAll(r.Context())
+		if err != nil {
+			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list stores: " + err.Error()})
+			return
+		}
+		respondJSON(w, http.StatusOK, stores)
+		return
+	}
+
 	if r.Method != http.MethodPost {
 		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return

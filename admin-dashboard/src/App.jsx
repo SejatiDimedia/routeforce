@@ -5,7 +5,7 @@ import OrderApprovalTable from './components/OrderApprovalTable.jsx';
 import ReportsView from './components/ReportsView.jsx';
 import StoreDirectoryView from './components/StoreDirectoryView.jsx';
 import WarehouseView from './components/WarehouseView.jsx';
-import { login, getTerritoryReports, getOrders, approveOrder } from './services/api.js';
+import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
 import { calculateKPISummary } from './services/dashboardLogic.js';
 import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, ArrowRight } from 'lucide-react';
 
@@ -29,6 +29,7 @@ export default function App() {
   // Data states
   const [reports, setReports] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [stores, setStores] = useState([]);
 
   // Login form state
   const [email, setEmail] = useState('supervisor@routeforce.local');
@@ -72,7 +73,7 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [reportsData, ordersData] = await Promise.all([
+      const [reportsData, ordersData, storesData] = await Promise.all([
         getTerritoryReports(period, token).catch((e) => {
           console.warn('Reports load failed:', e);
           return { reports: [] };
@@ -81,10 +82,15 @@ export default function App() {
           console.warn('Orders load failed:', e);
           return [];
         }),
+        getStores(token).catch((e) => {
+          console.warn('Stores load failed:', e);
+          return [];
+        }),
       ]);
 
       setReports(reportsData.reports || []);
       setOrders(Array.isArray(ordersData) ? ordersData : []);
+      setStores(Array.isArray(storesData) ? storesData : []);
     } catch (err) {
       setError('Gagal memuat data dashboard: ' + err.message);
     } finally {
@@ -516,7 +522,7 @@ export default function App() {
           )}
 
           {activeTab === 'stores' && (
-            <StoreDirectoryView />
+            <StoreDirectoryView stores={stores} />
           )}
 
           {activeTab === 'warehouse' && (

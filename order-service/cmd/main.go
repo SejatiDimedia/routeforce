@@ -188,6 +188,7 @@ func main() {
 
 	// 4. Protected Store Assignment (Supervisor & Owner only)
 	supervisorOwnerGuard := httpadapter.RequireRole(domain.RoleSupervisor, domain.RoleOwner)
+	httpMux.Handle("/api/v1/stores", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(authHandler.HandleAssignStore))))
 	httpMux.Handle("/api/v1/stores/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(authHandler.HandleAssignStore))))
 
 	// 5. Protected Routes Today (Sales Rep only)
