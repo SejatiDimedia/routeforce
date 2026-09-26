@@ -1,0 +1,454 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"routeforce/order-service/internal/domain"
+)
+
+var (
+	ErrEmptyDeviceID = errors.New("device_id cannot be empty")
+)
+
+type SyncVisitItem struct {
+	LocalID         string    `json:"local_id"`
+	StoreID         string    `json:"store_id"`
+	CheckinAtClient time.Time `json:"checkin_at_client"`
+	CheckinLat      float64   `json:"checkin_lat"`
+	CheckinLng      float64   `json:"checkin_lng"`
+}
+
+type SyncOrderItem struct {
+	ProductID string `json:"product_id"`
+	Qty       int    `json:"qty"`
+	Notes     string `json:"notes,omitempty"`
+}
+
+type SyncOrderRecord struct {
+	LocalID         string          `json:"local_id"`
+	StoreID         string          `json:"store_id"`
+	VisitLocalID    *string         `json:"visit_local_id,omitempty"`
+	CreatedAtClient time.Time       `json:"created_at_client"`
+	Items           []SyncOrderItem `json:"items"`
+}
+
+type SyncBatchInput struct {
+	DeviceID   string            `json:"device_id"`
+	SalesRepID string            `json:"-"`
+	Visits     []SyncVisitItem   `json:"visits"`
+	Orders     []SyncOrderRecord `json:"orders"`
+}
+
+type SyncedVisitResult struct {
+	LocalID      string `json:"local_id"`
+	ServerStatus string `json:"server_status"`
+}
+
+type SyncedOrderResult struct {
+	LocalID      string `json:"local_id"`
+	ServerStatus string `json:"server_status"`
+}
+
+type SyncConflictResult struct {
+	LocalID            string `json:"local_id"`
+	Reason             string `json:"reason"`
+	ResolutionRequired bool   `json:"resolution_required"`
+}
+
+type SyncBatchOutput struct {
+	SyncedVisits []SyncedVisitResult  `json:"synced_visits"`
+	SyncedOrders []SyncedOrderResult  `json:"synced_orders"`
+	Conflicts    []SyncConflictResult `json:"conflicts"`
+	HasConflicts bool                 `json:"-"`
+}
+
+type SyncBatchUseCase struct {
+	visitRepo       domain.VisitRepository
+	orderRepo       domain.OrderRepository
+	storeRepo       domain.StoreRepository
+	priceProvider   domain.ProductPriceProvider
+	warehouseRepo   domain.WarehouseRepository
+	inventoryClient domain.InventoryServiceClient
+	conflictRepo    domain.ConflictRepository
+}
+
+func NewSyncBatchUseCase(
+	visitRepo domain.VisitRepository,
+	orderRepo domain.OrderRepository,
+	storeRepo domain.StoreRepository,
+	priceProvider domain.ProductPriceProvider,
+	conflictRepo domain.ConflictRepository,
+) *SyncBatchUseCase {
+	return &SyncBatchUseCase{
+		visitRepo:     visitRepo,
+		orderRepo:     orderRepo,
+		storeRepo:     storeRepo,
+		priceProvider: priceProvider,
+		conflictRepo:  conflictRepo,
+	}
+}
+
+func (uc *SyncBatchUseCase) WithInventory(
+	warehouseRepo domain.WarehouseRepository,
+	inventoryClient domain.InventoryServiceClient,
+) *SyncBatchUseCase {
+	uc.warehouseRepo = warehouseRepo
+	uc.inventoryClient = inventoryClient
+	return uc
+}
+
+func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (*SyncBatchOutput, error) {
+	if strings.TrimSpace(input.DeviceID) == "" {
+		return nil, ErrEmptyDeviceID
+	}
+
+	syncedVisits := make([]SyncedVisitResult, 0, len(input.Visits))
+	syncedOrders := make([]SyncedOrderResult, 0, len(input.Orders))
+	conflicts := make([]SyncConflictResult, 0)
+
+	// 1. Process Visits
+	for _, v := range input.Visits {
+		if strings.TrimSpace(v.LocalID) == "" {
+			continue
+		}
+
+		// Idempotency check: if visit already recorded, acknowledge and skip
+		existingVisit, err := uc.visitRepo.FindByID(ctx, v.LocalID)
+		if err == nil && existingVisit != nil {
+			syncedVisits = append(syncedVisits, SyncedVisitResult{
+				LocalID:      v.LocalID,
+				ServerStatus: "recorded",
+			})
+			continue
+		}
+
+		// Validate store existence
+		_, err = uc.storeRepo.FindByID(ctx, v.StoreID)
+		if err != nil {
+			conflictLog, _ := domain.NewSyncConflictLog(
+				uuid.New().String(),
+				"visit",
+				v.LocalID,
+				input.DeviceID,
+				domain.ConflictTypeStoreMismatch,
+				domain.ResolutionManualReview,
+			)
+			if uc.conflictRepo != nil && conflictLog != nil {
+				_ = uc.conflictRepo.Save(ctx, conflictLog)
+			}
+			conflicts = append(conflicts, SyncConflictResult{
+				LocalID:            v.LocalID,
+				Reason:             "store_mismatch",
+				ResolutionRequired: true,
+			})
+			continue
+		}
+
+		checkinTime := v.CheckinAtClient
+		if checkinTime.IsZero() {
+			checkinTime = time.Now().UTC()
+		}
+
+		visit, err := domain.NewVisit(
+			v.LocalID,
+			v.StoreID,
+			input.SalesRepID,
+			checkinTime,
+			v.CheckinLat,
+			v.CheckinLng,
+		)
+		if err != nil {
+			conflictLog, _ := domain.NewSyncConflictLog(
+				uuid.New().String(),
+				"visit",
+				v.LocalID,
+				input.DeviceID,
+				domain.ConflictType("validation_error"),
+				domain.ResolutionManualReview,
+			)
+			if uc.conflictRepo != nil && conflictLog != nil {
+				_ = uc.conflictRepo.Save(ctx, conflictLog)
+			}
+			conflicts = append(conflicts, SyncConflictResult{
+				LocalID:            v.LocalID,
+				Reason:             err.Error(),
+				ResolutionRequired: true,
+			})
+			continue
+		}
+
+		visit.MarkSynced(time.Now().UTC())
+
+		if err := uc.visitRepo.Save(ctx, visit); err != nil {
+			return nil, fmt.Errorf("failed to save synced visit %s: %w", v.LocalID, err)
+		}
+
+		syncedVisits = append(syncedVisits, SyncedVisitResult{
+			LocalID:      v.LocalID,
+			ServerStatus: "recorded",
+		})
+	}
+
+	// 2. Process Orders
+	for _, o := range input.Orders {
+		if strings.TrimSpace(o.LocalID) == "" {
+			continue
+		}
+
+		// Idempotency check: if order already exists, acknowledge and skip
+		existingOrder, err := uc.orderRepo.FindByID(ctx, o.LocalID)
+		if err == nil && existingOrder != nil {
+			syncedOrders = append(syncedOrders, SyncedOrderResult{
+				LocalID:      o.LocalID,
+				ServerStatus: string(existingOrder.Status),
+			})
+			continue
+		}
+
+		// Validate store
+		store, err := uc.storeRepo.FindByID(ctx, o.StoreID)
+		if err != nil {
+			conflictLog, _ := domain.NewSyncConflictLog(
+				uuid.New().String(),
+				"order",
+				o.LocalID,
+				input.DeviceID,
+				domain.ConflictTypeStoreMismatch,
+				domain.ResolutionManualReview,
+			)
+			if uc.conflictRepo != nil && conflictLog != nil {
+				_ = uc.conflictRepo.Save(ctx, conflictLog)
+			}
+			conflicts = append(conflicts, SyncConflictResult{
+				LocalID:            o.LocalID,
+				Reason:             "store_mismatch",
+				ResolutionRequired: true,
+			})
+			continue
+		}
+
+		var salesRepPtr *string
+		if input.SalesRepID != "" {
+			salesRepPtr = &input.SalesRepID
+		}
+
+		var visitIDPtr *string
+		if o.VisitLocalID != nil && strings.TrimSpace(*o.VisitLocalID) != "" {
+			visitIDPtr = o.VisitLocalID
+		}
+
+		createdAtClient := o.CreatedAtClient
+		if createdAtClient.IsZero() {
+			createdAtClient = time.Now().UTC()
+		}
+
+		order, err := domain.NewOrder(
+			o.LocalID,
+			o.StoreID,
+			salesRepPtr,
+			visitIDPtr,
+			domain.ChannelFieldVisit,
+			createdAtClient,
+		)
+		if err != nil {
+			conflictLog, _ := domain.NewSyncConflictLog(
+				uuid.New().String(),
+				"order",
+				o.LocalID,
+				input.DeviceID,
+				domain.ConflictType("validation_error"),
+				domain.ResolutionManualReview,
+			)
+			if uc.conflictRepo != nil && conflictLog != nil {
+				_ = uc.conflictRepo.Save(ctx, conflictLog)
+			}
+			conflicts = append(conflicts, SyncConflictResult{
+				LocalID:            o.LocalID,
+				Reason:             err.Error(),
+				ResolutionRequired: true,
+			})
+			continue
+		}
+
+		for _, item := range o.Items {
+			var price float64
+			if uc.priceProvider != nil {
+				p, err := uc.priceProvider.GetPrice(ctx, item.ProductID)
+				if err == nil {
+					price = p
+				}
+			}
+			if err := order.AddItem("", item.ProductID, item.Qty, price, item.Notes); err != nil {
+				conflictLog, _ := domain.NewSyncConflictLog(
+					uuid.New().String(),
+					"order",
+					o.LocalID,
+					input.DeviceID,
+					domain.ConflictType("item_validation_error"),
+					domain.ResolutionManualReview,
+				)
+				if uc.conflictRepo != nil && conflictLog != nil {
+					_ = uc.conflictRepo.Save(ctx, conflictLog)
+				}
+				conflicts = append(conflicts, SyncConflictResult{
+					LocalID:            o.LocalID,
+					Reason:             err.Error(),
+					ResolutionRequired: true,
+				})
+				goto NextOrder
+			}
+		}
+
+		if err := order.Validate(); err != nil {
+			conflictLog, _ := domain.NewSyncConflictLog(
+				uuid.New().String(),
+				"order",
+				o.LocalID,
+				input.DeviceID,
+				domain.ConflictType("validation_error"),
+				domain.ResolutionManualReview,
+			)
+			if uc.conflictRepo != nil && conflictLog != nil {
+				_ = uc.conflictRepo.Save(ctx, conflictLog)
+			}
+			conflicts = append(conflicts, SyncConflictResult{
+				LocalID:            o.LocalID,
+				Reason:             err.Error(),
+				ResolutionRequired: true,
+			})
+			continue
+		}
+
+		// Distributed Inventory Reservation
+		if uc.inventoryClient != nil && uc.warehouseRepo != nil {
+			warehouseID, err := uc.warehouseRepo.FindIDByTerritoryID(ctx, store.TerritoryID)
+			if err != nil {
+				conflictLog, _ := domain.NewSyncConflictLog(
+					uuid.New().String(),
+					"order",
+					o.LocalID,
+					input.DeviceID,
+					domain.ConflictTypeStockMismatch,
+					domain.ResolutionManualReview,
+				)
+				if uc.conflictRepo != nil && conflictLog != nil {
+					_ = uc.conflictRepo.Save(ctx, conflictLog)
+				}
+				conflicts = append(conflicts, SyncConflictResult{
+					LocalID:            o.LocalID,
+					Reason:             "warehouse_not_found",
+					ResolutionRequired: true,
+				})
+				continue
+			}
+
+			stockItems := make([]domain.InventoryStockItem, len(order.Items))
+			for i, it := range order.Items {
+				stockItems[i] = domain.InventoryStockItem{
+					ProductID: it.ProductID,
+					Qty:       float64(it.Qty),
+				}
+			}
+
+			success, reason, err := uc.inventoryClient.ReserveStock(ctx, order.ID, warehouseID, stockItems, 900)
+			if err != nil || !success {
+				conflictReason := "insufficient_stock"
+				if reason != "" {
+					conflictReason = reason
+				}
+				conflictLog, _ := domain.NewSyncConflictLog(
+					uuid.New().String(),
+					"order",
+					o.LocalID,
+					input.DeviceID,
+					domain.ConflictTypeStockMismatch,
+					domain.ResolutionManualReview,
+				)
+				if uc.conflictRepo != nil && conflictLog != nil {
+					_ = uc.conflictRepo.Save(ctx, conflictLog)
+				}
+				conflicts = append(conflicts, SyncConflictResult{
+					LocalID:            o.LocalID,
+					Reason:             conflictReason,
+					ResolutionRequired: true,
+				})
+				continue
+			}
+
+			// Stock reserved successfully -> Confirm stock
+			_, _, _ = uc.inventoryClient.ConfirmStock(ctx, order.ID)
+			order.Confirm()
+		} else {
+			order.Confirm()
+		}
+
+		// Prepare Outbox Event
+		{
+			type orderItemPayload struct {
+				ProductID    string  `json:"product_id"`
+				Qty          int     `json:"qty"`
+				PriceAtOrder float64 `json:"price_at_order"`
+				Notes        string  `json:"notes,omitempty"`
+			}
+			itemsPayload := make([]orderItemPayload, len(order.Items))
+			for i, it := range order.Items {
+				itemsPayload[i] = orderItemPayload{
+					ProductID:    it.ProductID,
+					Qty:          it.Qty,
+					PriceAtOrder: it.PriceAtOrder,
+					Notes:        it.Notes,
+				}
+			}
+			eventPayload := map[string]interface{}{
+				"order_id":     order.ID,
+				"store_id":     order.StoreID,
+				"sales_rep_id": order.SalesRepID,
+				"visit_id":     order.VisitID,
+				"channel":      string(order.Channel),
+				"status":       string(order.Status),
+				"total_amount": order.TotalAmount,
+				"created_at":   order.CreatedAt,
+				"items":        itemsPayload,
+			}
+			payloadBytes, err := json.Marshal(eventPayload)
+			if err != nil {
+				return nil, fmt.Errorf("failed to marshal outbox event: %w", err)
+			}
+
+			outboxEvent, err := domain.NewOutboxEvent(
+				uuid.New().String(),
+				"order",
+				order.ID,
+				"order.created",
+				payloadBytes,
+			)
+			if err != nil {
+				return nil, fmt.Errorf("failed to create outbox event: %w", err)
+			}
+
+			if err := uc.orderRepo.SaveWithOutbox(ctx, order, outboxEvent); err != nil {
+				return nil, fmt.Errorf("failed to persist order %s with outbox: %w", order.ID, err)
+			}
+
+			syncedOrders = append(syncedOrders, SyncedOrderResult{
+				LocalID:      o.LocalID,
+				ServerStatus: string(order.Status),
+			})
+		}
+
+	NextOrder:
+	}
+
+	return &SyncBatchOutput{
+		SyncedVisits: syncedVisits,
+		SyncedOrders: syncedOrders,
+		Conflicts:    conflicts,
+		HasConflicts: len(conflicts) > 0,
+	}, nil
+}

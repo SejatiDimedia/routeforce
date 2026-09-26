@@ -111,3 +111,9 @@ type EventPublisher interface {
 	Publish(ctx context.Context, exchange, routingKey string, payload []byte) error
 }
 
+// ConflictRepository defines the outbound port for persisting and querying sync conflicts.
+type ConflictRepository interface {
+	Save(ctx context.Context, conflict *SyncConflictLog) error
+	FindByDeviceID(ctx context.Context, deviceID string) ([]*SyncConflictLog, error)
+}
+

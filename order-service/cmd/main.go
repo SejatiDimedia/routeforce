@@ -123,6 +123,12 @@ func main() {
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase)
 
+	// Conflict Repository & Sync Batch Use Case (Fase 6)
+	conflictRepo := postgresadapter.NewConflictRepository(db)
+	syncBatchUseCase := application.NewSyncBatchUseCase(visitRepo, orderRepo, storeRepo, productRepo, conflictRepo).
+		WithInventory(warehouseRepo, inventoryClient)
+	syncHandler := httpadapter.NewSyncHandler(syncBatchUseCase)
+
 	// gRPC Server setup
 	grpcListener, err := net.Listen("tcp", fmt.Sprintf(":%s", grpcPort))
 	if err != nil {
@@ -171,6 +177,10 @@ func main() {
 	httpMux.Handle("/api/v1/products", authMiddleware(http.HandlerFunc(productHandler.HandleListProducts)))
 	httpMux.Handle("/api/v1/orders", authMiddleware(http.HandlerFunc(orderHandler.HandleOrders)))
 	httpMux.Handle("/api/v1/orders/", authMiddleware(http.HandlerFunc(orderHandler.HandleOrderRoute)))
+
+	// 8. Protected Batch Sync route (Fase 6)
+	syncGuard := httpadapter.RequireRole(domain.RoleSalesRep, domain.RoleSupervisor, domain.RoleOwner)
+	httpMux.Handle("/api/v1/sync/batch", authMiddleware(syncGuard(http.HandlerFunc(syncHandler.HandleSyncBatch))))
 
 
 	httpServer := &http.Server{

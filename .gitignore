@@ -30,3 +30,8 @@ Thumbs.db
 
 # Docker volumes / local data
 data/
+
+# Node.js & Frontend
+node_modules/
+dist/
+.vite/
