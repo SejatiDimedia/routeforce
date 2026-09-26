@@ -1,167 +1,222 @@
 import React, { useState } from 'react';
-import { CheckCircle, AlertTriangle, Clock, XCircle, Search, Filter } from 'lucide-react';
+import {
+  CheckCircle,
+  AlertTriangle,
+  Clock,
+  XCircle,
+  Search,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  DollarSign,
+  Package,
+  Calendar,
+  Send,
+} from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
 
 export default function OrderApprovalTable({ orders = [], onApprove, approvingId }) {
-  const [filterType, setFilterType] = useState('all'); // 'all' | 'pending' | 'high_value' | 'confirmed'
-  const [searchTerm, setSearchTerm] = useState('');
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'notes' | 'history'
+  const [noteText, setNoteText] = useState('');
+  const [savedNotes, setSavedNotes] = useState([
+    {
+      id: 1,
+      author: 'Siti Supervisor (Area Manager)',
+      title: 'Verifikasi Pesanan Prioritas Toko Berkah Jaya',
+      text: 'Order 5 karung Beras Ramos sudah diverifikasi via telepon ke pemilik toko. Stok di Gudang Utama Bandung Timur mencukupi (tersedia 80 unit). Order siap diproses picking.',
+      tag: 'Order Approval',
+      time: '10 menit yang lalu',
+      theme: 'mint', // Mint tint matching reference
+    },
+    {
+      id: 2,
+      author: 'Budi Sales (Sales Rep Lapangan)',
+      title: 'Kunjungan Offline & Check-in GPS',
+      text: 'Check-in tercatat di koordinat -6.8912, 107.5982. Pemilik toko meminta tambahan 2 botol Minyak Goreng Sania untuk pengiriman besok pagi.',
+      tag: 'Field Visit',
+      time: '35 menit yang lalu',
+      theme: 'peach', // Peach tint matching reference
+    },
+  ]);
+
   const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [filterType, setFilterType] = useState('all'); // 'all' | 'pending' | 'high_value'
+
+  const handleSaveNote = () => {
+    if (!noteText.trim()) return;
+    const newNote = {
+      id: Date.now(),
+      author: 'Siti Supervisor',
+      title: 'Catatan Supervisi Operasional',
+      text: noteText,
+      tag: 'Supervisi',
+      time: 'Baru saja',
+      theme: 'mint',
+    };
+    setSavedNotes([newNote, ...savedNotes]);
+    setNoteText('');
+  };
 
   const filteredOrders = orders.filter((o) => {
-    // Search match
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      const matchId = o.id.toLowerCase().includes(term);
-      const matchStore = (o.store_id || '').toLowerCase().includes(term);
-      if (!matchId && !matchStore) return false;
-    }
-
     if (filterType === 'pending') return o.status === 'pending';
     if (filterType === 'high_value') return Number(o.total_amount || 0) >= 100000;
-    if (filterType === 'confirmed') return o.status === 'confirmed';
     return true;
   });
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'confirmed':
-        return (
-          <span style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.25rem',
-            padding: '0.25rem 0.55rem',
-            borderRadius: '9999px',
-            fontSize: '0.72rem',
-            fontWeight: '600',
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-            color: '#10b981',
-            border: '1px solid rgba(16, 185, 129, 0.2)',
-          }}>
-            <CheckCircle size={12} /> Confirmed
-          </span>
-        );
-      case 'pending':
-        return (
-          <span style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.25rem',
-            padding: '0.25rem 0.55rem',
-            borderRadius: '9999px',
-            fontSize: '0.72rem',
-            fontWeight: '600',
-            backgroundColor: 'rgba(245, 158, 11, 0.1)',
-            color: '#f59e0b',
-            border: '1px solid rgba(245, 158, 11, 0.2)',
-          }}>
-            <Clock size={12} /> Pending Approval
-          </span>
-        );
-      case 'cancelled':
-        return (
-          <span style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.25rem',
-            padding: '0.25rem 0.55rem',
-            borderRadius: '9999px',
-            fontSize: '0.72rem',
-            fontWeight: '600',
-            backgroundColor: 'rgba(239, 68, 68, 0.1)',
-            color: '#ef4444',
-            border: '1px solid rgba(239, 68, 68, 0.2)',
-          }}>
-            <XCircle size={12} /> Cancelled
-          </span>
-        );
-      default:
-        return (
-          <span style={{
-            padding: '0.25rem 0.55rem',
-            borderRadius: '9999px',
-            fontSize: '0.72rem',
-            fontWeight: '600',
-            backgroundColor: '#334155',
-            color: '#cbd5e1',
-          }}>
-            {status}
-          </span>
-        );
-    }
-  };
+  const pendingCount = orders.filter((o) => o.status === 'pending').length;
 
   return (
-    <div style={{
-      backgroundColor: '#1e293b',
-      border: '1px solid #334155',
-      borderRadius: '10px',
-      padding: '1.5rem',
-      marginBottom: '1.75rem',
-    }}>
-      <div style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: '1rem',
-        marginBottom: '1.25rem',
-      }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '700', color: '#f8fafc' }}>
-            Manajemen & Persetujuan Order (Order Approvals)
-          </h2>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: '#94a3b8' }}>
-            Verifikasi dan berikan persetujuan (*approval*) untuk pesanan bernilai tinggi dari sales rep
-          </p>
-        </div>
-
-        {/* Filter Tabs & Search */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <div style={{
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      {/* Tab Navigation matching reference image */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '1.5rem',
+          borderBottom: '1px solid #e2e8f0',
+          paddingBottom: '0.1rem',
+          fontSize: '0.85rem',
+          fontWeight: '600',
+        }}
+      >
+        <button
+          onClick={() => setActiveTab('orders')}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: '0.5rem 0.2rem 0.75rem',
+            color: activeTab === 'orders' ? '#0284c7' : '#64748b',
+            borderBottom: activeTab === 'orders' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            backgroundColor: '#0f172a',
-            border: '1px solid #334155',
-            borderRadius: '6px',
-            padding: '0.3rem 0.6rem',
             gap: '0.4rem',
-          }}>
-            <Search size={14} color="#64748b" />
-            <input
-              type="text"
-              placeholder="Cari order ID..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+            fontSize: '0.88rem',
+            fontWeight: '600',
+          }}
+        >
+          <span>Daftar Order ({orders.length})</span>
+          {pendingCount > 0 && (
+            <span
               style={{
-                backgroundColor: 'transparent',
-                border: 'none',
-                color: '#f8fafc',
-                fontSize: '0.82rem',
-                outline: 'none',
-                width: '140px',
+                backgroundColor: '#fef3c7',
+                color: '#d97706',
+                fontSize: '0.7rem',
+                padding: '0.1rem 0.45rem',
+                borderRadius: '9999px',
+                fontWeight: '700',
               }}
-            />
+            >
+              {pendingCount} Perlu Approval
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveTab('notes')}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: '0.5rem 0.2rem 0.75rem',
+            color: activeTab === 'notes' ? '#0284c7' : '#64748b',
+            borderBottom: activeTab === 'notes' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            fontSize: '0.88rem',
+            fontWeight: '600',
+          }}
+        >
+          <span>Catatan Verifikasi</span>
+          <span
+            style={{
+              backgroundColor: '#e0f2fe',
+              color: '#0284c7',
+              fontSize: '0.7rem',
+              padding: '0.1rem 0.45rem',
+              borderRadius: '9999px',
+            }}
+          >
+            {savedNotes.length}
+          </span>
+        </button>
+      </div>
+
+      {/* Input area matching the reference card */}
+      <div
+        style={{
+          backgroundColor: '#ffffff',
+          borderRadius: '12px',
+          border: '1px solid #e2e8f0',
+          padding: '1.25rem',
+          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+        }}
+      >
+        <textarea
+          rows={3}
+          value={noteText}
+          onChange={(e) => setNoteText(e.target.value)}
+          placeholder="Tulis catatan persetujuan / instruksi khusus ke tim gudang..."
+          style={{
+            width: '100%',
+            border: '1px solid #e2e8f0',
+            borderRadius: '8px',
+            padding: '0.75rem',
+            fontSize: '0.85rem',
+            color: '#1e293b',
+            outline: 'none',
+            resize: 'vertical',
+            boxSizing: 'border-box',
+            fontFamily: 'inherit',
+          }}
+        />
+
+        <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: '0.75rem' }}>
+          <button
+            onClick={handleSaveNote}
+            style={{
+              backgroundColor: '#0284c7', // Solid cobalt/blue button from reference
+              color: '#ffffff',
+              border: 'none',
+              padding: '0.45rem 1.1rem',
+              borderRadius: '6px',
+              fontSize: '0.82rem',
+              fontWeight: '600',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              boxShadow: '0 1px 2px rgba(2, 132, 199, 0.3)',
+            }}
+          >
+            <Send size={14} />
+            Simpan Catatan
+          </button>
+        </div>
+      </div>
+
+      {/* Order Cards Section (Matching expandable cards from reference) */}
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
+          <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#1e293b' }}>
+            Pesanan Masuk & Verifikasi Supervisor
           </div>
 
-          <div style={{
-            display: 'flex',
-            backgroundColor: '#0f172a',
-            borderRadius: '6px',
-            padding: '0.2rem',
-            border: '1px solid #334155',
-          }}>
+          {/* Quick filter pills */}
+          <div style={{ display: 'flex', gap: '0.35rem', fontSize: '0.75rem' }}>
             <button
               onClick={() => setFilterType('all')}
               style={{
-                padding: '0.35rem 0.65rem',
+                padding: '0.25rem 0.6rem',
                 borderRadius: '4px',
-                border: 'none',
+                border: '1px solid',
+                borderColor: filterType === 'all' ? '#0284c7' : '#e2e8f0',
+                backgroundColor: filterType === 'all' ? '#e0f2fe' : '#ffffff',
+                color: filterType === 'all' ? '#0369a1' : '#64748b',
                 cursor: 'pointer',
-                fontSize: '0.78rem',
                 fontWeight: '600',
-                backgroundColor: filterType === 'all' ? '#2563eb' : 'transparent',
-                color: filterType === 'all' ? '#fff' : '#94a3b8',
               }}
             >
               Semua ({orders.length})
@@ -169,168 +224,279 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
             <button
               onClick={() => setFilterType('pending')}
               style={{
-                padding: '0.35rem 0.65rem',
+                padding: '0.25rem 0.6rem',
                 borderRadius: '4px',
-                border: 'none',
+                border: '1px solid',
+                borderColor: filterType === 'pending' ? '#d97706' : '#e2e8f0',
+                backgroundColor: filterType === 'pending' ? '#fef3c7' : '#ffffff',
+                color: filterType === 'pending' ? '#b45309' : '#64748b',
                 cursor: 'pointer',
-                fontSize: '0.78rem',
                 fontWeight: '600',
-                backgroundColor: filterType === 'pending' ? '#f59e0b' : 'transparent',
-                color: filterType === 'pending' ? '#0f172a' : '#94a3b8',
               }}
             >
-              Perlu Approval
+              Perlu Approval ({pendingCount})
             </button>
             <button
               onClick={() => setFilterType('high_value')}
               style={{
-                padding: '0.35rem 0.65rem',
+                padding: '0.25rem 0.6rem',
                 borderRadius: '4px',
-                border: 'none',
+                border: '1px solid',
+                borderColor: filterType === 'high_value' ? '#0284c7' : '#e2e8f0',
+                backgroundColor: filterType === 'high_value' ? '#f0fdf4' : '#ffffff',
+                color: filterType === 'high_value' ? '#15803d' : '#64748b',
                 cursor: 'pointer',
-                fontSize: '0.78rem',
                 fontWeight: '600',
-                backgroundColor: filterType === 'high_value' ? '#3b82f6' : 'transparent',
-                color: filterType === 'high_value' ? '#fff' : '#94a3b8',
               }}
             >
               ≥ Rp 100k
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Orders Table */}
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid #334155', color: '#94a3b8', textAlign: 'left' }}>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600' }}>Order ID (ULID)</th>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600' }}>Channel</th>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600' }}>Waktu Buat</th>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600' }}>Items</th>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600' }}>Total Nilai</th>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600' }}>Status</th>
-              <th style={{ padding: '0.75rem 0.5rem', fontWeight: '600', textAlign: 'right' }}>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredOrders.length === 0 ? (
-              <tr>
-                <td colSpan={7} style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-                  Tidak ada order yang sesuai dengan filter.
-                </td>
-              </tr>
-            ) : (
-              filteredOrders.map((ord) => {
-                const isHighValue = Number(ord.total_amount || 0) >= 100000;
-                const canApprove = ord.status === 'pending';
-                const isExpanded = expandedOrderId === ord.id;
-                const formattedDate = ord.created_at
-                  ? new Date(ord.created_at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })
-                  : '-';
+        {filteredOrders.length === 0 ? (
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              padding: '2rem',
+              textAlign: 'center',
+              color: '#94a3b8',
+              fontSize: '0.85rem',
+            }}
+          >
+            Tidak ada order yang membutuhkan tindakan saat ini.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            {filteredOrders.map((ord) => {
+              const isPending = ord.status === 'pending';
+              const isHighValue = Number(ord.total_amount || 0) >= 100000;
+              const isExpanded = expandedOrderId === ord.id;
+              const formattedDate = ord.created_at
+                ? new Date(ord.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+                : '-';
 
-                return (
-                  <React.Fragment key={ord.id}>
-                    <tr
-                      style={{
-                        borderBottom: '1px solid #334155',
-                        backgroundColor: isHighValue && canApprove ? 'rgba(245, 158, 11, 0.03)' : 'transparent',
-                      }}
-                    >
-                      <td style={{ padding: '0.75rem 0.5rem', fontFamily: 'monospace', color: '#f8fafc', fontWeight: '600' }}>
-                        {ord.id}
-                        {isHighValue && (
-                          <span style={{
-                            marginLeft: '0.4rem',
-                            fontSize: '0.68rem',
-                            fontWeight: '700',
-                            backgroundColor: '#854d0e',
-                            color: '#fef08a',
-                            padding: '0.15rem 0.4rem',
-                            borderRadius: '3px',
-                          }}>
-                            HIGH VALUE
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: '#94a3b8', textTransform: 'capitalize' }}>
-                        {ord.channel || 'field_visit'}
-                      </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: '#94a3b8' }}>
-                        {formattedDate}
-                      </td>
-                      <td style={{ padding: '0.75rem 0.5rem', color: '#f8fafc' }}>
-                        <button
-                          onClick={() => setExpandedOrderId(isExpanded ? null : ord.id)}
+              // Card theme styling matching the reference pastel cards
+              const cardBg = isPending ? '#fffdf7' : '#f8fafc';
+              const cardBorder = isPending ? '#fed7aa' : '#e2e8f0';
+
+              return (
+                <div
+                  key={ord.id}
+                  style={{
+                    backgroundColor: cardBg,
+                    border: `1px solid ${cardBorder}`,
+                    borderRadius: '12px',
+                    padding: '1.1rem 1.25rem',
+                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {/* Top Bar of Card */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: '700',
+                          padding: '0.15rem 0.5rem',
+                          borderRadius: '4px',
+                          backgroundColor: isPending ? '#fef3c7' : '#dcfce7',
+                          color: isPending ? '#b45309' : '#15803d',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        {isPending ? 'Perlu Approval' : 'Confirmed'}
+                      </span>
+
+                      {isHighValue && (
+                        <span
                           style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#38bdf8',
-                            cursor: 'pointer',
-                            fontSize: '0.8rem',
-                            textDecoration: 'underline',
-                            padding: 0,
+                            fontSize: '0.7rem',
+                            fontWeight: '700',
+                            backgroundColor: '#fee2e2',
+                            color: '#b91c1c',
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '4px',
                           }}
                         >
-                          {ord.items ? `${ord.items.length} item(s)` : 'Lihat'}
+                          High Value
+                        </span>
+                      )}
+
+                      <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                        ID: <code style={{ color: '#0f172a', fontWeight: '600' }}>{ord.id}</code>
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                      <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                        {formattedDate}
+                      </span>
+                      <button
+                        onClick={() => setExpandedOrderId(isExpanded ? null : ord.id)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#64748b',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          padding: '0.2rem',
+                        }}
+                      >
+                        {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Body Content */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                    <div>
+                      <div style={{ fontWeight: '700', fontSize: '0.95rem', color: '#0f172a' }}>
+                        Outlet: Toko Berkah Jaya
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.2rem' }}>
+                        Channel: <strong>Field Visit</strong> • Sales Rep: <strong>Budi Sales</strong> • Items: <strong>{ord.items ? ord.items.length : 1} SKU</strong>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: '600' }}>
+                          Nilai Transaksi
+                        </div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: '800', color: isHighValue ? '#0284c7' : '#059669' }}>
+                          {formatCurrency(ord.total_amount)}
+                        </div>
+                      </div>
+
+                      {isPending && (
+                        <button
+                          onClick={() => onApprove(ord.id)}
+                          disabled={approvingId === ord.id}
+                          style={{
+                            backgroundColor: '#15803d', // Solid green from reference
+                            color: '#ffffff',
+                            border: 'none',
+                            padding: '0.5rem 1rem',
+                            borderRadius: '6px',
+                            fontWeight: '700',
+                            fontSize: '0.82rem',
+                            cursor: approvingId === ord.id ? 'not-allowed' : 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            boxShadow: '0 2px 4px rgba(21, 128, 61, 0.25)',
+                          }}
+                        >
+                          <Check size={16} strokeWidth={2.5} />
+                          {approvingId === ord.id ? 'Memproses...' : 'Approve Order'}
                         </button>
-                      </td>
-                      <td style={{ padding: '0.75rem 0.5rem', fontWeight: '700', color: isHighValue ? '#38bdf8' : '#f8fafc' }}>
-                        {formatCurrency(ord.total_amount)}
-                      </td>
-                      <td style={{ padding: '0.75rem 0.5rem' }}>
-                        {getStatusBadge(ord.status)}
-                      </td>
-                      <td style={{ padding: '0.75rem 0.5rem', textAlign: 'right' }}>
-                        {canApprove ? (
-                          <button
-                            onClick={() => onApprove(ord.id)}
-                            disabled={approvingId === ord.id}
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Collapsible item breakdown */}
+                  {isExpanded && ord.items && (
+                    <div
+                      style={{
+                        marginTop: '0.85rem',
+                        paddingTop: '0.85rem',
+                        borderTop: '1px solid #e2e8f0',
+                        fontSize: '0.8rem',
+                      }}
+                    >
+                      <div style={{ fontWeight: '600', color: '#334155', marginBottom: '0.4rem' }}>
+                        Rincian Item & Snapshot Harga:
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                        {ord.items.map((it, idx) => (
+                          <div
+                            key={idx}
                             style={{
-                              backgroundColor: '#10b981',
-                              color: '#fff',
-                              border: 'none',
-                              padding: '0.35rem 0.75rem',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              backgroundColor: '#ffffff',
+                              padding: '0.4rem 0.6rem',
                               borderRadius: '6px',
-                              cursor: approvingId === ord.id ? 'not-allowed' : 'pointer',
-                              fontWeight: '600',
-                              fontSize: '0.78rem',
-                              boxShadow: '0 2px 4px rgba(16, 185, 129, 0.2)',
+                              border: '1px solid #f1f5f9',
                             }}
                           >
-                            {approvingId === ord.id ? 'Menyetujui...' : 'Approve Order'}
-                          </button>
-                        ) : (
-                          <span style={{ fontSize: '0.78rem', color: '#64748b' }}>-</span>
-                        )}
-                      </td>
-                    </tr>
+                            <span style={{ color: '#0f172a' }}>
+                              • {it.product_name || it.product_id} (x{it.qty})
+                            </span>
+                            <span style={{ fontWeight: '600', color: '#059669' }}>
+                              {formatCurrency(it.subtotal || it.qty * it.price_at_order)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
-                    {/* Expanded details row */}
-                    {isExpanded && ord.items && (
-                      <tr style={{ backgroundColor: '#0f172a', borderBottom: '1px solid #334155' }}>
-                        <td colSpan={7} style={{ padding: '0.75rem 1.25rem' }}>
-                          <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: '0.5rem' }}>
-                            <strong>Detail Rincian Produk:</strong>
-                          </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                            {ord.items.map((it, i) => (
-                              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#cbd5e1', fontSize: '0.8rem' }}>
-                                <span>• {it.product_name || it.product_id} (Qty: {it.qty})</span>
-                                <span>{formatCurrency(it.price_at_order)} / unit → <strong>{formatCurrency(it.subtotal || it.qty * it.price_at_order)}</strong></span>
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+      {/* Recent Notes Section (Matching bottom cards from reference image) */}
+      <div style={{ marginTop: '0.5rem' }}>
+        <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#1e293b', marginBottom: '0.85rem' }}>
+          Recent Notes Lapangan
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {savedNotes.map((note) => {
+            const isMint = note.theme === 'mint';
+            const bg = isMint ? '#ecfdf5' : '#fff7ed';
+            const border = isMint ? '#a7f3d0' : '#fed7aa';
+
+            return (
+              <div
+                key={note.id}
+                style={{
+                  backgroundColor: bg,
+                  border: `1px solid ${border}`,
+                  borderRadius: '10px',
+                  padding: '1rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', color: '#64748b' }}>
+                    <FileText size={14} color="#0284c7" />
+                    <span style={{ fontWeight: '600', color: '#1e293b' }}>{note.author}</span>
+                    <span>• {note.time}</span>
+                  </div>
+
+                  <span
+                    style={{
+                      fontSize: '0.68rem',
+                      fontWeight: '600',
+                      backgroundColor: '#ffffff',
+                      padding: '0.1rem 0.45rem',
+                      borderRadius: '4px',
+                      color: '#475569',
+                      border: '1px solid #e2e8f0',
+                    }}
+                  >
+                    {note.tag}
+                  </span>
+                </div>
+
+                <div style={{ fontWeight: '700', fontSize: '0.88rem', color: '#0f172a', marginBottom: '0.25rem' }}>
+                  {note.title}
+                </div>
+                <div style={{ fontSize: '0.82rem', color: '#334155', lineHeight: '1.4' }}>
+                  {note.text}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar.jsx';
-import KPISummary from './components/KPISummary.jsx';
+import Sidebar from './components/Sidebar.jsx';
+import HeaderEntityCard from './components/HeaderEntityCard.jsx';
+import RightMetricsColumn from './components/RightMetricsColumn.jsx';
+import OrderApprovalTable from './components/OrderApprovalTable.jsx';
 import TerritoryComparison from './components/TerritoryComparison.jsx';
 import TopProductsWidget from './components/TopProductsWidget.jsx';
-import OrderApprovalTable from './components/OrderApprovalTable.jsx';
 import { login, getTerritoryReports, getOrders, approveOrder } from './services/api.js';
 import { calculateKPISummary } from './services/dashboardLogic.js';
-import { Lock, Shield, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Lock, ArrowRight } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -19,7 +21,7 @@ export default function App() {
   });
 
   const [period, setPeriod] = useState('2026-09');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'orders'
+  const [activeNav, setActiveNav] = useState('orders'); // 'dashboard' | 'territory' | 'orders' | 'reports'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -103,7 +105,6 @@ export default function App() {
     try {
       await approveOrder(orderId, token);
       showToast(`Order ${orderId} berhasil di-approve (Status: Confirmed)!`);
-      // Reload both orders and reports so analytics reflect confirmed status
       await loadDashboardData();
     } catch (err) {
       setError(`Gagal approve order ${orderId}: ${err.message}`);
@@ -112,66 +113,76 @@ export default function App() {
     }
   };
 
-  const summary = calculateKPISummary(reports, orders);
+  // Find active territory report
+  const selectedTerritoryReport = reports[1] || reports[0] || null;
 
-  // If not logged in, render Supervisor/Owner Login screen
+  // Unauthenticated screen: Clean login card matching brand
   if (!token) {
     return (
-      <div style={{
-        minHeight: '100vh',
-        backgroundColor: '#0f172a',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1.5rem',
-        fontFamily: 'Inter, system-ui, sans-serif',
-      }}>
-        <div style={{
-          backgroundColor: '#1e293b',
-          border: '1px solid #334155',
-          borderRadius: '12px',
-          padding: '2.5rem',
-          width: '100%',
-          maxWidth: '440px',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)',
-        }}>
+      <div
+        style={{
+          minHeight: '100vh',
+          backgroundColor: '#f1f5f9',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem',
+          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            border: '1px solid #e2e8f0',
+            padding: '2.5rem',
+            width: '100%',
+            maxWidth: '440px',
+            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.05)',
+          }}
+        >
           <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-            <div style={{
-              width: '52px',
-              height: '52px',
-              borderRadius: '12px',
-              backgroundColor: '#2563eb',
-              color: '#fff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '1.5rem',
-              fontWeight: '700',
-              marginBottom: '1rem',
-            }}>
+            <div
+              style={{
+                width: '54px',
+                height: '54px',
+                borderRadius: '12px',
+                backgroundColor: '#0284c7',
+                color: '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '1.5rem',
+                fontWeight: '800',
+                marginBottom: '1rem',
+                boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.3)',
+              }}
+            >
               RF
             </div>
-            <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '700', color: '#f8fafc' }}>
-              RouteForce Admin
+            <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', color: '#0f172a' }}>
+              RouteForce SFA
             </h1>
-            <p style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', color: '#94a3b8' }}>
-              Portal Manajemen & Laporan Wilayah (Desktop)
+            <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: '#64748b' }}>
+              Portal Manajemen & Persetujuan Order Distribusi
             </p>
           </div>
 
           {error && (
-            <div style={{
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              color: '#f87171',
-              borderRadius: '8px',
-              padding: '0.75rem 1rem',
-              fontSize: '0.85rem',
-              marginBottom: '1.5rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}>
+            <div
+              style={{
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#dc2626',
+                borderRadius: '8px',
+                padding: '0.75rem 1rem',
+                fontSize: '0.85rem',
+                marginBottom: '1.25rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+              }}
+            >
               <AlertCircle size={16} />
               {error}
             </div>
@@ -179,7 +190,7 @@ export default function App() {
 
           <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.35rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: '#475569', fontWeight: '600', marginBottom: '0.35rem' }}>
                 Email Akun
               </label>
               <input
@@ -190,18 +201,19 @@ export default function App() {
                 style={{
                   width: '100%',
                   padding: '0.65rem 0.85rem',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '6px',
-                  color: '#f8fafc',
+                  color: '#0f172a',
                   fontSize: '0.9rem',
                   boxSizing: 'border-box',
+                  outline: 'none',
                 }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.35rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: '#475569', fontWeight: '600', marginBottom: '0.35rem' }}>
                 Password
               </label>
               <input
@@ -212,12 +224,13 @@ export default function App() {
                 style={{
                   width: '100%',
                   padding: '0.65rem 0.85rem',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '6px',
-                  color: '#f8fafc',
+                  color: '#0f172a',
                   fontSize: '0.9rem',
                   boxSizing: 'border-box',
+                  outline: 'none',
                 }}
               />
             </div>
@@ -227,18 +240,19 @@ export default function App() {
               disabled={loginLoading}
               style={{
                 marginTop: '0.5rem',
-                backgroundColor: '#2563eb',
+                backgroundColor: '#0284c7',
                 color: '#fff',
                 border: 'none',
                 padding: '0.75rem',
-                borderRadius: '6px',
+                borderRadius: '8px',
                 fontSize: '0.9rem',
-                fontWeight: '600',
+                fontWeight: '700',
                 cursor: loginLoading ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '0.4rem',
+                boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
               }}
             >
               {loginLoading ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
@@ -246,7 +260,7 @@ export default function App() {
             </button>
 
             {/* Quick Demo Logins */}
-            <div style={{ marginTop: '1.25rem', borderTop: '1px solid #334155', paddingTop: '1rem', textAlign: 'center' }}>
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem', textAlign: 'center' }}>
               <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.5rem' }}>
                 Atau pilih role demo cepat:
               </div>
@@ -259,16 +273,17 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#1e293b',
-                    color: '#38bdf8',
-                    border: '1px solid #334155',
-                    padding: '0.4rem',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
+                    backgroundColor: '#f0fdf4',
+                    color: '#15803d',
+                    border: '1px solid #bbf7d0',
+                    padding: '0.45rem',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: '600',
                     cursor: 'pointer',
                   }}
                 >
-                  Supervisor
+                  Supervisor Area
                 </button>
                 <button
                   type="button"
@@ -278,12 +293,13 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#1e293b',
-                    color: '#a855f7',
-                    border: '1px solid #334155',
-                    padding: '0.4rem',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    border: '1px solid #bfdbfe',
+                    padding: '0.45rem',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: '600',
                     cursor: 'pointer',
                   }}
                 >
@@ -298,88 +314,169 @@ export default function App() {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: '#0b1120',
-      color: '#f8fafc',
-      fontFamily: 'Inter, system-ui, sans-serif',
-    }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: '#f4f6fa', // Matching clean canvas background of reference image
+        color: '#0f172a',
+        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+      }}
+    >
+      {/* 1. Deep Midnight Navy Top Navigation Bar */}
       <Navbar
         staff={staff}
         period={period}
         onPeriodChange={setPeriod}
         onRefresh={loadDashboardData}
         onLogout={handleLogout}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
         loading={loading}
       />
 
       {/* Toast Alert */}
       {toast && (
-        <div style={{
-          position: 'fixed',
-          bottom: '2rem',
-          right: '2rem',
-          backgroundColor: '#10b981',
-          color: '#fff',
-          padding: '0.75rem 1.25rem',
-          borderRadius: '8px',
-          boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.4)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          zIndex: 100,
-          fontSize: '0.9rem',
-          fontWeight: '500',
-        }}>
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '2rem',
+            right: '2rem',
+            backgroundColor: '#059669',
+            color: '#fff',
+            padding: '0.75rem 1.25rem',
+            borderRadius: '8px',
+            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.2)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            zIndex: 100,
+            fontSize: '0.88rem',
+            fontWeight: '600',
+          }}
+        >
           <CheckCircle2 size={18} />
           {toast}
         </div>
       )}
 
-      <main style={{ maxWidth: '1400px', margin: '0 auto', padding: '1.75rem' }}>
-        {error && (
-          <div style={{
-            backgroundColor: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid rgba(239, 68, 68, 0.2)',
-            color: '#f87171',
-            borderRadius: '8px',
-            padding: '0.75rem 1rem',
-            fontSize: '0.85rem',
-            marginBottom: '1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}>
-            <AlertCircle size={16} />
-            {error}
-          </div>
-        )}
+      {/* Main Layout: Left Sidebar + Center Workspace */}
+      <div style={{ display: 'flex', width: '100%' }}>
+        {/* 2. Left Icon Rail Sidebar */}
+        <Sidebar activeNav={activeNav} onSelectNav={setActiveNav} />
 
-        {/* Top KPI Cards */}
-        <KPISummary
-          summary={summary}
-          onFilterPending={() => setActiveTab('orders')}
-        />
+        {/* 3. Center Workspace */}
+        <main
+          style={{
+            flex: 1,
+            minWidth: 0,
+            padding: '1.25rem 2rem 2.5rem',
+            maxWidth: '1500px',
+            margin: '0 auto',
+          }}
+        >
+          {error && (
+            <div
+              style={{
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#dc2626',
+                borderRadius: '8px',
+                padding: '0.75rem 1rem',
+                fontSize: '0.85rem',
+                marginBottom: '1rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+              }}
+            >
+              <AlertCircle size={16} />
+              {error}
+            </div>
+          )}
 
-        {/* Tab 1: Overview & Territory Analytics */}
-        {activeTab === 'overview' && (
-          <>
-            <TerritoryComparison reports={reports} />
-            <TopProductsWidget reports={reports} />
-          </>
-        )}
-
-        {/* Tab 2: Orders & Approval Table */}
-        {activeTab === 'orders' && (
-          <OrderApprovalTable
-            orders={orders}
-            onApprove={handleApproveOrder}
-            approvingId={approvingId}
+          {/* 4. Top Entity Details Card with Chevron Ribbon Stepper */}
+          <HeaderEntityCard
+            selectedTerritory="Wilayah Bandung Timur"
+            territoryReport={selectedTerritoryReport}
+            staff={staff}
+            period={period}
           />
-        )}
-      </main>
+
+          {/* 5. Lower Two-Column Workspace (Matching Reference Structure) */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'minmax(0, 1fr) 340px',
+              gap: '1.5rem',
+              alignItems: 'flex-start',
+            }}
+          >
+            {/* Left Main Workspace Column */}
+            <div>
+              {activeNav === 'orders' && (
+                <OrderApprovalTable
+                  orders={orders}
+                  onApprove={handleApproveOrder}
+                  approvingId={approvingId}
+                />
+              )}
+
+              {activeNav === 'territory' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  <TerritoryComparison reports={reports} />
+                  <TopProductsWidget reports={reports} />
+                </div>
+              )}
+
+              {activeNav === 'dashboard' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  <OrderApprovalTable
+                    orders={orders}
+                    onApprove={handleApproveOrder}
+                    approvingId={approvingId}
+                  />
+                  <TerritoryComparison reports={reports} />
+                </div>
+              )}
+
+              {activeNav === 'reports' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                  <TopProductsWidget reports={reports} />
+                  <TerritoryComparison reports={reports} />
+                </div>
+              )}
+
+              {activeNav === 'inventory' && (
+                <div
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: '12px',
+                    border: '1px solid #e2e8f0',
+                    padding: '2rem',
+                    textAlign: 'center',
+                  }}
+                >
+                  <h3 style={{ margin: '0 0 0.5rem', color: '#0f172a' }}>Gudang Utama Bandung Timur</h3>
+                  <p style={{ color: '#64748b', fontSize: '0.85rem' }}>
+                    Status stok terintegrasi dengan <code>inventory-service</code> via Redis atomic reservation lock.
+                  </p>
+                </div>
+              )}
+
+              {activeNav === 'notes' && (
+                <OrderApprovalTable
+                  orders={orders}
+                  onApprove={handleApproveOrder}
+                  approvingId={approvingId}
+                />
+              )}
+            </div>
+
+            {/* Right Metrics Column (Stack of Cards matching reference) */}
+            <div>
+              <RightMetricsColumn reports={reports} orders={orders} />
+            </div>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
