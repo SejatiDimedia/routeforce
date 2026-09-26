@@ -1,0 +1,22 @@
+{
+  "name": "routeforce-admin-dashboard",
+  "version": "0.6.1",
+  "private": true,
+  "description": "RouteForce Standalone Admin & Reporting Dashboard (Supervisor & Owner)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/dashboard.test.js"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "lucide-react": "^0.453.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.7"
+  }
+}
