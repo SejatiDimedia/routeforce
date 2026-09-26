@@ -1,8 +1,10 @@
 import React from 'react';
 import {
-  LogOut,
-  RefreshCw,
   TrendingUp,
+  RefreshCw,
+  LogOut,
+  MapPin,
+  CheckCircle2,
 } from 'lucide-react';
 
 export default function Navbar({
@@ -16,61 +18,69 @@ export default function Navbar({
   return (
     <header
       style={{
-        backgroundColor: '#0b192c', // Deep midnight navy matching reference
+        backgroundColor: '#0b192c',
         color: '#ffffff',
-        height: '62px',
-        padding: '0 1.5rem',
+        height: '60px',
+        padding: '0 1.75rem',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         position: 'sticky',
         top: 0,
         zIndex: 50,
-        boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)',
+        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
       }}
     >
-      {/* Left: Brand Logo & Title */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-        {/* Growth wave bars logo */}
-        <div
-          style={{
-            width: '32px',
-            height: '32px',
-            borderRadius: '8px',
-            backgroundColor: '#0284c7',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#ffffff',
-          }}
-        >
-          <TrendingUp size={19} strokeWidth={2.5} />
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '1.2rem', fontWeight: '800', letterSpacing: '-0.02em', color: '#ffffff' }}>
+      {/* Brand & Context */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              backgroundColor: '#0284c7',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#ffffff',
+              boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
+            }}
+          >
+            <TrendingUp size={18} strokeWidth={2.6} />
+          </div>
+          <span style={{ fontSize: '1.15rem', fontWeight: '800', letterSpacing: '-0.02em', color: '#ffffff' }}>
             RouteForce
           </span>
           <span
             style={{
-              fontSize: '0.68rem',
+              fontSize: '0.65rem',
               color: '#38bdf8',
-              backgroundColor: 'rgba(2, 132, 199, 0.2)',
-              padding: '0.15rem 0.45rem',
+              backgroundColor: 'rgba(2, 132, 199, 0.18)',
+              padding: '0.15rem 0.5rem',
               borderRadius: '4px',
               fontWeight: '700',
-              textTransform: 'uppercase',
               letterSpacing: '0.04em',
+              textTransform: 'uppercase',
             }}
           >
-            Distribution SFA
+            Supervisor Portal
           </span>
+        </div>
+
+        <div style={{ height: '18px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.15)' }} />
+
+        {/* Territory Scope Indicator */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#cbd5e1', fontSize: '0.8rem' }}>
+          <MapPin size={14} color="#38bdf8" />
+          <span style={{ fontWeight: '600' }}>Wilayah Bandung Timur</span>
         </div>
       </div>
 
-      {/* Right: Functional Controls & Profile */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-        {/* SFA Live Status Badge */}
+      {/* Right Controls */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        {/* System Online Status */}
         <div
           style={{
             display: 'flex',
@@ -79,14 +89,14 @@ export default function Navbar({
             fontSize: '0.72rem',
             fontWeight: '600',
             color: '#34d399',
-            backgroundColor: 'rgba(16, 185, 129, 0.15)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
-            padding: '0.25rem 0.55rem',
+            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+            border: '1px solid rgba(16, 185, 129, 0.25)',
+            padding: '0.25rem 0.6rem',
             borderRadius: '9999px',
           }}
         >
           <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10b981' }} />
-          Server Online
+          <span>Server Terkoneksi</span>
         </div>
 
         {/* Period Selector */}
@@ -99,9 +109,10 @@ export default function Navbar({
               backgroundColor: '#1e293b',
               color: '#ffffff',
               border: '1px solid #334155',
-              padding: '0.35rem 0.65rem',
+              padding: '0.3rem 0.65rem',
               borderRadius: '6px',
               fontSize: '0.8rem',
+              fontWeight: '600',
               outline: 'none',
               cursor: 'pointer',
             }}
@@ -116,12 +127,12 @@ export default function Navbar({
         <button
           onClick={onRefresh}
           disabled={loading}
-          title="Sinkronisasi Data Transaksional"
+          title="Sinkronisasi Data Transaksional Server"
           style={{
             backgroundColor: '#1e293b',
             color: '#38bdf8',
             border: '1px solid #334155',
-            padding: '0.35rem 0.75rem',
+            padding: '0.35rem 0.8rem',
             borderRadius: '6px',
             display: 'flex',
             alignItems: 'center',
@@ -129,14 +140,14 @@ export default function Navbar({
             fontSize: '0.8rem',
             fontWeight: '600',
             cursor: loading ? 'not-allowed' : 'pointer',
-            transition: 'background-color 0.15s ease',
+            transition: 'all 0.15s ease',
           }}
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          <span>{loading ? 'Sinkron...' : 'Sync'}</span>
+          <span>{loading ? 'Menyinkronkan...' : 'Sync Data'}</span>
         </button>
 
-        {/* User Profile Pill */}
+        {/* Staff Profile Pill */}
         <div
           style={{
             display: 'flex',
@@ -148,11 +159,10 @@ export default function Navbar({
             border: '1px solid #334155',
           }}
         >
-          {/* Avatar with circle badge */}
           <div
             style={{
-              width: '30px',
-              height: '30px',
+              width: '28px',
+              height: '28px',
               borderRadius: '50%',
               backgroundColor: '#0284c7',
               color: '#ffffff',
@@ -170,7 +180,7 @@ export default function Navbar({
             <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
               {staff?.name || 'Siti Supervisor'}
             </div>
-            <div style={{ fontSize: '0.68rem', color: '#94a3b8', textTransform: 'capitalize' }}>
+            <div style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'capitalize' }}>
               {staff?.role === 'owner' ? 'Principal Owner' : 'Area Manager (Supervisor)'}
             </div>
           </div>
@@ -179,7 +189,7 @@ export default function Navbar({
         {/* Logout Button */}
         <button
           onClick={onLogout}
-          title="Keluar Akun"
+          title="Keluar dari Dashboard"
           style={{
             background: 'none',
             border: 'none',

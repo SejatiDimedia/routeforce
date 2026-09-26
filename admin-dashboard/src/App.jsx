@@ -1,14 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar.jsx';
-import Sidebar from './components/Sidebar.jsx';
-import HeaderEntityCard from './components/HeaderEntityCard.jsx';
-import RightMetricsColumn from './components/RightMetricsColumn.jsx';
+import MetricRibbon from './components/MetricRibbon.jsx';
 import OrderApprovalTable from './components/OrderApprovalTable.jsx';
-import TerritoryComparison from './components/TerritoryComparison.jsx';
-import TopProductsWidget from './components/TopProductsWidget.jsx';
+import ReportsView from './components/ReportsView.jsx';
+import StoreDirectoryView from './components/StoreDirectoryView.jsx';
+import WarehouseView from './components/WarehouseView.jsx';
 import { login, getTerritoryReports, getOrders, approveOrder } from './services/api.js';
 import { calculateKPISummary } from './services/dashboardLogic.js';
-import { AlertCircle, CheckCircle2, Lock, ArrowRight } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, ArrowRight } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -21,7 +20,7 @@ export default function App() {
   });
 
   const [period, setPeriod] = useState('2026-09');
-  const [activeNav, setActiveNav] = useState('orders'); // 'dashboard' | 'territory' | 'orders' | 'reports'
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'reports' | 'stores' | 'warehouse'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -110,7 +109,7 @@ export default function App() {
     setError('');
     try {
       await approveOrder(orderId, token);
-      showToast(`Order ${orderId} berhasil di-approve (Status: Confirmed)!`);
+      showToast(`Order ${orderId} berhasil disetujui (Status: Confirmed)!`);
       await loadDashboardData();
     } catch (err) {
       setError(`Gagal approve order ${orderId}: ${err.message}`);
@@ -119,16 +118,16 @@ export default function App() {
     }
   };
 
-  // Find active territory report
-  const selectedTerritoryReport = reports[1] || reports[0] || null;
+  const summary = calculateKPISummary(reports, orders);
+  const pendingCount = orders.filter((o) => o.status === 'pending').length;
 
-  // Unauthenticated screen: Clean login card matching brand
+  // Unauthenticated screen
   if (!token) {
     return (
       <div
         style={{
           minHeight: '100vh',
-          backgroundColor: '#f1f5f9',
+          backgroundColor: '#f8fafc',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -279,13 +278,13 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#f0fdf4',
-                    color: '#15803d',
-                    border: '1px solid #bbf7d0',
+                    backgroundColor: '#eff6ff',
+                    color: '#0284c7',
+                    border: '1px solid #bfdbfe',
                     padding: '0.45rem',
                     borderRadius: '6px',
                     fontSize: '0.78rem',
-                    fontWeight: '600',
+                    fontWeight: '700',
                     cursor: 'pointer',
                   }}
                 >
@@ -299,13 +298,13 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#eff6ff',
-                    color: '#1d4ed8',
-                    border: '1px solid #bfdbfe',
+                    backgroundColor: '#f8fafc',
+                    color: '#475569',
+                    border: '1px solid #e2e8f0',
                     padding: '0.45rem',
                     borderRadius: '6px',
                     fontSize: '0.78rem',
-                    fontWeight: '600',
+                    fontWeight: '700',
                     cursor: 'pointer',
                   }}
                 >
@@ -323,12 +322,12 @@ export default function App() {
     <div
       style={{
         minHeight: '100vh',
-        backgroundColor: '#f4f6fa', // Matching clean canvas background of reference image
+        backgroundColor: '#f8fafc',
         color: '#0f172a',
         fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
       }}
     >
-      {/* 1. Deep Midnight Navy Top Navigation Bar */}
+      {/* 1. Enterprise Top Navigation Bar */}
       <Navbar
         staff={staff}
         period={period}
@@ -349,7 +348,7 @@ export default function App() {
             color: '#fff',
             padding: '0.75rem 1.25rem',
             borderRadius: '8px',
-            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.2)',
+            boxShadow: '0 10px 20px -3px rgba(0, 0, 0, 0.15)',
             display: 'flex',
             alignItems: 'center',
             gap: '0.5rem',
@@ -363,117 +362,168 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Layout: Left Sidebar + Center Workspace */}
-      <div style={{ display: 'flex', width: '100%' }}>
-        {/* 2. Left Icon Rail Sidebar */}
-        <Sidebar
-          activeNav={activeNav}
-          onSelectNav={setActiveNav}
-          pendingCount={orders.filter((o) => o.status === 'pending').length}
-        />
-
-        {/* 3. Center Workspace */}
-        <main
-          style={{
-            flex: 1,
-            minWidth: 0,
-            padding: '1.25rem 2rem 2.5rem',
-            maxWidth: '1500px',
-            margin: '0 auto',
-          }}
-        >
-          {error && (
-            <div
-              style={{
-                backgroundColor: '#fef2f2',
-                border: '1px solid #fecaca',
-                color: '#dc2626',
-                borderRadius: '8px',
-                padding: '0.75rem 1rem',
-                fontSize: '0.85rem',
-                marginBottom: '1rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
-            >
-              <AlertCircle size={16} />
-              {error}
-            </div>
-          )}
-
-          {/* 4. Top Entity Details Card with Chevron Ribbon Stepper */}
-          <HeaderEntityCard
-            selectedTerritory="Wilayah Bandung Timur"
-            territoryReport={selectedTerritoryReport}
-            staff={staff}
-            period={period}
-          />
-
-          {/* 5. Lower Two-Column Workspace (Matching Reference Structure) */}
+      {/* Main Workspace */}
+      <main
+        style={{
+          maxWidth: '1440px',
+          margin: '0 auto',
+          padding: '1.75rem 2rem 3rem',
+        }}
+      >
+        {error && (
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) 340px',
-              gap: '1.5rem',
-              alignItems: 'flex-start',
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#dc2626',
+              borderRadius: '8px',
+              padding: '0.75rem 1rem',
+              fontSize: '0.85rem',
+              marginBottom: '1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
             }}
           >
-            {/* Left Main Workspace Column */}
-            <div>
-              {activeNav === 'orders' && (
-                <OrderApprovalTable
-                  orders={orders}
-                  onApprove={handleApproveOrder}
-                  approvingId={approvingId}
-                />
-              )}
-
-              {activeNav === 'territory' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  <TerritoryComparison reports={reports} />
-                  <TopProductsWidget reports={reports} />
-                </div>
-              )}
-
-              {activeNav === 'reports' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  <TopProductsWidget reports={reports} />
-                  <TerritoryComparison reports={reports} />
-                </div>
-              )}
-
-              {activeNav === 'inventory' && (
-                <div
-                  style={{
-                    backgroundColor: '#ffffff',
-                    borderRadius: '12px',
-                    border: '1px solid #e2e8f0',
-                    padding: '2rem',
-                    textAlign: 'center',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
-                  }}
-                >
-                  <h3 style={{ margin: '0 0 0.5rem', color: '#0f172a' }}>Gudang Utama Bandung Timur</h3>
-                  <p style={{ color: '#64748b', fontSize: '0.85rem' }}>
-                    Status stok terintegrasi dengan <code>inventory-service</code> via Redis atomic reservation lock.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Right Metrics Column (Stack of Cards matching reference) */}
-            <div>
-              <RightMetricsColumn
-                reports={reports}
-                orders={orders}
-                onSelectNav={setActiveNav}
-                onRefresh={handleManualSync}
-              />
-            </div>
+            <AlertCircle size={16} />
+            {error}
           </div>
-        </main>
-      </div>
+        )}
+
+        {/* 2. Operational KPI Metric Ribbon */}
+        <MetricRibbon
+          summary={summary}
+          onFilterPending={() => setActiveTab('orders')}
+        />
+
+        {/* 3. Primary Section Navigation Tabs */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            borderBottom: '1px solid #e2e8f0',
+            marginBottom: '1.5rem',
+          }}
+        >
+          <button
+            onClick={() => setActiveTab('orders')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'orders' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'orders' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <ShoppingBag size={17} />
+            <span>Persetujuan Order</span>
+            {pendingCount > 0 && (
+              <span
+                style={{
+                  backgroundColor: activeTab === 'orders' ? '#eff6ff' : '#f1f5f9',
+                  color: '#0284c7',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.45rem',
+                  borderRadius: '9999px',
+                  fontWeight: '800',
+                }}
+              >
+                {pendingCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('reports')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'reports' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'reports' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <BarChart2 size={17} />
+            <span>Laporan Wilayah & Produk (MongoDB)</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('stores')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'stores' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'stores' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <Store size={17} />
+            <span>Outlet & Rute Lapangan</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('warehouse')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'warehouse' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'warehouse' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <Warehouse size={17} />
+            <span>Gudang & Stok</span>
+          </button>
+        </div>
+
+        {/* 4. Tab Content Views */}
+        <div>
+          {activeTab === 'orders' && (
+            <OrderApprovalTable
+              orders={orders}
+              onApprove={handleApproveOrder}
+              approvingId={approvingId}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsView reports={reports} />
+          )}
+
+          {activeTab === 'stores' && (
+            <StoreDirectoryView />
+          )}
+
+          {activeTab === 'warehouse' && (
+            <WarehouseView />
+          )}
+        </div>
+      </main>
     </div>
   );
 }
