@@ -1,4 +1,4 @@
-.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox test-sync test-client
+.PHONY: all test lint docker-up docker-down docker-logs proto help test-auth test-visit test-order-core test-inventory test-outbox test-sync test-report test-client
 
 help:
 	@echo "RouteForce Development Commands:"
@@ -13,6 +13,7 @@ help:
 	@echo "  make test-inventory    - Run Phase 4 Inventory & Reservation Lock verification tests"
 	@echo "  make test-outbox       - Run Phase 5 Outbox Pattern & Warehouse Events verification tests"
 	@echo "  make test-sync         - Run Phase 6 Offline Batch Sync verification tests"
+	@echo "  make test-report       - Run Phase 7 MongoDB Catalog & Reporting verification tests"
 
 test:
 	@echo "Running order-service unit tests..."
@@ -68,4 +69,9 @@ test-outbox:
 test-sync:
 	@echo "Running Phase 6 Offline Batch Sync verification tests..."
 	bash scripts/test_offline_sync.sh
+
+test-report:
+	@echo "Running Phase 7 MongoDB Catalog & Reporting verification tests..."
+	bash scripts/test_mongodb_reporting.sh
+
 
