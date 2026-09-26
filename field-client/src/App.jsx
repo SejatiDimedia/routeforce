@@ -58,7 +58,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Top App Bar */}
+      {/* Top App Bar - Midnight Navy matching admin-dashboard */}
       <View style={styles.topBar}>
         <View style={styles.brandContainer}>
           <Text style={styles.brandTitle}>RouteForce</Text>
@@ -68,12 +68,12 @@ export default function App() {
         <View style={styles.statusIndicator}>
           {isOnline ? (
             <View style={styles.onlineBadge}>
-              <Wifi size={12} color="#10b981" />
+              <Wifi size={12} color="#34d399" />
               <Text style={styles.onlineText}>Online</Text>
             </View>
           ) : (
             <View style={styles.offlineBadge}>
-              <WifiOff size={12} color="#f59e0b" />
+              <WifiOff size={12} color="#fbbf24" />
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
@@ -83,7 +83,7 @@ export default function App() {
               style={styles.pendingBadge}
               onPress={() => setActiveTab('sync')}
             >
-              <RefreshCw size={10} color="#ffffff" />
+              <RefreshCw size={11} color="#ffffff" />
               <Text style={styles.pendingText}>{pendingCount}</Text>
             </TouchableOpacity>
           )}
@@ -116,13 +116,13 @@ export default function App() {
         {activeTab === 'sync' && <SyncCenterScreen />}
       </View>
 
-      {/* Bottom Navigation Tabs */}
+      {/* Bottom Navigation Tabs - Clean Light Bar */}
       <View style={styles.bottomNav}>
         <TouchableOpacity
           style={[styles.navItem, activeTab === 'routes' && styles.navItemActive]}
           onPress={() => setActiveTab('routes')}
         >
-          <Map size={20} color={activeTab === 'routes' ? '#38bdf8' : '#64748b'} />
+          <Map size={20} color={activeTab === 'routes' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'routes' && styles.navTextActive]}>
             Rute
           </Text>
@@ -132,7 +132,7 @@ export default function App() {
           style={[styles.navItem, activeTab === 'checkin' && styles.navItemActive]}
           onPress={() => setActiveTab('checkin')}
         >
-          <Navigation size={20} color={activeTab === 'checkin' ? '#38bdf8' : '#64748b'} />
+          <Navigation size={20} color={activeTab === 'checkin' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'checkin' && styles.navTextActive]}>
             Check-in
           </Text>
@@ -142,7 +142,7 @@ export default function App() {
           style={[styles.navItem, activeTab === 'order' && styles.navItemActive]}
           onPress={() => setActiveTab('order')}
         >
-          <ShoppingBag size={20} color={activeTab === 'order' ? '#38bdf8' : '#64748b'} />
+          <ShoppingBag size={20} color={activeTab === 'order' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'order' && styles.navTextActive]}>
             Order
           </Text>
@@ -152,7 +152,7 @@ export default function App() {
           style={[styles.navItem, activeTab === 'sync' && styles.navItemActive]}
           onPress={() => setActiveTab('sync')}
         >
-          <RefreshCw size={20} color={activeTab === 'sync' ? '#38bdf8' : '#64748b'} />
+          <RefreshCw size={20} color={activeTab === 'sync' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'sync' && styles.navTextActive]}>
             Sync
           </Text>
@@ -165,17 +165,22 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#f8fafc',
   },
   topBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#1e293b',
+    paddingVertical: 13,
+    backgroundColor: '#0b192c',
     borderBottomWidth: 1,
-    borderBottomColor: '#334155',
+    borderBottomColor: '#0b192c',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    zIndex: 10,
   },
   brandContainer: {
     flexDirection: 'row',
@@ -185,12 +190,13 @@ const styles = StyleSheet.create({
   brandTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#f8fafc',
+    color: '#ffffff',
+    letterSpacing: -0.3,
   },
   brandBadge: {
     fontSize: 9,
     fontWeight: '700',
-    backgroundColor: '#2563eb',
+    backgroundColor: '#0284c7',
     color: '#ffffff',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -206,36 +212,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
   },
   onlineText: {
-    color: '#10b981',
+    color: '#34d399',
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   offlineBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
   },
   offlineText: {
-    color: '#f59e0b',
+    color: '#fbbf24',
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   pendingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#f59e0b',
-    paddingHorizontal: 6,
+    backgroundColor: '#d97706',
+    paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 10,
   },
@@ -246,14 +252,18 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    backgroundColor: '#1e293b',
+    backgroundColor: '#f8fafc',
   },
   bottomNav: {
     flexDirection: 'row',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#ffffff',
     borderTopWidth: 1,
-    borderTopColor: '#334155',
+    borderTopColor: '#e2e8f0',
     paddingVertical: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
   navItem: {
     flex: 1,
@@ -269,7 +279,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   navTextActive: {
-    color: '#38bdf8',
+    color: '#0284c7',
     fontWeight: '700',
   },
 });

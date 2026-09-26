@@ -22,7 +22,7 @@ export default function RouteScreen({ onNavigateToCheckin, onNavigateToOrder }) 
     <ScrollView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Rute Toko Hari Ini</Text>
-        <Text style={styles.subtitle}>{stores.length} toko dalam jadwal kunjungan</Text>
+        <Text style={styles.subtitle}>{stores.length} toko dalam jadwal kunjungan terencana</Text>
       </View>
 
       <View style={styles.list}>
@@ -39,18 +39,18 @@ export default function RouteScreen({ onNavigateToCheckin, onNavigateToOrder }) 
                 <View style={styles.storeInfo}>
                   <Text style={styles.storeName}>{store.name}</Text>
                   <View style={styles.addressRow}>
-                    <MapPin size={14} color="#94a3b8" />
+                    <MapPin size={13} color="#0284c7" />
                     <Text style={styles.storeAddress}>{store.address}</Text>
                   </View>
                 </View>
                 {isVisited ? (
                   <View style={styles.statusVisited}>
-                    <CheckCircle size={16} color="#10b981" />
+                    <CheckCircle size={14} color="#059669" />
                     <Text style={styles.statusVisitedText}>Visited</Text>
                   </View>
                 ) : (
                   <View style={styles.statusPending}>
-                    <Clock size={14} color="#f59e0b" />
+                    <Clock size={13} color="#d97706" />
                     <Text style={styles.statusPendingText}>Belum</Text>
                   </View>
                 )}
@@ -58,7 +58,7 @@ export default function RouteScreen({ onNavigateToCheckin, onNavigateToOrder }) 
 
               <View style={styles.metaRow}>
                 <Text style={styles.metaText}>
-                  Limit Kredit: Rp {Number(store.credit_limit).toLocaleString('id-ID')}
+                  Limit Kredit: <Text style={styles.metaHighlight}>Rp {Number(store.credit_limit).toLocaleString('id-ID')}</Text>
                 </Text>
                 <Text style={styles.metaText}>
                   GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}
@@ -67,19 +67,22 @@ export default function RouteScreen({ onNavigateToCheckin, onNavigateToOrder }) 
 
               <View style={styles.actionRow}>
                 <TouchableOpacity
-                  style={[styles.btn, styles.btnCheckin, isVisited && styles.btnDisabled]}
+                  style={[styles.btn, isVisited ? styles.btnCheckinDone : styles.btnCheckin]}
                   onPress={() => onNavigateToCheckin(store)}
+                  disabled={isVisited}
                 >
-                  <Navigation size={16} color="#ffffff" />
-                  <Text style={styles.btnText}>{isVisited ? 'Sudah Check-in' : 'Check-in GPS'}</Text>
+                  <Navigation size={15} color={isVisited ? '#64748b' : '#0284c7'} />
+                  <Text style={[styles.btnText, isVisited ? styles.btnTextDone : styles.btnTextCheckin]}>
+                    {isVisited ? 'Sudah Check-in' : 'Check-in GPS'}
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[styles.btn, styles.btnOrder]}
                   onPress={() => onNavigateToOrder(store, visit)}
                 >
-                  <ShoppingCart size={16} color="#ffffff" />
-                  <Text style={styles.btnText}>Buat Order</Text>
+                  <ShoppingCart size={15} color="#ffffff" />
+                  <Text style={styles.btnOrderText}>Buat Order</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -94,18 +97,20 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     padding: 16,
+    backgroundColor: '#f8fafc',
   },
   header: {
     marginBottom: 16,
   },
   title: {
     fontSize: 20,
-    fontWeight: '700',
-    color: '#f8fafc',
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
   },
   list: {
@@ -113,11 +118,15 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#e2e8f0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -125,16 +134,18 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   storeBadge: {
-    backgroundColor: '#3b82f6',
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    backgroundColor: '#eff6ff',
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
   },
   badgeText: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    color: '#0284c7',
+    fontWeight: '800',
     fontSize: 12,
   },
   storeInfo: {
@@ -142,8 +153,8 @@ const styles = StyleSheet.create({
   },
   storeName: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#f1f5f9',
+    fontWeight: '700',
+    color: '#0f172a',
   },
   addressRow: {
     flexDirection: 'row',
@@ -153,52 +164,60 @@ const styles = StyleSheet.create({
   },
   storeAddress: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
   },
   statusVisited: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   statusVisitedText: {
     fontSize: 11,
-    color: '#10b981',
-    fontWeight: '600',
+    color: '#059669',
+    fontWeight: '700',
   },
   statusPending: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   statusPendingText: {
     fontSize: 11,
-    color: '#f59e0b',
-    fontWeight: '600',
+    color: '#d97706',
+    fontWeight: '700',
   },
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
-    marginTop: 10,
-    paddingTop: 8,
+    borderTopColor: '#f1f5f9',
+    marginTop: 12,
+    paddingTop: 10,
   },
   metaText: {
     fontSize: 11,
     color: '#64748b',
   },
+  metaHighlight: {
+    color: '#0f172a',
+    fontWeight: '600',
+  },
   actionRow: {
     flexDirection: 'row',
     gap: 10,
-    marginTop: 12,
+    marginTop: 14,
   },
   btn: {
     flex: 1,
@@ -210,18 +229,31 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   btnCheckin: {
-    backgroundColor: '#0284c7',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
   },
-  btnOrder: {
-    backgroundColor: '#2563eb',
-  },
-  btnDisabled: {
-    backgroundColor: '#334155',
-    opacity: 0.6,
+  btnCheckinDone: {
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
   },
   btnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  btnTextCheckin: {
+    color: '#0284c7',
+  },
+  btnTextDone: {
+    color: '#64748b',
+  },
+  btnOrder: {
+    backgroundColor: '#0284c7',
+  },
+  btnOrderText: {
     color: '#ffffff',
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });
