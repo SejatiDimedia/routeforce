@@ -1,0 +1,285 @@
+/**
+ * RouteForce Offline-First Database Layer
+ * Implements local SQLite-compatible relational store with persistence across mobile & web.
+ */
+
+const STORAGE_KEY_PREFIX = 'rf_offline_db_';
+
+// Default Master Data Cache (Synchronized on login/network available)
+const SEED_STORES = [
+  {
+    id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
+    name: 'Toko Berkah Jaya',
+    address: 'Jl. Sukajadi No. 12, Bandung',
+    latitude: -6.8912,
+    longitude: 107.5982,
+    credit_limit: 50000000,
+    territory_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+  },
+  {
+    id: 'c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a34',
+    name: 'Toko Mandiri Sejahtera',
+    address: 'Jl. Raya Cimahi No. 88, Cimahi',
+    latitude: -6.8821,
+    longitude: 107.5432,
+    credit_limit: 35000000,
+    territory_id: 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a12',
+  },
+];
+
+const SEED_PRODUCTS = [
+  {
+    id: 'd0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44',
+    sku: 'SKU-MGO-2L',
+    name: 'Minyak Goreng Sania 2L',
+    base_price: 38000,
+    category: 'Sembako',
+  },
+  {
+    id: 'd1eebc99-9c0b-4ef8-bb6d-6bb9bd380a45',
+    sku: 'SKU-BRS-5K',
+    name: 'Beras Ramos Premium 5kg',
+    base_price: 75000,
+    category: 'Sembako',
+  },
+  {
+    id: 'd2eebc99-9c0b-4ef8-bb6d-6bb9bd380a46',
+    sku: 'SKU-GLA-1K',
+    name: 'Gula Pasir Gulaku 1kg',
+    base_price: 18000,
+    category: 'Sembako',
+  },
+];
+
+class OfflineDatabase {
+  constructor() {
+    this.memoryStore = new Map();
+    this.init();
+  }
+
+  _getStorage() {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+    return null;
+  }
+
+  _getItem(table) {
+    const storage = this._getStorage();
+    if (storage) {
+      const data = storage.getItem(STORAGE_KEY_PREFIX + table);
+      return data ? JSON.parse(data) : null;
+    }
+    return this.memoryStore.get(table) || null;
+  }
+
+  _setItem(table, data) {
+    const storage = this._getStorage();
+    if (storage) {
+      storage.setItem(STORAGE_KEY_PREFIX + table, JSON.stringify(data));
+    }
+    this.memoryStore.set(table, data);
+  }
+
+  init() {
+    // 1. Initialize Stores
+    if (!this._getItem('stores')) {
+      this._setItem('stores', SEED_STORES);
+    }
+
+    // 2. Initialize Products
+    if (!this._getItem('products')) {
+      this._setItem('products', SEED_PRODUCTS);
+    }
+
+    // 3. Initialize Transaction Tables
+    if (!this._getItem('visits')) this._setItem('visits', []);
+    if (!this._getItem('orders')) this._setItem('orders', []);
+    if (!this._getItem('order_items')) this._setItem('order_items', []);
+    if (!this._getItem('sync_queue')) this._setItem('sync_queue', []);
+    if (!this._getItem('conflicts')) this._setItem('conflicts', []);
+  }
+
+  // --- Master Data Queries ---
+  getStores() {
+    return this._getItem('stores') || [];
+  }
+
+  setStores(stores) {
+    this._setItem('stores', stores);
+  }
+
+  getProducts() {
+    return this._getItem('products') || [];
+  }
+
+  setProducts(products) {
+    this._setItem('products', products);
+  }
+
+  // --- Visit Operations ---
+  createVisit(visit) {
+    const visits = this._getItem('visits') || [];
+    const newVisit = {
+      ...visit,
+      status: 'pending_sync',
+      created_at: new Date().toISOString(),
+    };
+    visits.unshift(newVisit);
+    this._setItem('visits', visits);
+
+    // Enqueue to sync_queue
+    this.enqueueSync('visit', newVisit.id, {
+      local_id: newVisit.id,
+      store_id: newVisit.store_id,
+      checkin_at_client: newVisit.checkin_at_client,
+      checkin_lat: newVisit.checkin_lat,
+      checkin_lng: newVisit.checkin_lng,
+    });
+
+    return newVisit;
+  }
+
+  getVisits() {
+    return this._getItem('visits') || [];
+  }
+
+  // --- Order Operations ---
+  createOrder(order, items) {
+    const orders = this._getItem('orders') || [];
+    const orderItems = this._getItem('order_items') || [];
+
+    const newOrder = {
+      ...order,
+      status: 'pending_sync',
+      created_at: new Date().toISOString(),
+    };
+    orders.unshift(newOrder);
+    this._setItem('orders', orders);
+
+    const savedItems = items.map((it, idx) => ({
+      ...it,
+      id: `${newOrder.id}-${idx + 1}`,
+      order_id: newOrder.id,
+    }));
+    this._setItem('order_items', [...savedItems, ...orderItems]);
+
+    // Enqueue to sync_queue
+    this.enqueueSync('order', newOrder.id, {
+      local_id: newOrder.id,
+      store_id: newOrder.store_id,
+      visit_local_id: newOrder.visit_id || undefined,
+      created_at_client: newOrder.created_at_client,
+      items: items.map((it) => ({
+        product_id: it.product_id,
+        qty: it.qty,
+        notes: it.notes || '',
+      })),
+    });
+
+    return newOrder;
+  }
+
+  getOrders() {
+    const orders = this._getItem('orders') || [];
+    const orderItems = this._getItem('order_items') || [];
+    return orders.map((o) => ({
+      ...o,
+      items: orderItems.filter((i) => i.order_id === o.id),
+    }));
+  }
+
+  // --- Sync Queue Operations ---
+  enqueueSync(entityType, entityId, payload) {
+    const queue = this._getItem('sync_queue') || [];
+    queue.push({
+      id: `queue-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      entity_type: entityType,
+      entity_id: entityId,
+      payload,
+      status: 'pending',
+      retry_count: 0,
+      created_at: new Date().toISOString(),
+    });
+    this._setItem('sync_queue', queue);
+  }
+
+  getPendingQueue() {
+    const queue = this._getItem('sync_queue') || [];
+    return queue.filter((q) => q.status === 'pending');
+  }
+
+  markSynced(entityType, entityId) {
+    // 1. Update queue status
+    const queue = this._getItem('sync_queue') || [];
+    const updatedQueue = queue.map((q) =>
+      q.entity_id === entityId ? { ...q, status: 'synced', synced_at: new Date().toISOString() } : q
+    );
+    this._setItem('sync_queue', updatedQueue);
+
+    // 2. Update entity status
+    if (entityType === 'visit') {
+      const visits = this._getItem('visits') || [];
+      this._setItem(
+        'visits',
+        visits.map((v) => (v.id === entityId ? { ...v, status: 'synced', synced_at: new Date().toISOString() } : v))
+      );
+    } else if (entityType === 'order') {
+      const orders = this._getItem('orders') || [];
+      this._setItem(
+        'orders',
+        orders.map((o) => (o.id === entityId ? { ...o, status: 'synced', synced_at: new Date().toISOString() } : o))
+      );
+    }
+  }
+
+  markConflict(entityType, entityId, reason) {
+    // 1. Update queue
+    const queue = this._getItem('sync_queue') || [];
+    const updatedQueue = queue.map((q) =>
+      q.entity_id === entityId ? { ...q, status: 'conflict', last_error: reason } : q
+    );
+    this._setItem('sync_queue', updatedQueue);
+
+    // 2. Update entity status
+    if (entityType === 'order') {
+      const orders = this._getItem('orders') || [];
+      this._setItem(
+        'orders',
+        orders.map((o) => (o.id === entityId ? { ...o, status: 'conflict', conflict_reason: reason } : o))
+      );
+    }
+
+    // 3. Add to conflict logs
+    const conflicts = this._getItem('conflicts') || [];
+    conflicts.unshift({
+      id: `conf-${Date.now()}`,
+      entity_type: entityType,
+      entity_id: entityId,
+      reason,
+      resolution_required: true,
+      created_at: new Date().toISOString(),
+    });
+    this._setItem('conflicts', conflicts);
+  }
+
+  getConflicts() {
+    return this._getItem('conflicts') || [];
+  }
+
+  clearAllData() {
+    const storage = this._getStorage();
+    if (storage) {
+      storage.removeItem(STORAGE_KEY_PREFIX + 'visits');
+      storage.removeItem(STORAGE_KEY_PREFIX + 'orders');
+      storage.removeItem(STORAGE_KEY_PREFIX + 'order_items');
+      storage.removeItem(STORAGE_KEY_PREFIX + 'sync_queue');
+      storage.removeItem(STORAGE_KEY_PREFIX + 'conflicts');
+    }
+    this.memoryStore.clear();
+    this.init();
+  }
+}
+
+export const db = new OfflineDatabase();
+export default db;
