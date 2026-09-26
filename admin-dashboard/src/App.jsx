@@ -360,7 +360,11 @@ export default function App() {
       {/* Main Layout: Left Sidebar + Center Workspace */}
       <div style={{ display: 'flex', width: '100%' }}>
         {/* 2. Left Icon Rail Sidebar */}
-        <Sidebar activeNav={activeNav} onSelectNav={setActiveNav} />
+        <Sidebar
+          activeNav={activeNav}
+          onSelectNav={setActiveNav}
+          pendingCount={orders.filter((o) => o.status === 'pending').length}
+        />
 
         {/* 3. Center Workspace */}
         <main
@@ -426,17 +430,6 @@ export default function App() {
                 </div>
               )}
 
-              {activeNav === 'dashboard' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                  <OrderApprovalTable
-                    orders={orders}
-                    onApprove={handleApproveOrder}
-                    approvingId={approvingId}
-                  />
-                  <TerritoryComparison reports={reports} />
-                </div>
-              )}
-
               {activeNav === 'reports' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                   <TopProductsWidget reports={reports} />
@@ -452,6 +445,7 @@ export default function App() {
                     border: '1px solid #e2e8f0',
                     padding: '2rem',
                     textAlign: 'center',
+                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
                   }}
                 >
                   <h3 style={{ margin: '0 0 0.5rem', color: '#0f172a' }}>Gudang Utama Bandung Timur</h3>
@@ -460,19 +454,16 @@ export default function App() {
                   </p>
                 </div>
               )}
-
-              {activeNav === 'notes' && (
-                <OrderApprovalTable
-                  orders={orders}
-                  onApprove={handleApproveOrder}
-                  approvingId={approvingId}
-                />
-              )}
             </div>
 
             {/* Right Metrics Column (Stack of Cards matching reference) */}
             <div>
-              <RightMetricsColumn reports={reports} orders={orders} />
+              <RightMetricsColumn
+                reports={reports}
+                orders={orders}
+                onSelectNav={setActiveNav}
+                onRefresh={loadDashboardData}
+              />
             </div>
           </div>
         </main>

@@ -1,13 +1,6 @@
 import React from 'react';
 import {
-  ChevronLeft,
   MapPin,
-  Phone,
-  Mail,
-  Bookmark,
-  Share2,
-  ExternalLink,
-  ChevronDown,
   Check,
 } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
@@ -45,44 +38,21 @@ export default function HeaderEntityCard({
         boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
       }}
     >
-      {/* Top row: Back button */}
-      <div style={{ marginBottom: '1rem' }}>
-        <button
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '9999px',
-            padding: '0.35rem 0.85rem',
-            fontSize: '0.8rem',
-            fontWeight: '600',
-            color: '#475569',
-            cursor: 'pointer',
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
-          }}
-        >
-          <ChevronLeft size={16} />
-          Kembali ke Wilayah
-        </button>
-      </div>
-
       {/* Main entity row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1.1rem' }}>
           {/* Avatar icon */}
           <div
             style={{
-              width: '60px',
-              height: '60px',
+              width: '54px',
+              height: '54px',
               borderRadius: '12px',
               backgroundColor: '#0284c7',
               color: '#ffffff',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '1.5rem',
+              fontSize: '1.35rem',
               fontWeight: '700',
               flexShrink: 0,
               boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.25)',
@@ -92,7 +62,7 @@ export default function HeaderEntityCard({
           </div>
 
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
               <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: '700', color: '#0f172a' }}>
                 {territoryName}
               </h1>
@@ -111,88 +81,42 @@ export default function HeaderEntityCard({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', marginTop: '0.35rem', color: '#64748b', fontSize: '0.82rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginTop: '0.35rem', color: '#64748b', fontSize: '0.82rem' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                 <MapPin size={14} color="#0284c7" />
                 Bandung Timur, Jawa Barat
               </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <Phone size={14} color="#0284c7" />
-                (022) 723-4589
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <Mail size={14} color="#0284c7" />
-                bandung.timur@routeforce.local
-              </span>
+              <span>•</span>
+              <span>ID: <code style={{ color: '#334155', fontWeight: '600' }}>a0eebc99-9c0b</code></span>
             </div>
           </div>
         </div>
 
-        {/* Action icons stack on right */}
+        {/* Real Operational Status Badges (Replacing dummy social/call icons) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          {[
-            { icon: Mail, title: 'Kirim Email Laporan' },
-            { icon: Phone, title: 'Telepon Sales Lapangan' },
-            { icon: Bookmark, title: 'Simpan Pin Wilayah' },
-            { icon: Share2, title: 'Bagikan Data Omset' },
-          ].map((act, i) => {
-            const Icon = act.icon;
-            return (
-              <button
-                key={i}
-                title={act.title}
-                style={{
-                  width: '34px',
-                  height: '34px',
-                  borderRadius: '50%',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#ffffff',
-                  color: '#0284c7',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                <Icon size={15} />
-              </button>
-            );
-          })}
-
-          <div style={{ display: 'flex', gap: '0.35rem', marginLeft: '0.4rem' }}>
-            <span
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                backgroundColor: '#0284c7',
-                color: '#fff',
-                fontSize: '0.75rem',
-                fontWeight: '700',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              in
-            </span>
-            <span
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                backgroundColor: '#0f172a',
-                color: '#fff',
-                fontSize: '0.75rem',
-                fontWeight: '700',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              X
-            </span>
+          <div
+            style={{
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              padding: '0.4rem 0.85rem',
+              textAlign: 'right',
+            }}
+          >
+            <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '500' }}>Status SFA</div>
+            <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#059669' }}>Tersinkronisasi</div>
+          </div>
+          <div
+            style={{
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              padding: '0.4rem 0.85rem',
+              textAlign: 'right',
+            }}
+          >
+            <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '500' }}>Gudang Logistik</div>
+            <div style={{ fontSize: '0.82rem', fontWeight: '700', color: '#0284c7' }}>Gudang Utama</div>
           </div>
         </div>
       </div>
@@ -288,10 +212,9 @@ export default function HeaderEntityCard({
           <span style={{ fontSize: '0.85rem', fontWeight: '700', color: '#1e293b' }}>
             Alur Lifecycle Order B2B
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#0284c7', fontSize: '0.78rem', fontWeight: '600', cursor: 'pointer' }}>
-            <span>Tahap: Verifikasi Supervisor</span>
-            <ChevronDown size={14} />
-          </div>
+          <span style={{ color: '#0284c7', fontSize: '0.78rem', fontWeight: '600' }}>
+            Tahap Aktif: Verifikasi Supervisor
+          </span>
         </div>
 
         {/* Chevron Strip */}
@@ -307,7 +230,6 @@ export default function HeaderEntityCard({
           {stages.map((stage, idx) => {
             const isDone = stage.status === 'done';
             const isActive = stage.status === 'active';
-            const isUpcoming = stage.status === 'upcoming';
 
             let bgColor = '#f1f5f9';
             let textColor = '#64748b';

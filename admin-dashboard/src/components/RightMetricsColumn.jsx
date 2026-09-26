@@ -6,12 +6,15 @@ import {
   PackageCheck,
   CheckCircle2,
   Layers,
-  Clock,
-  Plus,
 } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
 
-export default function RightMetricsColumn({ reports = [], orders = [] }) {
+export default function RightMetricsColumn({
+  reports = [],
+  orders = [],
+  onSelectNav,
+  onRefresh,
+}) {
   const totalRevenue = reports.reduce((acc, r) => acc + Number(r.total_revenue || 0), 0);
   const totalOrders = reports.reduce((acc, r) => acc + Number(r.total_orders || 0), 0);
 
@@ -21,31 +24,35 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-      <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#1e293b', marginBottom: '0.2rem' }}>
+      <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.2rem' }}>
         Statistik Performa & Antrean
       </div>
 
       {/* Card 1: Omset per Wilayah */}
       <div
+        onClick={() => onSelectNav && onSelectNav('reports')}
         style={{
           backgroundColor: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
           padding: '1rem',
           boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
+                width: '34px',
+                height: '34px',
                 borderRadius: '8px',
                 backgroundColor: '#eff6ff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <DollarSign size={17} color="#0284c7" />
@@ -79,25 +86,29 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
 
       {/* Card 2: Order Bernilai Besar Terkini */}
       <div
+        onClick={() => onSelectNav && onSelectNav('orders')}
         style={{
           backgroundColor: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
           padding: '1rem',
           boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
+                width: '34px',
+                height: '34px',
                 borderRadius: '8px',
                 backgroundColor: '#fef3c7',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <TrendingUp size={17} color="#d97706" />
@@ -132,27 +143,31 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
         </div>
       </div>
 
-      {/* Card 3: Active Sales Sequences */}
+      {/* Card 3: Store Visit Coverage */}
       <div
+        onClick={() => onSelectNav && onSelectNav('territory')}
         style={{
           backgroundColor: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
           padding: '1rem',
           boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
+                width: '34px',
+                height: '34px',
                 borderRadius: '8px',
                 backgroundColor: '#ecfdf5',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <PackageCheck size={17} color="#059669" />
@@ -178,20 +193,8 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
                   +15.2%
                 </span>
               </div>
-              <div
-                style={{
-                  fontSize: '0.78rem',
-                  color: '#0284c7',
-                  fontWeight: '600',
-                  marginTop: '0.35rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.2rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <Plus size={13} />
-                <span>Lihat Jadwal Rute Hari Ini</span>
+              <div style={{ fontSize: '0.75rem', color: '#0284c7', fontWeight: '600', marginTop: '0.25rem' }}>
+                Wilayah Bandung Timur & Barat
               </div>
             </div>
           </div>
@@ -201,25 +204,29 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
 
       {/* Card 4: Completed Orders */}
       <div
+        onClick={() => onSelectNav && onSelectNav('orders')}
         style={{
           backgroundColor: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
           padding: '1rem',
           boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
+                width: '34px',
+                height: '34px',
                 borderRadius: '8px',
                 backgroundColor: '#f3e8ff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <CheckCircle2 size={17} color="#7c3aed" />
@@ -253,25 +260,30 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
 
       {/* Card 5: Architecture / Integration status */}
       <div
+        onClick={() => onRefresh && onRefresh()}
+        title="Klik untuk Refresh Sinkronisasi"
         style={{
           backgroundColor: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
           padding: '1rem',
           boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
+          cursor: 'pointer',
+          transition: 'all 0.15s ease',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <div
               style={{
-                width: '32px',
-                height: '32px',
+                width: '34px',
+                height: '34px',
                 borderRadius: '8px',
                 backgroundColor: '#f1f5f9',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <Layers size={17} color="#0284c7" />
@@ -280,7 +292,7 @@ export default function RightMetricsColumn({ reports = [], orders = [] }) {
               <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: '500' }}>
                 Konektivitas Transaksional
               </div>
-              <div style={{ fontSize: '0.85rem', fontWeight: '700', color: '#1e293b', marginTop: '0.15rem' }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginTop: '0.15rem' }}>
                 MongoDB Read-Model & Postgres
               </div>
             </div>
