@@ -9,6 +9,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const releaseLockLuaScript = `
@@ -28,6 +31,13 @@ func NewRedisLockManager(client *redis.Client) *RedisLockManager {
 }
 
 func (m *RedisLockManager) AcquireLock(ctx context.Context, key string, ttl time.Duration) (func(), error) {
+	tracer := otel.GetTracerProvider().Tracer("inventory-service-redis")
+	ctx, span := tracer.Start(ctx, "redis.AcquireLock", trace.WithAttributes(
+		attribute.String("redis.lock_key", key),
+		attribute.String("redis.ttl", ttl.String()),
+	))
+	defer span.End()
+
 	token := uuid.New().String()
 	maxRetries := 15
 	retryDelay := 40 * time.Millisecond

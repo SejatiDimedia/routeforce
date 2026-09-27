@@ -60,6 +60,22 @@ services:
       timeout: 5s
       retries: 5
 
+  jaeger:
+    image: jaegertracing/all-in-one:1.57
+    container_name: routeforce-jaeger
+    restart: always
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:16686 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   inventory-service:
     build:
       context: ./inventory-service
@@ -73,6 +89,9 @@ services:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/routeforce?sslmode=disable
       REDIS_ADDR: redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      OTEL_EXPORTER_OTLP_ENDPOINT: jaeger:4317
+      OTEL_SERVICE_NAME: inventory-service
+      OTEL_ENABLED: "true"
     ports:
       - "50052:50052"
       - "8082:8082"
@@ -82,6 +101,8 @@ services:
       redis:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      jaeger:
         condition: service_healthy
 
   order-service:
@@ -99,6 +120,9 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       INVENTORY_GRPC_ADDR: inventory-service:50052
       MONGODB_URI: mongodb://mongodb:27017
+      OTEL_EXPORTER_OTLP_ENDPOINT: jaeger:4317
+      OTEL_SERVICE_NAME: order-service
+      OTEL_ENABLED: "true"
     ports:
       - "50051:50051"
       - "8081:8081"
@@ -110,6 +134,8 @@ services:
       rabbitmq:
         condition: service_healthy
       mongodb:
+        condition: service_healthy
+      jaeger:
         condition: service_healthy
       inventory-service:
         condition: service_started

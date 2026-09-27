@@ -13,6 +13,7 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 
@@ -26,6 +27,7 @@ import (
 	mongoadapter "routeforce/order-service/internal/adapter/outbound/mongo"
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
+	"routeforce/order-service/pkg/telemetry"
 )
 
 func getEnv(key, defaultVal string) string {
@@ -38,6 +40,30 @@ func getEnv(key, defaultVal string) string {
 func main() {
 	log.Println("[OrderService] Starting service initialization...")
 
+	// 0. Initialize OpenTelemetry Distributed Tracing
+	otelEndpoint := getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	otelEnabled := getEnv("OTEL_ENABLED", "true") == "true"
+	serviceName := getEnv("OTEL_SERVICE_NAME", "order-service")
+	appEnv := getEnv("APP_ENV", "development")
+
+	shutdownTracer, err := telemetry.InitTracer(context.Background(), telemetry.Config{
+		ServiceName: serviceName,
+		Endpoint:    otelEndpoint,
+		Environment: appEnv,
+		Enabled:     otelEnabled,
+	})
+	if err != nil {
+		log.Printf("[OrderService] Telemetry init error: %v", err)
+	} else {
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := shutdownTracer(shutdownCtx); err != nil {
+				log.Printf("[OrderService] Telemetry shutdown error: %v", err)
+			}
+		}()
+	}
+
 	dbURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/routeforce?sslmode=disable")
 	grpcPort := getEnv("GRPC_PORT", "50051")
 	httpPort := getEnv("HTTP_PORT", "8081")
@@ -45,7 +71,6 @@ func main() {
 
 	// Connect to PostgreSQL with exponential backoff retry
 	var db *sql.DB
-	var err error
 	maxRetries := 15
 	for i := 1; i <= maxRetries; i++ {
 		db, err = sql.Open("postgres", dbURL)
@@ -161,7 +186,9 @@ func main() {
 		log.Fatalf("[OrderService] Failed to listen on gRPC port %s: %v", grpcPort, err)
 	}
 
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(
+		grpc.StatsHandler(otelgrpc.NewServerHandler()),
+	)
 	orderv1.RegisterOrderServiceServer(grpcServer, orderServer)
 	reflection.Register(grpcServer) // Enable gRPC server reflection for grpcurl / testing
 
@@ -225,7 +252,7 @@ func main() {
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),
-		Handler: httpadapter.CORSMiddleware(httpMux),
+		Handler: httpadapter.TracingMiddleware(httpadapter.CORSMiddleware(httpMux)),
 	}
 
 	// Start servers in goroutines

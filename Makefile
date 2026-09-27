@@ -81,4 +81,23 @@ test-report:
 	@echo "Running Phase 7 MongoDB Catalog & Reporting verification tests..."
 	bash scripts/test_mongodb_reporting.sh
 
+seed-scale:
+	@echo "Seeding high-scale enterprise data (10+ territories, 50+ reps, 1000+ stores, 100+ products)..."
+	cd order-service && go run ./cmd/seeder/main.go
+
+test-stress-orders:
+	@echo "Running k6 concurrent CreateOrder stress test..."
+	k6 run loadtest/stress_create_order.js
+
+test-stress-sync:
+	@echo "Running k6 store-and-forward batch sync storm test..."
+	k6 run loadtest/stress_sync_batch.js
+
+test-stress-race:
+	@echo "Running k6 high-concurrency stock reservation race condition test..."
+	k6 run loadtest/stress_stock_race.js
+
+test-stress: test-stress-orders test-stress-sync test-stress-race
+
+
 
