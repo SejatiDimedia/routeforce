@@ -74,7 +74,7 @@ export default function WarehouseView() {
           </div>
         </div>
 
-        <div style={{ display: 'gap', gap: '0.65rem', display: 'flex' }}>
+        <div style={{ display: 'flex', gap: '0.65rem' }}>
           <div
             style={{
               display: 'flex',
@@ -175,6 +175,7 @@ export default function WarehouseView() {
                         color: '#059669',
                         fontWeight: '700',
                         fontSize: '0.75rem',
+                        whiteSpace: 'nowrap',
                         border: '1px solid #a7f3d0',
                       }}
                     >

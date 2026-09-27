@@ -163,13 +163,14 @@ export default function StoreDirectoryView({ stores = [] }) {
                       fontWeight: '700',
                       padding: '0.2rem 0.55rem',
                       borderRadius: '9999px',
+                      whiteSpace: 'nowrap',
                       backgroundColor: st.status === 'visited' ? '#ecfdf5' : '#fef3c7',
                       color: st.status === 'visited' ? '#059669' : '#d97706',
                       border: `1px solid ${st.status === 'visited' ? '#a7f3d0' : '#fde68a'}`,
                     }}
                   >
-                    {st.status === 'visited' ? <CheckCircle size={12} /> : <Clock size={12} />}
-                    <span>{st.status === 'visited' ? 'Visited' : 'Scheduled'}</span>
+                    {st.status === 'visited' ? <CheckCircle size={12} style={{ flexShrink: 0 }} /> : <Clock size={12} style={{ flexShrink: 0 }} />}
+                    <span style={{ whiteSpace: 'nowrap' }}>{st.status === 'visited' ? 'Visited' : 'Scheduled'}</span>
                   </span>
                   {st.lastVisitedAt && (
                     <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem' }}>

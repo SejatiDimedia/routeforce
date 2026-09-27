@@ -112,6 +112,7 @@ export default function OrderApprovalTable({
               fontSize: '0.8rem',
               fontWeight: '600',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
               transition: 'all 0.15s ease',
             }}
           >
@@ -133,6 +134,7 @@ export default function OrderApprovalTable({
               display: 'flex',
               alignItems: 'center',
               gap: '0.35rem',
+              whiteSpace: 'nowrap',
               transition: 'all 0.15s ease',
             }}
           >
@@ -155,6 +157,7 @@ export default function OrderApprovalTable({
               display: 'flex',
               alignItems: 'center',
               gap: '0.35rem',
+              whiteSpace: 'nowrap',
               transition: 'all 0.15s ease',
             }}
           >
@@ -174,6 +177,7 @@ export default function OrderApprovalTable({
               fontSize: '0.8rem',
               fontWeight: '600',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
               transition: 'all 0.15s ease',
             }}
           >
@@ -213,13 +217,13 @@ export default function OrderApprovalTable({
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
           <thead>
             <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Order ID (ULID)</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Customer Outlet</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Channel</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Transaction Time</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Total Amount</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Status & Invoice</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', textAlign: 'right' }}>Supervisor Actions</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', whiteSpace: 'nowrap' }}>Order ID (ULID)</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', whiteSpace: 'nowrap' }}>Customer Outlet</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', whiteSpace: 'nowrap' }}>Channel</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', whiteSpace: 'nowrap' }}>Transaction Time</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', whiteSpace: 'nowrap' }}>Total Amount</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', whiteSpace: 'nowrap' }}>Status & Invoice</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', textAlign: 'right', whiteSpace: 'nowrap' }}>Supervisor Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -258,7 +262,7 @@ export default function OrderApprovalTable({
                       }}
                     >
                       {/* Order ID */}
-                      <td style={{ padding: '1rem 1.25rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <button
                             onClick={() => toggleExpand(ord.id)}
@@ -281,26 +285,28 @@ export default function OrderApprovalTable({
                       </td>
 
                       {/* Store */}
-                      <td style={{ padding: '1rem 1.25rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', minWidth: '220px' }}>
                         <div style={{ fontWeight: '700', color: '#0f172a' }}>{storeDisplay}</div>
                         <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{storeAddress}</div>
                         {ord.sales_rep_name && (
-                          <div style={{ fontSize: '0.72rem', color: '#0284c7', marginTop: '2px', fontWeight: '500' }}>
+                          <div style={{ fontSize: '0.72rem', color: '#0284c7', marginTop: '2px', fontWeight: '500', whiteSpace: 'nowrap' }}>
                             Rep: {ord.sales_rep_name}
                           </div>
                         )}
                       </td>
 
                       {/* Channel */}
-                      <td style={{ padding: '1rem 1.25rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                         <span
                           style={{
                             fontSize: '0.72rem',
                             fontWeight: '600',
-                            padding: '0.2rem 0.5rem',
+                            padding: '0.2rem 0.55rem',
                             borderRadius: '4px',
                             backgroundColor: ord.channel === 'field_visit' ? '#eff6ff' : '#f5f3ff',
                             color: ord.channel === 'field_visit' ? '#0284c7' : '#7c3aed',
+                            whiteSpace: 'nowrap',
+                            display: 'inline-block',
                           }}
                         >
                           {ord.channel === 'field_visit' ? 'Sales Visit' : 'Store Self-Order'}
@@ -308,14 +314,14 @@ export default function OrderApprovalTable({
                       </td>
 
                       {/* Time */}
-                      <td style={{ padding: '1rem 1.25rem', color: '#64748b', fontSize: '0.8rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', color: '#64748b', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
                         {formattedDate}
                       </td>
 
                       {/* Amount */}
-                      <td style={{ padding: '1rem 1.25rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <span style={{ fontWeight: '800', color: '#0f172a', fontSize: '0.92rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'nowrap' }}>
+                          <span style={{ fontWeight: '800', color: '#0f172a', fontSize: '0.92rem', whiteSpace: 'nowrap' }}>
                             {formatCurrency(ord.total_amount)}
                           </span>
                           {isHighValue && (
@@ -325,8 +331,11 @@ export default function OrderApprovalTable({
                                 fontWeight: '700',
                                 backgroundColor: '#fee2e2',
                                 color: '#b91c1c',
-                                padding: '0.1rem 0.35rem',
-                                borderRadius: '3px',
+                                padding: '0.12rem 0.4rem',
+                                borderRadius: '4px',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                                display: 'inline-block',
                               }}
                             >
                               High Value
@@ -336,26 +345,27 @@ export default function OrderApprovalTable({
                       </td>
 
                       {/* Status Order & Tagihan */}
-                      <td style={{ padding: '1rem 1.25rem' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
                           {/* Order Status */}
                           <span
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '0.3rem',
+                              gap: '0.35rem',
                               fontSize: '0.74rem',
                               fontWeight: '700',
-                              padding: '0.2rem 0.55rem',
+                              padding: '0.2rem 0.6rem',
                               borderRadius: '9999px',
                               width: 'fit-content',
+                              whiteSpace: 'nowrap',
                               backgroundColor: isPending ? '#fef3c7' : '#ecfdf5',
                               color: isPending ? '#b45309' : '#059669',
                               border: `1px solid ${isPending ? '#fde68a' : '#a7f3d0'}`,
                             }}
                           >
-                            {isPending ? <Clock size={11} /> : <CheckCircle size={11} />}
-                            <span>{isPending ? 'Needs Approval' : 'Confirmed'}</span>
+                            {isPending ? <Clock size={11} style={{ flexShrink: 0 }} /> : <CheckCircle size={11} style={{ flexShrink: 0 }} />}
+                            <span style={{ whiteSpace: 'nowrap' }}>{isPending ? 'Needs Approval' : 'Confirmed'}</span>
                           </span>
 
                           {/* Payment Collection Status */}
@@ -363,25 +373,26 @@ export default function OrderApprovalTable({
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '0.3rem',
+                              gap: '0.35rem',
                               fontSize: '0.7rem',
                               fontWeight: '700',
                               padding: '0.15rem 0.5rem',
                               borderRadius: '4px',
                               width: 'fit-content',
+                              whiteSpace: 'nowrap',
                               backgroundColor: isPaid ? '#ecfdf5' : isPartial ? '#eff6ff' : '#f8fafc',
                               color: isPaid ? '#059669' : isPartial ? '#0284c7' : '#64748b',
                               border: `1px solid ${isPaid ? '#a7f3d0' : isPartial ? '#bfdbfe' : '#e2e8f0'}`,
                             }}
                           >
-                            <CreditCard size={11} />
-                            <span>{isPaid ? 'Paid' : isPartial ? 'Partial' : 'Unpaid'}</span>
+                            <CreditCard size={11} style={{ flexShrink: 0 }} />
+                            <span style={{ whiteSpace: 'nowrap' }}>{isPaid ? 'Paid' : isPartial ? 'Partial' : 'Unpaid'}</span>
                           </span>
                         </div>
                       </td>
 
                       {/* Actions */}
-                      <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
+                      <td style={{ padding: '1rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
                         {isPending ? (
                           <button
                             onClick={() => onApprove(ord.id)}
@@ -396,6 +407,7 @@ export default function OrderApprovalTable({
                               fontWeight: '700',
                               cursor: approvingId === ord.id ? 'not-allowed' : 'pointer',
                               boxShadow: '0 1px 2px rgba(2, 132, 199, 0.3)',
+                              whiteSpace: 'nowrap',
                               transition: 'all 0.15s ease',
                             }}
                           >
@@ -413,6 +425,7 @@ export default function OrderApprovalTable({
                               fontSize: '0.78rem',
                               fontWeight: '600',
                               cursor: 'pointer',
+                              whiteSpace: 'nowrap',
                             }}
                           >
                             {isExpanded ? 'Hide Details' : 'View Details'}

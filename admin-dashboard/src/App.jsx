@@ -386,7 +386,9 @@ export default function App() {
       {/* Main Workspace */}
       <main
         style={{
-          maxWidth: '1440px',
+          maxWidth: '1720px',
+          width: '100%',
+          boxSizing: 'border-box',
           margin: '0 auto',
           padding: '1.75rem 2rem 3rem',
         }}
