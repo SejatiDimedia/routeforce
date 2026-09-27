@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-nati
 import { MapPin, Navigation, ShoppingCart, CheckCircle, Clock } from 'lucide-react';
 import { db } from '../lib/database.js';
 
-export default function RouteScreen({ onNavigateToCheckin, onNavigateToOrder }) {
+export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOrder }) {
   const [stores, setStores] = useState([]);
   const [visits, setVisits] = useState([]);
 
@@ -22,7 +22,9 @@ export default function RouteScreen({ onNavigateToCheckin, onNavigateToOrder }) 
     <ScrollView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Rute Toko Hari Ini</Text>
-        <Text style={styles.subtitle}>{stores.length} toko dalam jadwal kunjungan terencana</Text>
+        <Text style={styles.subtitle}>
+          {stores.length} toko dalam jadwal kunjungan • {staff?.territory_name || 'Wilayah Bandung'}
+        </Text>
       </View>
 
       <View style={styles.list}>

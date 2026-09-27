@@ -1,39 +1,43 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
-import { Map, Navigation, ShoppingBag, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { Map, Navigation, ShoppingBag, RefreshCw, Wifi, WifiOff, LogOut } from 'lucide-react';
 import RouteScreen from './screens/RouteScreen.jsx';
 import CheckinScreen from './screens/CheckinScreen.jsx';
 import OrderScreen from './screens/OrderScreen.jsx';
 import SyncCenterScreen from './screens/SyncCenterScreen.jsx';
+import LoginScreen from './screens/LoginScreen.jsx';
 import { syncManager } from './lib/syncManager.js';
 import { db } from './lib/database.js';
 
 export default function App() {
+  const [token, setToken] = useState(() => {
+    try {
+      return localStorage.getItem('rf_field_token') || null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [staff, setStaff] = useState(() => {
+    try {
+      const saved = localStorage.getItem('rf_field_staff');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
   const [activeTab, setActiveTab] = useState('routes');
   const [selectedStore, setSelectedStore] = useState(null);
   const [linkedVisit, setLinkedVisit] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [isOnline, setIsOnline] = useState(true);
 
-  // Auto authenticate as sales rep for testing/production field use
+  // Sync token with syncManager
   useEffect(() => {
-    const autoLogin = async () => {
-      try {
-        const res = await fetch('/api/v1/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: 'sales@routeforce.local', password: 'Password123!' }),
-        });
-        const data = await res.json();
-        const token = data.Token || data.token;
-        if (token) {
-          syncManager.setAuthToken(token);
-        }
-      } catch (err) {
-        console.warn('Backend login warning (offline mode):', err.message);
-      }
-    };
-    autoLogin();
+    if (token) {
+      syncManager.setAuthToken(token);
+    }
 
     const updateSyncState = () => {
       setPendingCount(db.getPendingQueue().length);
@@ -43,7 +47,33 @@ export default function App() {
     updateSyncState();
     const unsub = syncManager.subscribe(updateSyncState);
     return unsub;
-  }, []);
+  }, [token]);
+
+  const handleLoginSuccess = (newToken, newStaff) => {
+    setToken(newToken);
+    setStaff(newStaff);
+    try {
+      localStorage.setItem('rf_field_token', newToken);
+      localStorage.setItem('rf_field_staff', JSON.stringify(newStaff));
+    } catch (e) {
+      console.warn('Failed to save session to localStorage:', e);
+    }
+    syncManager.setAuthToken(newToken);
+    setActiveTab('routes');
+  };
+
+  const handleLogout = () => {
+    setToken(null);
+    setStaff(null);
+    try {
+      localStorage.removeItem('rf_field_token');
+      localStorage.removeItem('rf_field_staff');
+    } catch (e) {
+      console.warn('Failed to clear session from localStorage:', e);
+    }
+    syncManager.setAuthToken(null);
+    setActiveTab('routes');
+  };
 
   const handleStartCheckin = (store) => {
     setSelectedStore(store);
@@ -56,6 +86,15 @@ export default function App() {
     setActiveTab('order');
   };
 
+  // If not authenticated, render dedicated LoginScreen
+  if (!token) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <LoginScreen onLoginSuccess={handleLoginSuccess} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Top App Bar - Midnight Navy matching admin-dashboard */}
@@ -65,15 +104,33 @@ export default function App() {
           <Text style={styles.brandBadge}>FIELD SFA</Text>
         </View>
 
+        {/* Active Sales Rep Profile Info */}
+        <View style={styles.staffContainer}>
+          <View style={styles.avatarMini}>
+            <Text style={styles.avatarMiniText}>
+              {(staff?.name || 'B')[0].toUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.staffInfo}>
+            <Text style={styles.staffName} numberOfLines={1}>
+              {staff?.name || 'Budi Sales'}
+            </Text>
+            <Text style={styles.staffTerritory} numberOfLines={1}>
+              {staff?.territory_name || 'Bandung Timur'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Right Status Indicators & Logout */}
         <View style={styles.statusIndicator}>
           {isOnline ? (
             <View style={styles.onlineBadge}>
-              <Wifi size={12} color="#34d399" />
+              <Wifi size={11} color="#34d399" />
               <Text style={styles.onlineText}>Online</Text>
             </View>
           ) : (
             <View style={styles.offlineBadge}>
-              <WifiOff size={12} color="#fbbf24" />
+              <WifiOff size={11} color="#fbbf24" />
               <Text style={styles.offlineText}>Offline</Text>
             </View>
           )}
@@ -87,6 +144,14 @@ export default function App() {
               <Text style={styles.pendingText}>{pendingCount}</Text>
             </TouchableOpacity>
           )}
+
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={handleLogout}
+            title="Keluar / Ganti Akun"
+          >
+            <LogOut size={13} color="#fca5a5" />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -94,6 +159,7 @@ export default function App() {
       <View style={styles.content}>
         {activeTab === 'routes' && (
           <RouteScreen
+            staff={staff}
             onNavigateToCheckin={handleStartCheckin}
             onNavigateToOrder={handleStartOrder}
           />
@@ -101,6 +167,7 @@ export default function App() {
         {activeTab === 'checkin' && (
           <CheckinScreen
             selectedStore={selectedStore}
+            staff={staff}
             onBack={() => setActiveTab('routes')}
             onComplete={() => setActiveTab('routes')}
           />
@@ -109,6 +176,7 @@ export default function App() {
           <OrderScreen
             selectedStore={selectedStore}
             linkedVisit={linkedVisit}
+            staff={staff}
             onBack={() => setActiveTab('routes')}
             onComplete={() => setActiveTab('sync')}
           />
@@ -171,8 +239,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 13,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     backgroundColor: '#0b192c',
     borderBottomWidth: 1,
     borderBottomColor: '#0b192c',
@@ -185,70 +253,115 @@ const styles = StyleSheet.create({
   brandContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   brandTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
     color: '#ffffff',
     letterSpacing: -0.3,
   },
   brandBadge: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: '700',
     backgroundColor: '#0284c7',
     color: '#ffffff',
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     paddingVertical: 2,
     borderRadius: 4,
     letterSpacing: 0.5,
   },
+  staffContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    maxWidth: 160,
+  },
+  avatarMini: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#0284c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarMiniText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  staffInfo: {
+    flex: 1,
+  },
+  staffName: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  staffTerritory: {
+    color: '#94a3b8',
+    fontSize: 9,
+    fontWeight: '500',
+  },
   statusIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   onlineBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     backgroundColor: 'rgba(16, 185, 129, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 10,
   },
   onlineText: {
     color: '#34d399',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
   offlineBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     backgroundColor: 'rgba(245, 158, 11, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 10,
   },
   offlineText: {
     color: '#fbbf24',
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
   },
   pendingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     backgroundColor: '#d97706',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
     borderRadius: 10,
   },
   pendingText: {
     color: '#ffffff',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '800',
+  },
+  logoutBtn: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.35)',
+    padding: 5,
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     flex: 1,

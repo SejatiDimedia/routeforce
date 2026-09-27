@@ -5,7 +5,7 @@ import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
 
-export default function OrderScreen({ selectedStore, linkedVisit, onBack, onComplete }) {
+export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack, onComplete }) {
   const [store, setStore] = useState(selectedStore || db.getStores()[0]);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState({});
@@ -61,7 +61,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, onBack, onComp
     const orderData = {
       id: orderULID,
       store_id: store.id,
-      sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+      sales_rep_id: staff?.id || 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
       visit_id: linkedVisit?.id || null,
       total_amount: totalAmount,
       created_at_client: new Date().toISOString(),

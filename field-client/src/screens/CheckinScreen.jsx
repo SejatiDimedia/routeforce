@@ -5,7 +5,7 @@ import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
 
-export default function CheckinScreen({ selectedStore, onBack, onComplete }) {
+export default function CheckinScreen({ selectedStore, staff, onBack, onComplete }) {
   const [store, setStore] = useState(selectedStore || db.getStores()[0]);
   const [currentULID, setCurrentULID] = useState(generateULID());
   const [gpsCoords, setGpsCoords] = useState({ lat: store?.latitude || -6.8912, lng: store?.longitude || 107.5982 });
@@ -22,7 +22,7 @@ export default function CheckinScreen({ selectedStore, onBack, onComplete }) {
     const visitData = {
       id: currentULID,
       store_id: store.id,
-      sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+      sales_rep_id: staff?.id || 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
       checkin_at_client: new Date().toISOString(),
       checkin_lat: gpsCoords.lat,
       checkin_lng: gpsCoords.lng,
