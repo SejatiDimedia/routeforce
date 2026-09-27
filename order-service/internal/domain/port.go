@@ -138,3 +138,13 @@ type ReportAggregatorRepository interface {
 	ListTerritoryIDs(ctx context.Context) ([]string, error)
 }
 
+// PaymentRepository defines the outbound port for payment collection persistence and lookup.
+type PaymentRepository interface {
+	Save(ctx context.Context, payment *PaymentCollection) error
+	SaveWithOutboxAndOrderStatus(ctx context.Context, payment *PaymentCollection, order *Order, event *OutboxEvent) error
+	FindByID(ctx context.Context, id string) (*PaymentCollection, error)
+	FindByIdempotencyKey(ctx context.Context, key string) (*PaymentCollection, error)
+	FindByOrderID(ctx context.Context, orderID string) ([]*PaymentCollection, error)
+	SumCollectedAmountByOrderID(ctx context.Context, orderID string) (float64, error)
+}
+

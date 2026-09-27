@@ -83,3 +83,36 @@ test('Store-and-forward: Enqueue offline visits and orders', () => {
   assert.equal(conflicts[0].reason, 'insufficient_stock');
   assert.equal(conflicts[0].resolution_required, true);
 });
+
+test('Payment collection: record payment locally and retrieve by order/store', () => {
+  db.clearAllData();
+
+  const storeId = 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33';
+  const orderId = 'ord-test-pay-01';
+  const idempotencyKey = `pay-${orderId}-${generateULID()}`;
+
+  const payment = db.createPayment({
+    id: generateULID(),
+    order_id: orderId,
+    store_id: storeId,
+    sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+    amount: 150000,
+    method: 'cash',
+    status: 'success',
+    idempotency_key: idempotencyKey,
+  });
+
+  assert.equal(payment.order_id, orderId);
+  assert.equal(payment.amount, 150000);
+  assert.equal(payment.method, 'cash');
+  assert.equal(payment.idempotency_key, idempotencyKey);
+
+  const byStore = db.getPaymentsByStoreId(storeId);
+  assert.equal(byStore.length, 1);
+  assert.equal(byStore[0].id, payment.id);
+
+  const byOrder = db.getPaymentsByOrderId(orderId);
+  assert.equal(byOrder.length, 1);
+  assert.equal(byOrder[0].id, payment.id);
+});
+

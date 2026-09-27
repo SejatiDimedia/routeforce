@@ -213,6 +213,15 @@ func main() {
 	httpMux.Handle("/api/v1/catalog/products", authMiddleware(http.HandlerFunc(catalogHandler.HandleGetCatalog)))
 	httpMux.Handle("/api/v1/reports/territory", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(reportHandler.HandleTerritoryReports))))
 
+	// 10. Payment & Collection routes (Fase 8 - Payment/Collection Tracking)
+	paymentRepo := postgresadapter.NewPaymentPostgresRepository(db)
+	recordPaymentUseCase := application.NewRecordPaymentUseCase(paymentRepo, orderRepo)
+	paymentHandler := httpadapter.NewPaymentHandler(recordPaymentUseCase, paymentRepo)
+
+	httpMux.Handle("/api/v1/payments/collect", authMiddleware(http.HandlerFunc(paymentHandler.HandleCollectPayment)))
+	httpMux.Handle("/api/v1/payments/orders/", authMiddleware(http.HandlerFunc(paymentHandler.HandleOrderPayments)))
+	httpMux.HandleFunc("/api/v1/webhooks/payment", paymentHandler.HandlePaymentWebhook)
+
 
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),
