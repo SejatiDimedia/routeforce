@@ -17,10 +17,22 @@ test('Offline Database initializes with cached catalog and stores', () => {
   const stores = db.getStores();
   const products = db.getProducts();
 
-  assert.ok(stores.length >= 2, 'Must have at least 2 cached stores');
+  assert.ok(stores.length >= 4, 'Must have 4 cached stores');
   assert.ok(products.length >= 3, 'Must have at least 3 cached sembako products');
   assert.equal(stores[0].name, 'Toko Berkah Jaya');
   assert.equal(products[0].name, 'Minyak Goreng Sania 2L');
+
+  // Test sales rep route filtering (1 Sales Rep handles multiple stores)
+  const budiStores = db.getStores('b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22');
+  assert.equal(budiStores.length, 3, 'Budi Sales must have 3 stores assigned in East Bandung');
+  assert.deepEqual(
+    budiStores.map((s) => s.name).sort(),
+    ['Toko Berkah Jaya', 'Toko Sinar Jaya', 'Toko Sumber Rejeki'].sort()
+  );
+
+  const agusStores = db.getStores('b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26');
+  assert.equal(agusStores.length, 1, 'Agus Sales must have 1 store assigned in West Bandung');
+  assert.equal(agusStores[0].name, 'Toko Mandiri Sejahtera');
 });
 
 test('Store-and-forward: Enqueue offline visits and orders', () => {

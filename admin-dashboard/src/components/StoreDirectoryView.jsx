@@ -18,7 +18,9 @@ export default function StoreDirectoryView({ stores = [] }) {
         : 'West Bandung Territory'),
       salesRep: st.sales_rep_name || ((st.assigned_sales_rep_id || st.AssignedSalesRepID) === 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'
         ? 'Budi Sales'
-        : 'Agus Sales Barat'),
+        : ((st.assigned_sales_rep_id || st.AssignedSalesRepID) === 'b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26'
+        ? 'Agus Sales Barat'
+        : 'Unassigned')),
       creditLimit: st.credit_limit != null ? st.credit_limit : (st.CreditLimit || 0),
       coords: st.latitude && st.longitude ? `${st.latitude}, ${st.longitude}` : (st.coords || '-'),
       status: isVisited ? 'visited' : 'scheduled',
@@ -35,6 +37,28 @@ export default function StoreDirectoryView({ stores = [] }) {
       coords: '-6.8912, 107.5982',
       status: 'visited',
       lastVisitedAt: '2026-09-26T14:55:20.116Z',
+    },
+    {
+      id: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380a35',
+      name: 'Toko Sinar Jaya',
+      address: 'Jl. Antapani No. 45, Bandung',
+      territory: 'East Bandung Territory',
+      salesRep: 'Budi Sales',
+      creditLimit: 40000000,
+      coords: '-6.9147, 107.6543',
+      status: 'scheduled',
+      lastVisitedAt: null,
+    },
+    {
+      id: 'c3eebc99-9c0b-4ef8-bb6d-6bb9bd380a36',
+      name: 'Toko Sumber Rejeki',
+      address: 'Jl. A. Yani No. 120, Bandung',
+      territory: 'East Bandung Territory',
+      salesRep: 'Budi Sales',
+      creditLimit: 25000000,
+      coords: '-6.9175, 107.6321',
+      status: 'scheduled',
+      lastVisitedAt: null,
     },
     {
       id: 'c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a34',

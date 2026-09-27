@@ -6,7 +6,8 @@ import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
 
 export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack, onComplete, onNavigateToPayment }) {
-  const [store, setStore] = useState(selectedStore || db.getStores()[0]);
+  const availableStores = db.getStores(staff?.id);
+  const [store, setStore] = useState(selectedStore || availableStores[0]);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState({});
   const [orderULID, setOrderULID] = useState(generateULID());
@@ -17,6 +18,17 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
   useEffect(() => {
     setProducts(db.getProducts());
   }, []);
+
+  useEffect(() => {
+    if (selectedStore) {
+      setStore(selectedStore);
+    } else {
+      const stores = db.getStores(staff?.id);
+      if (stores.length > 0) {
+        setStore(stores[0]);
+      }
+    }
+  }, [selectedStore, staff?.id]);
 
   const handleUpdateQty = (productId, delta) => {
     setCart((prev) => {
@@ -94,6 +106,21 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           <Text style={styles.metaLabel}>Ordering Store:</Text>
           <Text style={styles.metaValue}>{store?.name}</Text>
         </View>
+        {availableStores.length > 1 && !linkedVisit && (
+          <View style={styles.storeSelectorRow}>
+            {availableStores.map((s) => (
+              <TouchableOpacity
+                key={s.id}
+                style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
+                onPress={() => setStore(s)}
+              >
+                <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
+                  {s.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
         <View style={styles.metaRow}>
           <Text style={styles.metaLabel}>Order Reference ID:</Text>
           <Text style={styles.ulidText}>{orderULID}</Text>
@@ -453,5 +480,33 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontSize: 13,
     fontWeight: '600',
+  },
+  storeSelectorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+    marginBottom: 6,
+  },
+  storePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  storePillActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#0284c7',
+  },
+  storePillText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  storePillTextActive: {
+    color: '#0284c7',
+    fontWeight: '700',
   },
 });

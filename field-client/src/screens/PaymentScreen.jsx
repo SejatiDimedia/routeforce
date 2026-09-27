@@ -25,7 +25,8 @@ export default function PaymentScreen({
   onBack,
   onComplete,
 }) {
-  const [store, setStore] = useState(selectedStore || db.getStores()[0]);
+  const availableStores = db.getStores(staff?.id);
+  const [store, setStore] = useState(selectedStore || availableStores[0]);
   const [storeOrders, setStoreOrders] = useState([]);
   const [billableOrders, setBillableOrders] = useState([]);
   const [paidOrders, setPaidOrders] = useState([]);
@@ -94,10 +95,10 @@ export default function PaymentScreen({
   }, [selectedOrder]);
 
   useEffect(() => {
-    const currentStore = selectedStore || db.getStores()[0];
+    const currentStore = selectedStore || db.getStores(staff?.id)[0];
     setStore(currentStore);
     refreshOrders(currentStore);
-  }, [selectedStore, refreshOrders]);
+  }, [selectedStore, staff?.id, refreshOrders]);
 
   const currentOrder = storeOrders.find((o) => o.id === selectedOrderId) || selectedOrder;
   const orderRemaining = currentOrder
@@ -282,6 +283,28 @@ export default function PaymentScreen({
           <Text style={styles.staffBadgeText}>{staff?.name || 'Sales Rep'}</Text>
         </View>
       </View>
+
+      {availableStores.length > 1 && !selectedOrder && (
+        <View style={styles.storeSelectorWrap}>
+          <Text style={styles.storeSelectorLabel}>Select Assigned Store:</Text>
+          <View style={styles.storeSelectorRow}>
+            {availableStores.map((s) => (
+              <TouchableOpacity
+                key={s.id}
+                style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
+                onPress={() => {
+                  setStore(s);
+                  refreshOrders(s);
+                }}
+              >
+                <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
+                  {s.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
 
       {/* Success View / Digital Receipt */}
       {successResult ? (
@@ -1105,5 +1128,42 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontSize: 13,
     fontWeight: '600',
+  },
+  storeSelectorWrap: {
+    marginBottom: 14,
+    paddingHorizontal: 2,
+  },
+  storeSelectorLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748b',
+    marginBottom: 6,
+    textTransform: 'uppercase',
+  },
+  storeSelectorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  storePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  storePillActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#0284c7',
+  },
+  storePillText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  storePillTextActive: {
+    color: '#0284c7',
+    fontWeight: '700',
   },
 });

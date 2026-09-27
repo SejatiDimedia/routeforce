@@ -8,9 +8,27 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
   const [visits, setVisits] = useState([]);
 
   useEffect(() => {
-    setStores(db.getStores());
+    setStores(db.getStores(staff?.id));
     setVisits(db.getVisits());
-  }, []);
+
+    // Sync latest routes from server if online and token is available
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rf_field_token') : null;
+    if (token) {
+      fetch('/api/v1/routes/today', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && Array.isArray(data.stores)) {
+            db.syncStores(data.stores);
+            setStores(db.getStores(staff?.id));
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not sync routes from server, using offline cache:', err);
+        });
+    }
+  }, [staff?.id]);
 
   const getStoreVisitStatus = (storeId) => {
     const visit = visits.find((v) => v.store_id === storeId);
@@ -23,7 +41,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
       <View style={styles.header}>
         <Text style={styles.title}>Today's Store Route</Text>
         <Text style={styles.subtitle}>
-          {stores.length} stores scheduled for visit • {staff?.territory_name || 'Bandung Territory'}
+          {stores.length} store{stores.length !== 1 ? 's' : ''} scheduled for visit • {staff?.territory_name || 'Bandung Territory'}
         </Text>
       </View>
 

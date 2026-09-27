@@ -6,17 +6,24 @@ import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
 
 export default function CheckinScreen({ selectedStore, staff, onBack, onComplete }) {
-  const [store, setStore] = useState(selectedStore || db.getStores()[0]);
+  const availableStores = db.getStores(staff?.id);
+  const [store, setStore] = useState(selectedStore || availableStores[0]);
   const [currentULID, setCurrentULID] = useState(generateULID());
-  const [gpsCoords, setGpsCoords] = useState({ lat: store?.latitude || -6.8912, lng: store?.longitude || 107.5982 });
+  const [gpsCoords, setGpsCoords] = useState({ lat: (selectedStore || availableStores[0])?.latitude || -6.8912, lng: (selectedStore || availableStores[0])?.longitude || 107.5982 });
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
     if (selectedStore) {
       setStore(selectedStore);
       setGpsCoords({ lat: selectedStore.latitude, lng: selectedStore.longitude });
+    } else {
+      const stores = db.getStores(staff?.id);
+      if (stores.length > 0) {
+        setStore(stores[0]);
+        setGpsCoords({ lat: stores[0].latitude, lng: stores[0].longitude });
+      }
     }
-  }, [selectedStore]);
+  }, [selectedStore, staff?.id]);
 
   const handlePerformCheckin = () => {
     const visitData = {
@@ -56,6 +63,25 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
         <Text style={styles.label}>Destination Store</Text>
         <Text style={styles.storeName}>{store?.name}</Text>
         <Text style={styles.storeAddress}>{store?.address}</Text>
+
+        {availableStores.length > 1 && (
+          <View style={styles.storeSelectorRow}>
+            {availableStores.map((s) => (
+              <TouchableOpacity
+                key={s.id}
+                style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
+                onPress={() => {
+                  setStore(s);
+                  setGpsCoords({ lat: s.latitude, lng: s.longitude });
+                }}
+              >
+                <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
+                  {s.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
 
         <View style={styles.divider} />
 
@@ -268,5 +294,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#065f46',
     marginTop: 2,
+  },
+  storeSelectorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  storePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  storePillActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#0284c7',
+  },
+  storePillText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  storePillTextActive: {
+    color: '#0284c7',
+    fontWeight: '700',
   },
 });

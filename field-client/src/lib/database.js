@@ -15,6 +15,27 @@ const SEED_STORES = [
     longitude: 107.5982,
     credit_limit: 50000000,
     territory_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    assigned_sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+  },
+  {
+    id: 'c2eebc99-9c0b-4ef8-bb6d-6bb9bd380a35',
+    name: 'Toko Sinar Jaya',
+    address: 'Jl. Antapani No. 45, Bandung',
+    latitude: -6.9147,
+    longitude: 107.6543,
+    credit_limit: 40000000,
+    territory_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    assigned_sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+  },
+  {
+    id: 'c3eebc99-9c0b-4ef8-bb6d-6bb9bd380a36',
+    name: 'Toko Sumber Rejeki',
+    address: 'Jl. A. Yani No. 120, Bandung',
+    latitude: -6.9175,
+    longitude: 107.6321,
+    credit_limit: 25000000,
+    territory_id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    assigned_sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
   },
   {
     id: 'c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a34',
@@ -24,6 +45,7 @@ const SEED_STORES = [
     longitude: 107.5432,
     credit_limit: 35000000,
     territory_id: 'a1eebc99-9c0b-4ef8-bb6d-6bb9bd380a12',
+    assigned_sales_rep_id: 'b4eebc99-9c0b-4ef8-bb6d-6bb9bd380a26',
   },
 ];
 
@@ -83,8 +105,27 @@ class OfflineDatabase {
 
   init() {
     // 1. Initialize Stores
-    if (!this._getItem('stores')) {
+    const existingStores = this._getItem('stores') || [];
+    if (existingStores.length === 0) {
       this._setItem('stores', SEED_STORES);
+    } else {
+      let changed = false;
+      const mergedStores = [...existingStores];
+      for (const seed of SEED_STORES) {
+        const idx = mergedStores.findIndex((s) => s.id === seed.id);
+        if (idx >= 0) {
+          if (!mergedStores[idx].assigned_sales_rep_id && seed.assigned_sales_rep_id) {
+            mergedStores[idx] = { ...mergedStores[idx], assigned_sales_rep_id: seed.assigned_sales_rep_id };
+            changed = true;
+          }
+        } else {
+          mergedStores.push(seed);
+          changed = true;
+        }
+      }
+      if (changed) {
+        this._setItem('stores', mergedStores);
+      }
     }
 
     // 2. Initialize Products
@@ -102,12 +143,41 @@ class OfflineDatabase {
   }
 
   // --- Master Data Queries ---
-  getStores() {
-    return this._getItem('stores') || [];
+  getStores(salesRepId = null) {
+    const stores = this._getItem('stores') || [];
+    if (!salesRepId) {
+      return stores;
+    }
+    return stores.filter((s) => s.assigned_sales_rep_id === salesRepId);
   }
 
   setStores(stores) {
     this._setItem('stores', stores);
+  }
+
+  syncStores(serverStores) {
+    if (!Array.isArray(serverStores)) return this.getStores();
+    const existingStores = this._getItem('stores') || [];
+    const storeMap = new Map();
+    existingStores.forEach((st) => storeMap.set(st.id, st));
+    serverStores.forEach((st) => {
+      const existing = storeMap.get(st.id) || {};
+      storeMap.set(st.id, {
+        ...existing,
+        ...st,
+        id: st.id,
+        name: st.name,
+        address: st.address,
+        latitude: st.latitude,
+        longitude: st.longitude,
+        credit_limit: st.credit_limit,
+        territory_id: st.territory_id,
+        assigned_sales_rep_id: st.assigned_sales_rep_id || existing.assigned_sales_rep_id,
+      });
+    });
+    const merged = Array.from(storeMap.values());
+    this._setItem('stores', merged);
+    return merged;
   }
 
   getProducts() {
