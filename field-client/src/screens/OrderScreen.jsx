@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { ShoppingBag, Plus, Minus, Check, ArrowLeft } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote } from 'lucide-react';
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
+import PaymentCollectionModal from './PaymentCollectionModal.jsx';
 
 export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack, onComplete }) {
   const [store, setStore] = useState(selectedStore || db.getStores()[0]);
@@ -12,6 +13,8 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
   const [orderULID, setOrderULID] = useState(generateULID());
   const [notes, setNotes] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [lastSavedOrder, setLastSavedOrder] = useState(null);
 
   useEffect(() => {
     setProducts(db.getProducts());
@@ -67,16 +70,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
       created_at_client: new Date().toISOString(),
     };
 
-    db.createOrder(orderData, items);
+    const saved = db.createOrder(orderData, items);
+    setLastSavedOrder(saved);
     setIsSuccess(true);
 
     if (syncManager.isOnline) {
       syncManager.triggerSync();
     }
-
-    setTimeout(() => {
-      onComplete?.();
-    }, 1200);
   };
 
   return (
@@ -153,9 +153,26 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
         </View>
 
         {isSuccess ? (
-          <View style={styles.successBanner}>
-            <Check size={20} color="#059669" />
-            <Text style={styles.successText}>Order Berhasil Disimpan Offline!</Text>
+          <View style={styles.successContainer}>
+            <View style={styles.successBanner}>
+              <Check size={20} color="#059669" />
+              <Text style={styles.successText}>Order Berhasil Disimpan Offline!</Text>
+            </View>
+            <View style={styles.postOrderActions}>
+              <TouchableOpacity
+                style={styles.collectNowBtn}
+                onPress={() => setShowPaymentModal(true)}
+              >
+                <Banknote size={16} color="#ffffff" />
+                <Text style={styles.collectNowBtnText}>Terima Pembayaran Langsung</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.finishBtn}
+                onPress={() => onComplete?.()}
+              >
+                <Text style={styles.finishBtnText}>Selesai & Ke Antrean Sync</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         ) : (
           <TouchableOpacity
@@ -168,6 +185,18 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           </TouchableOpacity>
         )}
       </View>
+
+      <PaymentCollectionModal
+        visible={showPaymentModal}
+        store={store}
+        order={lastSavedOrder || { id: orderULID, total_amount: totalAmount }}
+        staff={staff}
+        onClose={() => setShowPaymentModal(false)}
+        onPaymentSuccess={() => {
+          setShowPaymentModal(false);
+          onComplete?.();
+        }}
+      />
     </ScrollView>
   );
 }
@@ -404,5 +433,39 @@ const styles = StyleSheet.create({
     color: '#059669',
     fontWeight: '700',
     fontSize: 14,
+  },
+  successContainer: {
+    gap: 12,
+  },
+  postOrderActions: {
+    gap: 8,
+  },
+  collectNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#059669',
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  collectNowBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  finishBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#f1f5f9',
+    paddingVertical: 11,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  finishBtnText: {
+    color: '#475569',
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

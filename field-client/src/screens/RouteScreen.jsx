@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { MapPin, Navigation, ShoppingCart, CheckCircle, Clock } from 'lucide-react';
+import { MapPin, Navigation, ShoppingCart, CheckCircle, Clock, Banknote } from 'lucide-react';
 import { db } from '../lib/database.js';
+import PaymentCollectionModal from './PaymentCollectionModal.jsx';
 
 export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOrder }) {
   const [stores, setStores] = useState([]);
   const [visits, setVisits] = useState([]);
+  const [selectedStoreForPayment, setSelectedStoreForPayment] = useState(null);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   useEffect(() => {
     setStores(db.getStores());
@@ -73,9 +76,9 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                   onPress={() => onNavigateToCheckin(store)}
                   disabled={isVisited}
                 >
-                  <Navigation size={15} color={isVisited ? '#64748b' : '#0284c7'} />
+                  <Navigation size={14} color={isVisited ? '#64748b' : '#0284c7'} />
                   <Text style={[styles.btnText, isVisited ? styles.btnTextDone : styles.btnTextCheckin]}>
-                    {isVisited ? 'Sudah Check-in' : 'Check-in GPS'}
+                    {isVisited ? 'Visited' : 'Check-in'}
                   </Text>
                 </TouchableOpacity>
 
@@ -83,14 +86,38 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                   style={[styles.btn, styles.btnOrder]}
                   onPress={() => onNavigateToOrder(store, visit)}
                 >
-                  <ShoppingCart size={15} color="#ffffff" />
-                  <Text style={styles.btnOrderText}>Buat Order</Text>
+                  <ShoppingCart size={14} color="#ffffff" />
+                  <Text style={styles.btnOrderText}>Order</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.btn, styles.btnCollect]}
+                  onPress={() => {
+                    setSelectedStoreForPayment(store);
+                    setShowPaymentModal(true);
+                  }}
+                >
+                  <Banknote size={14} color="#059669" />
+                  <Text style={styles.btnCollectText}>Tagih</Text>
                 </TouchableOpacity>
               </View>
             </View>
           );
         })}
       </View>
+
+      <PaymentCollectionModal
+        visible={showPaymentModal}
+        store={selectedStoreForPayment}
+        staff={staff}
+        onClose={() => {
+          setShowPaymentModal(false);
+          setSelectedStoreForPayment(null);
+        }}
+        onPaymentSuccess={() => {
+          setVisits(db.getVisits());
+        }}
+      />
     </ScrollView>
   );
 }
@@ -255,6 +282,16 @@ const styles = StyleSheet.create({
   },
   btnOrderText: {
     color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  btnCollect: {
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  btnCollectText: {
+    color: '#059669',
     fontSize: 13,
     fontWeight: '700',
   },

@@ -8,15 +8,31 @@ import {
   ChevronUp,
   MapPin,
   ExternalLink,
+  CreditCard,
+  Banknote,
+  CheckCircle2,
+  ShieldCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
 
-export default function OrderApprovalTable({ orders = [], onApprove, approvingId }) {
+export default function OrderApprovalTable({
+  orders = [],
+  onApprove,
+  approvingId,
+  onCollectPayment,
+}) {
   const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'high_value'
+  const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'high_value' | 'unpaid' | 'paid'
   const [expandedId, setExpandedId] = useState(null);
 
+  // Payment form states per order
+  const [paymentAmounts, setPaymentAmounts] = useState({});
+  const [paymentMethods, setPaymentMethods] = useState({});
+  const [payingOrderId, setPayingOrderId] = useState(null);
+
   const pendingCount = orders.filter((o) => o.status === 'pending').length;
+  const unpaidCount = orders.filter((o) => o.payment_status === 'unpaid' || o.payment_status === 'partial').length;
   const highValueCount = orders.filter((o) => Number(o.total_amount || 0) >= 100000).length;
 
   const filteredOrders = orders.filter((ord) => {
@@ -24,6 +40,8 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
     if (filterStatus === 'pending' && ord.status !== 'pending') return false;
     if (filterStatus === 'confirmed' && ord.status !== 'confirmed') return false;
     if (filterStatus === 'high_value' && Number(ord.total_amount || 0) < 100000) return false;
+    if (filterStatus === 'unpaid' && ord.payment_status === 'paid') return false;
+    if (filterStatus === 'paid' && ord.payment_status !== 'paid') return false;
 
     // Search filter
     if (search.trim()) {
@@ -38,6 +56,20 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
 
   const toggleExpand = (id) => {
     setExpandedId(expandedId === id ? null : id);
+  };
+
+  const handlePaymentSubmit = async (ord) => {
+    if (!onCollectPayment) return;
+    const amount = Number(paymentAmounts[ord.id] || ord.total_amount || 0);
+    const method = paymentMethods[ord.id] || 'cash';
+    const idempotencyKey = `pay-${ord.id}-${Date.now()}`;
+
+    setPayingOrderId(ord.id);
+    try {
+      await onCollectPayment(ord.id, amount, method, idempotencyKey);
+    } finally {
+      setPayingOrderId(null);
+    }
   };
 
   return (
@@ -101,39 +133,30 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
               transition: 'all 0.15s ease',
             }}
           >
-            <span>Perlu Approval</span>
-            {pendingCount > 0 && (
-              <span
-                style={{
-                  backgroundColor: filterStatus === 'pending' ? '#ffffff' : '#fef3c7',
-                  color: filterStatus === 'pending' ? '#b45309' : '#b45309',
-                  fontSize: '0.7rem',
-                  padding: '0 0.35rem',
-                  borderRadius: '9999px',
-                  fontWeight: '800',
-                }}
-              >
-                {pendingCount}
-              </span>
-            )}
+            <Clock size={13} />
+            <span>Perlu Approval ({pendingCount})</span>
           </button>
 
           <button
-            onClick={() => setFilterStatus('high_value')}
+            onClick={() => setFilterStatus('unpaid')}
             style={{
               padding: '0.35rem 0.75rem',
               borderRadius: '6px',
               border: '1px solid',
-              borderColor: filterStatus === 'high_value' ? '#059669' : '#e2e8f0',
-              backgroundColor: filterStatus === 'high_value' ? '#059669' : '#ffffff',
-              color: filterStatus === 'high_value' ? '#ffffff' : '#64748b',
+              borderColor: filterStatus === 'unpaid' ? '#e11d48' : '#e2e8f0',
+              backgroundColor: filterStatus === 'unpaid' ? '#e11d48' : '#ffffff',
+              color: filterStatus === 'unpaid' ? '#ffffff' : '#64748b',
               fontSize: '0.8rem',
               fontWeight: '600',
               cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
               transition: 'all 0.15s ease',
             }}
           >
-            Nilai Tinggi ≥ 100k ({highValueCount})
+            <CreditCard size={13} />
+            <span>Tagihan Piutang ({unpaidCount})</span>
           </button>
 
           <button
@@ -142,8 +165,8 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
               padding: '0.35rem 0.75rem',
               borderRadius: '6px',
               border: '1px solid',
-              borderColor: filterStatus === 'confirmed' ? '#0284c7' : '#e2e8f0',
-              backgroundColor: filterStatus === 'confirmed' ? '#0284c7' : '#ffffff',
+              borderColor: filterStatus === 'confirmed' ? '#059669' : '#e2e8f0',
+              backgroundColor: filterStatus === 'confirmed' ? '#059669' : '#ffffff',
               color: filterStatus === 'confirmed' ? '#ffffff' : '#64748b',
               fontSize: '0.8rem',
               fontWeight: '600',
@@ -192,7 +215,7 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
               <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Channel</th>
               <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Waktu Transaksi</th>
               <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Total Nilai</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Status Order</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Status & Tagihan</th>
               <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', textAlign: 'right' }}>Aksi Supervisor</th>
             </tr>
           </thead>
@@ -212,6 +235,9 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                 const isPending = ord.status === 'pending';
                 const isHighValue = Number(ord.total_amount || 0) >= 100000;
                 const isExpanded = expandedId === ord.id;
+                const isPaid = ord.payment_status === 'paid';
+                const isPartial = ord.payment_status === 'partial';
+
                 const formattedDate = ord.created_at
                   ? new Date(ord.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
                   : '-';
@@ -299,25 +325,49 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                         </div>
                       </td>
 
-                      {/* Status */}
+                      {/* Status Order & Tagihan */}
                       <td style={{ padding: '1rem 1.25rem' }}>
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.3rem',
-                            fontSize: '0.75rem',
-                            fontWeight: '700',
-                            padding: '0.25rem 0.6rem',
-                            borderRadius: '9999px',
-                            backgroundColor: isPending ? '#fef3c7' : '#ecfdf5',
-                            color: isPending ? '#b45309' : '#059669',
-                            border: `1px solid ${isPending ? '#fde68a' : '#a7f3d0'}`,
-                          }}
-                        >
-                          {isPending ? <Clock size={12} /> : <CheckCircle size={12} />}
-                          <span>{isPending ? 'Perlu Approval' : 'Confirmed'}</span>
-                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                          {/* Order Status */}
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              fontSize: '0.74rem',
+                              fontWeight: '700',
+                              padding: '0.2rem 0.55rem',
+                              borderRadius: '9999px',
+                              width: 'fit-content',
+                              backgroundColor: isPending ? '#fef3c7' : '#ecfdf5',
+                              color: isPending ? '#b45309' : '#059669',
+                              border: `1px solid ${isPending ? '#fde68a' : '#a7f3d0'}`,
+                            }}
+                          >
+                            {isPending ? <Clock size={11} /> : <CheckCircle size={11} />}
+                            <span>{isPending ? 'Perlu Approval' : 'Confirmed'}</span>
+                          </span>
+
+                          {/* Payment Collection Status */}
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              padding: '0.15rem 0.5rem',
+                              borderRadius: '4px',
+                              width: 'fit-content',
+                              backgroundColor: isPaid ? '#ecfdf5' : isPartial ? '#eff6ff' : '#f8fafc',
+                              color: isPaid ? '#059669' : isPartial ? '#0284c7' : '#64748b',
+                              border: `1px solid ${isPaid ? '#a7f3d0' : isPartial ? '#bfdbfe' : '#e2e8f0'}`,
+                            }}
+                          >
+                            <CreditCard size={11} />
+                            <span>{isPaid ? 'Lunas' : isPartial ? 'Bayar Sebagian' : 'Belum Lunas'}</span>
+                          </span>
+                        </div>
                       </td>
 
                       {/* Actions */}
@@ -409,7 +459,7 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                             </div>
 
                             {/* Items table */}
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', marginBottom: '1.5rem' }}>
                               <thead>
                                 <tr style={{ color: '#64748b', borderBottom: '1px solid #f1f5f9', textAlign: 'left' }}>
                                   <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>Produk</th>
@@ -449,6 +499,108 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                                 )}
                               </tbody>
                             </table>
+
+                            {/* Payment Settlement & Collection Section (Fase 8) */}
+                            <div
+                              style={{
+                                backgroundColor: '#f8fafc',
+                                borderRadius: '8px',
+                                border: '1px solid #e2e8f0',
+                                padding: '1rem 1.25rem',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                  <CreditCard size={16} color="#0284c7" />
+                                  <span style={{ fontWeight: '700', fontSize: '0.85rem', color: '#0f172a' }}>
+                                    Penagihan & Status Pelunasan Faktur (Payment Collection)
+                                  </span>
+                                </div>
+                                <span
+                                  style={{
+                                    fontSize: '0.72rem',
+                                    fontWeight: '700',
+                                    padding: '0.15rem 0.5rem',
+                                    borderRadius: '4px',
+                                    backgroundColor: isPaid ? '#ecfdf5' : isPartial ? '#eff6ff' : '#f1f5f9',
+                                    color: isPaid ? '#059669' : isPartial ? '#0284c7' : '#64748b',
+                                    border: `1px solid ${isPaid ? '#a7f3d0' : isPartial ? '#bfdbfe' : '#e2e8f0'}`,
+                                  }}
+                                >
+                                  {isPaid ? 'Lunas' : isPartial ? 'Bayar Sebagian' : 'Belum Lunas'}
+                                </span>
+                              </div>
+
+                              {isPaid ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontSize: '0.8rem', fontWeight: '600' }}>
+                                  <CheckCircle2 size={16} />
+                                  <span>Faktur pesanan ini telah LUNAS terbayar secara penuh.</span>
+                                </div>
+                              ) : (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem' }}>
+                                  <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                                    Total Tagihan: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
+                                  </div>
+
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Nominal (Rp):</span>
+                                    <input
+                                      type="number"
+                                      placeholder={String(ord.total_amount)}
+                                      value={paymentAmounts[ord.id] != null ? paymentAmounts[ord.id] : ord.total_amount}
+                                      onChange={(e) => setPaymentAmounts({ ...paymentAmounts, [ord.id]: e.target.value })}
+                                      style={{
+                                        width: '120px',
+                                        padding: '0.35rem 0.5rem',
+                                        fontSize: '0.8rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid #cbd5e1',
+                                      }}
+                                    />
+                                  </div>
+
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Metode:</span>
+                                    <select
+                                      value={paymentMethods[ord.id] || 'cash'}
+                                      onChange={(e) => setPaymentMethods({ ...paymentMethods, [ord.id]: e.target.value })}
+                                      style={{
+                                        padding: '0.35rem 0.5rem',
+                                        fontSize: '0.8rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid #cbd5e1',
+                                        backgroundColor: '#ffffff',
+                                      }}
+                                    >
+                                      <option value="cash">Tunai (Cash)</option>
+                                      <option value="transfer">Transfer Bank</option>
+                                      <option value="qris">QRIS</option>
+                                    </select>
+                                  </div>
+
+                                  <button
+                                    onClick={() => handlePaymentSubmit(ord)}
+                                    disabled={payingOrderId === ord.id}
+                                    style={{
+                                      backgroundColor: '#0284c7',
+                                      color: '#ffffff',
+                                      border: 'none',
+                                      padding: '0.4rem 0.85rem',
+                                      borderRadius: '6px',
+                                      fontSize: '0.8rem',
+                                      fontWeight: '700',
+                                      cursor: payingOrderId === ord.id ? 'not-allowed' : 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '0.35rem',
+                                    }}
+                                  >
+                                    <Banknote size={14} />
+                                    <span>{payingOrderId === ord.id ? 'Memproses...' : 'Terima Pembayaran'}</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </td>
                       </tr>

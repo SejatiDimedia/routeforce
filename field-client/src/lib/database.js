@@ -98,6 +98,7 @@ class OfflineDatabase {
     if (!this._getItem('order_items')) this._setItem('order_items', []);
     if (!this._getItem('sync_queue')) this._setItem('sync_queue', []);
     if (!this._getItem('conflicts')) this._setItem('conflicts', []);
+    if (!this._getItem('payments')) this._setItem('payments', []);
   }
 
   // --- Master Data Queries ---
@@ -267,6 +268,32 @@ class OfflineDatabase {
     return this._getItem('conflicts') || [];
   }
 
+  // --- Payment Operations ---
+  createPayment(payment) {
+    const payments = this._getItem('payments') || [];
+    const newPayment = {
+      ...payment,
+      created_at: new Date().toISOString(),
+    };
+    payments.unshift(newPayment);
+    this._setItem('payments', payments);
+    return newPayment;
+  }
+
+  getPayments() {
+    return this._getItem('payments') || [];
+  }
+
+  getPaymentsByStoreId(storeId) {
+    const payments = this._getItem('payments') || [];
+    return payments.filter((p) => p.store_id === storeId);
+  }
+
+  getPaymentsByOrderId(orderId) {
+    const payments = this._getItem('payments') || [];
+    return payments.filter((p) => p.order_id === orderId);
+  }
+
   clearAllData() {
     const storage = this._getStorage();
     if (storage) {
@@ -275,6 +302,7 @@ class OfflineDatabase {
       storage.removeItem(STORAGE_KEY_PREFIX + 'order_items');
       storage.removeItem(STORAGE_KEY_PREFIX + 'sync_queue');
       storage.removeItem(STORAGE_KEY_PREFIX + 'conflicts');
+      storage.removeItem(STORAGE_KEY_PREFIX + 'payments');
     }
     this.memoryStore.clear();
     this.init();
