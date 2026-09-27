@@ -116,3 +116,59 @@ test('Payment collection: record payment locally and retrieve by order/store', (
   assert.equal(byOrder[0].id, payment.id);
 });
 
+test('Payment collection: automatically updates order payment status and excludes paid orders from billable', () => {
+  db.clearAllData();
+
+  const storeId = 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33';
+  const order1Id = 'ord-test-01';
+  const order2Id = 'ord-test-02';
+
+  // Create 2 orders: 1 for 100,000 and 1 for 50,000
+  db.createOrder(
+    {
+      id: order1Id,
+      store_id: storeId,
+      sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+      total_amount: 100000,
+    },
+    []
+  );
+
+  db.createOrder(
+    {
+      id: order2Id,
+      store_id: storeId,
+      sales_rep_id: 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22',
+      total_amount: 50000,
+    },
+    []
+  );
+
+  let orders = db.getOrders();
+  assert.equal(orders.length, 2);
+  assert.equal(orders[0].payment_status, 'unpaid');
+  assert.equal(orders[1].payment_status, 'unpaid');
+
+  // Pay order1 in full (100,000)
+  db.createPayment({
+    id: generateULID(),
+    order_id: order1Id,
+    store_id: storeId,
+    amount: 100000,
+    method: 'cash',
+    status: 'success',
+  });
+
+  // Verify order1 is marked as paid
+  orders = db.getOrders();
+  const order1 = orders.find((o) => o.id === order1Id);
+  assert.equal(order1.payment_status, 'paid');
+  assert.equal(order1.remaining_amount, 0);
+
+  // Filter billable orders (must EXCLUDE order1!)
+  const billable = orders.filter((o) => o.payment_status !== 'paid');
+  assert.equal(billable.length, 1, 'Only unpaid orders must remain in billable list');
+  assert.equal(billable[0].id, order2Id);
+});
+
+

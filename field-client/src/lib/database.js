@@ -184,10 +184,59 @@ class OfflineDatabase {
   getOrders() {
     const orders = this._getItem('orders') || [];
     const orderItems = this._getItem('order_items') || [];
-    return orders.map((o) => ({
-      ...o,
-      items: orderItems.filter((i) => i.order_id === o.id),
-    }));
+    const payments = this._getItem('payments') || [];
+
+    return orders.map((o) => {
+      const orderPayments = payments.filter((p) => p.order_id === o.id);
+      const totalPaid = orderPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      const totalAmount = Number(o.total_amount || 0);
+
+      let payStatus = o.payment_status;
+      if (!payStatus || payStatus === 'unpaid') {
+        if (totalPaid >= totalAmount && totalAmount > 0) {
+          payStatus = 'paid';
+        } else if (totalPaid > 0) {
+          payStatus = 'partial';
+        } else {
+          payStatus = 'unpaid';
+        }
+      }
+
+      return {
+        ...o,
+        payment_status: payStatus,
+        paid_amount: o.paid_amount != null ? o.paid_amount : totalPaid,
+        remaining_amount: o.remaining_amount != null ? o.remaining_amount : Math.max(0, totalAmount - totalPaid),
+        items: orderItems.filter((i) => i.order_id === o.id),
+      };
+    });
+  }
+
+  syncOrders(serverOrders) {
+    if (!Array.isArray(serverOrders)) return;
+    const localOrders = this._getItem('orders') || [];
+    const localOrderMap = new Map(localOrders.map((o) => [o.id, o]));
+
+    for (const so of serverOrders) {
+      const existing = localOrderMap.get(so.id);
+      if (existing) {
+        localOrderMap.set(so.id, {
+          ...existing,
+          ...so,
+          status: existing.status === 'pending_sync' ? 'pending_sync' : so.status,
+          payment_status: so.payment_status || existing.payment_status || 'unpaid',
+        });
+      } else {
+        localOrderMap.set(so.id, {
+          ...so,
+          payment_status: so.payment_status || 'unpaid',
+        });
+      }
+    }
+
+    const merged = Array.from(localOrderMap.values());
+    this._setItem('orders', merged);
+    return merged;
   }
 
   // --- Sync Queue Operations ---
@@ -277,6 +326,36 @@ class OfflineDatabase {
     };
     payments.unshift(newPayment);
     this._setItem('payments', payments);
+
+    // Update order status in orders store
+    const orders = this._getItem('orders') || [];
+    const orderIndex = orders.findIndex((o) => o.id === payment.order_id);
+    if (orderIndex >= 0) {
+      const order = orders[orderIndex];
+      const orderPayments = payments.filter((p) => p.order_id === payment.order_id);
+      const totalPaid = orderPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      const totalAmount = Number(order.total_amount || 0);
+
+      let newStatus = payment.order_payment_status;
+      if (!newStatus) {
+        if (totalPaid >= totalAmount && totalAmount > 0) {
+          newStatus = 'paid';
+        } else if (totalPaid > 0) {
+          newStatus = 'partial';
+        } else {
+          newStatus = 'unpaid';
+        }
+      }
+
+      orders[orderIndex] = {
+        ...order,
+        payment_status: newStatus,
+        paid_amount: totalPaid,
+        remaining_amount: Math.max(0, totalAmount - totalPaid),
+      };
+      this._setItem('orders', orders);
+    }
+
     return newPayment;
   }
 

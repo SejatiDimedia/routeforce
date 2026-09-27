@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, ScrollView, ActivityIndicator } from 'react-native';
 import {
   ArrowLeft,
@@ -10,8 +10,9 @@ import {
   AlertCircle,
   ShieldCheck,
   Building,
-  Clock,
   Check,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
@@ -25,52 +26,98 @@ export default function PaymentScreen({
   onComplete,
 }) {
   const [store, setStore] = useState(selectedStore || db.getStores()[0]);
-  const [availableOrders, setAvailableOrders] = useState([]);
+  const [storeOrders, setStoreOrders] = useState([]);
+  const [billableOrders, setBillableOrders] = useState([]);
+  const [paidOrders, setPaidOrders] = useState([]);
   const [selectedOrderId, setSelectedOrderId] = useState(selectedOrder?.id || '');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash'); // 'cash' | 'qris' | 'bank_transfer' | 'giro'
   const [referenceNo, setReferenceNo] = useState('');
   const [notes, setNotes] = useState('');
+  const [showPaidList, setShowPaidList] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [successResult, setSuccessResult] = useState(null);
 
-  useEffect(() => {
-    const currentStore = selectedStore || db.getStores()[0];
-    setStore(currentStore);
+  // Load and synchronize orders for the current store
+  const refreshOrders = useCallback(async (currentStore) => {
+    let allOrders = db.getOrders();
 
-    const localOrders = db.getOrders();
-    const storeOrders = currentStore ? localOrders.filter((o) => o.store_id === currentStore.id) : localOrders;
-    setAvailableOrders(storeOrders);
+    // If online, fetch latest orders from server to synchronize payment statuses
+    const token = localStorage.getItem('rf_field_token');
+    if (token && syncManager.isOnline) {
+      try {
+        const resp = await fetch('/api/v1/orders', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (resp.ok) {
+          const serverOrders = await resp.json();
+          if (Array.isArray(serverOrders)) {
+            allOrders = db.syncOrders(serverOrders);
+          }
+        }
+      } catch (e) {
+        console.warn('Could not refresh orders from server:', e);
+      }
+    }
 
+    const filtered = currentStore ? allOrders.filter((o) => o.store_id === currentStore.id) : allOrders;
+    setStoreOrders(filtered);
+
+    // Filter: Only UNPAID or PARTIALLY PAID orders appear in billable list!
+    const billable = filtered.filter((o) => o.payment_status !== 'paid' && o.status !== 'cancelled');
+    const paid = filtered.filter((o) => o.payment_status === 'paid');
+
+    setBillableOrders(billable);
+    setPaidOrders(paid);
+
+    // Initial order selection logic
     if (selectedOrder) {
-      setSelectedOrderId(selectedOrder.id);
-      setAmount(String(selectedOrder.total_amount || ''));
-    } else if (storeOrders.length > 0) {
-      setSelectedOrderId(storeOrders[0].id);
-      setAmount(String(storeOrders[0].total_amount || ''));
+      // If the passed order is already paid, notify and don't select for payment
+      const freshOrder = filtered.find((o) => o.id === selectedOrder.id) || selectedOrder;
+      if (freshOrder.payment_status === 'paid') {
+        setSelectedOrderId('');
+        setAmount('');
+      } else {
+        setSelectedOrderId(freshOrder.id);
+        const remaining = freshOrder.remaining_amount != null ? freshOrder.remaining_amount : freshOrder.total_amount;
+        setAmount(String(remaining || ''));
+      }
+    } else if (billable.length > 0) {
+      setSelectedOrderId(billable[0].id);
+      const remaining = billable[0].remaining_amount != null ? billable[0].remaining_amount : billable[0].total_amount;
+      setAmount(String(remaining || ''));
     } else {
       setSelectedOrderId('');
       setAmount('');
     }
-  }, [selectedStore, selectedOrder]);
+  }, [selectedOrder]);
 
-  const currentOrder = availableOrders.find((o) => o.id === selectedOrderId) || selectedOrder;
-  const orderTotal = currentOrder ? Number(currentOrder.total_amount || 0) : 0;
+  useEffect(() => {
+    const currentStore = selectedStore || db.getStores()[0];
+    setStore(currentStore);
+    refreshOrders(currentStore);
+  }, [selectedStore, refreshOrders]);
+
+  const currentOrder = storeOrders.find((o) => o.id === selectedOrderId) || selectedOrder;
+  const orderRemaining = currentOrder
+    ? (currentOrder.remaining_amount != null ? Number(currentOrder.remaining_amount) : Number(currentOrder.total_amount || 0))
+    : 0;
 
   const handleSelectOrder = (ordId) => {
     setSelectedOrderId(ordId);
-    const found = availableOrders.find((o) => o.id === ordId);
+    const found = storeOrders.find((o) => o.id === ordId);
     if (found) {
-      setAmount(String(found.total_amount || ''));
+      const remaining = found.remaining_amount != null ? found.remaining_amount : found.total_amount;
+      setAmount(String(remaining || ''));
     }
   };
 
   const handleQuickAmount = (type) => {
     if (type === 'full') {
-      setAmount(String(orderTotal || 100000));
+      setAmount(String(orderRemaining || 100000));
     } else if (type === 'half') {
-      setAmount(String(Math.round((orderTotal || 100000) / 2)));
+      setAmount(String(Math.round((orderRemaining || 100000) / 2)));
     } else {
       setAmount(String(type));
     }
@@ -78,12 +125,25 @@ export default function PaymentScreen({
 
   const handleSubmit = async () => {
     if (!selectedOrderId.trim()) {
-      setError('Pilih atau masukkan ID Order faktur');
+      setError('Pilih atau masukkan ID Order faktur yang akan dibayar');
       return;
     }
+
+    // Check if the order is already marked as paid
+    const existingOrder = storeOrders.find((o) => o.id === selectedOrderId.trim());
+    if (existingOrder && existingOrder.payment_status === 'paid') {
+      setError(`Faktur ${selectedOrderId} sudah berstatus LUNAS. Tidak ada tagihan tersisa.`);
+      return;
+    }
+
     const numAmount = Number(amount);
     if (!numAmount || numAmount <= 0) {
-      setError('Nominal pembayaran harus lebih besar dari 0');
+      setError('Nominal pembayaran harus lebih besar dari Rp 0');
+      return;
+    }
+
+    if (orderRemaining > 0 && numAmount > orderRemaining) {
+      setError(`Nominal pembayaran (Rp ${numAmount.toLocaleString('id-ID')}) melebihi sisa tagihan (Rp ${orderRemaining.toLocaleString('id-ID')})`);
       return;
     }
 
@@ -119,7 +179,7 @@ export default function PaymentScreen({
         throw new Error(data.error || 'Gagal memproses penerimaan pembayaran');
       }
 
-      // Record in offline database
+      // Record in offline database & update local order payment status
       db.createPayment({
         id: data.payment?.id || generateULID(),
         order_id: selectedOrderId.trim(),
@@ -140,6 +200,9 @@ export default function PaymentScreen({
         clientTransactionRef,
         timestamp: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
       });
+
+      // Refresh orders immediately so the paid order is removed from billable list!
+      refreshOrders(store);
     } catch (err) {
       console.warn('Online collection failed, fallback to local storage:', err);
       // Offline fallback
@@ -163,6 +226,9 @@ export default function PaymentScreen({
           payment: localPayment,
           timestamp: new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }),
         });
+
+        // Refresh orders immediately
+        refreshOrders(store);
       } else {
         setError(err.message || 'Terjadi kesalahan sistem saat memproses pembayaran');
       }
@@ -188,7 +254,7 @@ export default function PaymentScreen({
 
   return (
     <ScrollView style={styles.container}>
-      {/* Back button matching Checkin & Order */}
+      {/* Back button */}
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
         <Text style={styles.backBtnText}>Kembali ke Rute</Text>
@@ -297,6 +363,7 @@ export default function PaymentScreen({
                 setAmount('');
                 setReferenceNo('');
                 setNotes('');
+                refreshOrders(store);
               }}
             >
               <Text style={styles.secondaryBtnText}>Catat Pembayaran Lain</Text>
@@ -313,13 +380,39 @@ export default function PaymentScreen({
             </View>
           ) : null}
 
-          {/* Section 1: Order / Invoice Selection */}
+          {/* Section 1: Order / Invoice Selection (Filtered to UNPAID ONLY) */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Pilih Tagihan / Faktur Toko</Text>
-            {availableOrders.length > 0 ? (
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionLabel}>Pilih Faktur Tagihan Belum Lunas</Text>
+              {paidOrders.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setShowPaidList(!showPaidList)}
+                  style={styles.togglePaidBtn}
+                >
+                  <Text style={styles.togglePaidText}>
+                    {showPaidList ? 'Tutup Riwayat' : `Riwayat Lunas (${paidOrders.length})`}
+                  </Text>
+                  {showPaidList ? <ChevronUp size={13} color="#0284c7" /> : <ChevronDown size={13} color="#0284c7" />}
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {billableOrders.length === 0 ? (
+              <View style={styles.allPaidBanner}>
+                <CheckCircle2 size={26} color="#059669" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.allPaidTitle}>Semua Tagihan Toko Sudah Lunas!</Text>
+                  <Text style={styles.allPaidDesc}>
+                    Tidak ada faktur tertunggak yang perlu ditagih untuk {store?.name}.
+                  </Text>
+                </View>
+              </View>
+            ) : (
               <View style={styles.orderList}>
-                {availableOrders.map((ord) => {
+                {billableOrders.map((ord) => {
                   const isSelected = ord.id === selectedOrderId;
+                  const isPartial = ord.payment_status === 'partial';
+                  const remaining = ord.remaining_amount != null ? ord.remaining_amount : ord.total_amount;
                   return (
                     <TouchableOpacity
                       key={ord.id}
@@ -327,9 +420,22 @@ export default function PaymentScreen({
                       onPress={() => handleSelectOrder(ord.id)}
                     >
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.orderOptionCode}>{ord.id}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.orderOptionCode}>{ord.id}</Text>
+                          {isPartial ? (
+                            <View style={styles.badgePartial}>
+                              <Text style={styles.badgePartialText}>Bayar Sebagian</Text>
+                            </View>
+                          ) : (
+                            <View style={styles.badgeUnpaid}>
+                              <Text style={styles.badgeUnpaidText}>Belum Lunas</Text>
+                            </View>
+                          )}
+                        </View>
                         <Text style={styles.orderOptionMeta}>
-                          Total: Rp {Number(ord.total_amount).toLocaleString('id-ID')}
+                          {isPartial
+                            ? `Sisa Tagihan: Rp ${Number(remaining).toLocaleString('id-ID')} (Total: Rp ${Number(ord.total_amount).toLocaleString('id-ID')})`
+                            : `Total Tagihan: Rp ${Number(ord.total_amount).toLocaleString('id-ID')}`}
                         </Text>
                       </View>
                       {isSelected ? (
@@ -343,15 +449,46 @@ export default function PaymentScreen({
                   );
                 })}
               </View>
-            ) : null}
+            )}
 
-            <View style={{ marginTop: 8 }}>
-              <Text style={styles.inputSubLabel}>Atau Masukkan Nomor Faktur Pesanan:</Text>
+            {/* Collapsible Paid Orders List for History/Verification */}
+            {showPaidList && paidOrders.length > 0 && (
+              <View style={styles.paidHistoryWrap}>
+                <Text style={styles.paidHistoryHeader}>Faktur yang Sudah Lunas ({paidOrders.length}):</Text>
+                <View style={styles.orderList}>
+                  {paidOrders.map((ord) => (
+                    <View key={ord.id} style={styles.orderOptionPaid}>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.orderOptionCodeMuted}>{ord.id}</Text>
+                          <View style={styles.badgePaid}>
+                            <Text style={styles.badgePaidText}>✓ Lunas</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.orderOptionMetaMuted}>
+                          Total Terbayar: Rp {Number(ord.total_amount).toLocaleString('id-ID')}
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            <View style={{ marginTop: 10 }}>
+              <Text style={styles.inputSubLabel}>Atau Masukkan Nomor Faktur Pesanan Manual:</Text>
               <TextInput
                 style={styles.input}
                 placeholder="Contoh: ord-202609-001"
                 value={selectedOrderId}
-                onChangeText={setSelectedOrderId}
+                onChangeText={(text) => {
+                  setSelectedOrderId(text);
+                  const found = storeOrders.find((o) => o.id === text.trim());
+                  if (found) {
+                    const remaining = found.remaining_amount != null ? found.remaining_amount : found.total_amount;
+                    setAmount(String(remaining || ''));
+                  }
+                }}
                 placeholderTextColor="#94a3b8"
               />
             </View>
@@ -359,7 +496,14 @@ export default function PaymentScreen({
 
           {/* Section 2: Nominal Pembayaran */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Nominal Pembayaran Diterima (Rp)</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Text style={styles.sectionLabel}>Nominal Pembayaran Diterima (Rp)</Text>
+              {orderRemaining > 0 && (
+                <Text style={styles.remainingHint}>
+                  Sisa: Rp {Number(orderRemaining).toLocaleString('id-ID')}
+                </Text>
+              )}
+            </View>
             <TextInput
               style={[styles.input, styles.amountInput]}
               keyboardType="numeric"
@@ -369,7 +513,7 @@ export default function PaymentScreen({
               placeholderTextColor="#94a3b8"
             />
 
-            {/* Quick shortcuts */}
+            {/* Quick shortcuts based on remaining balance */}
             <View style={styles.quickAmounts}>
               <TouchableOpacity
                 style={styles.quickPill}
@@ -453,9 +597,9 @@ export default function PaymentScreen({
 
           {/* Submit Button */}
           <TouchableOpacity
-            style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
+            style={[styles.submitBtn, (loading || (!selectedOrderId.trim() && billableOrders.length === 0)) && styles.submitBtnDisabled]}
             onPress={handleSubmit}
-            disabled={loading}
+            disabled={loading || (!selectedOrderId.trim() && billableOrders.length === 0)}
           >
             {loading ? (
               <ActivityIndicator color="#ffffff" />
@@ -566,16 +710,57 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 16,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
   sectionLabel: {
     fontSize: 13,
     fontWeight: '700',
     color: '#334155',
-    marginBottom: 6,
+  },
+  remainingHint: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0284c7',
+  },
+  togglePaidBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  togglePaidText: {
+    fontSize: 11,
+    color: '#0284c7',
+    fontWeight: '600',
   },
   inputSubLabel: {
     fontSize: 11,
     color: '#64748b',
     marginBottom: 4,
+  },
+  allPaidBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    padding: 14,
+    borderRadius: 10,
+  },
+  allPaidTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#065f46',
+  },
+  allPaidDesc: {
+    fontSize: 11.5,
+    color: '#047857',
+    marginTop: 2,
+    lineHeight: 16,
   },
   orderList: {
     gap: 8,
@@ -593,15 +778,86 @@ const styles = StyleSheet.create({
     borderColor: '#0284c7',
     backgroundColor: '#f0f9ff',
   },
+  orderOptionPaid: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    opacity: 0.75,
+  },
   orderOptionCode: {
     fontSize: 13,
     fontWeight: '700',
     color: '#0f172a',
   },
+  orderOptionCodeMuted: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
   orderOptionMeta: {
     fontSize: 11.5,
     color: '#64748b',
+    marginTop: 3,
+  },
+  orderOptionMetaMuted: {
+    fontSize: 11,
+    color: '#94a3b8',
     marginTop: 2,
+  },
+  badgePartial: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  badgePartialText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#0284c7',
+  },
+  badgeUnpaid: {
+    backgroundColor: '#fff1f2',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#fecdd3',
+  },
+  badgeUnpaidText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#e11d48',
+  },
+  badgePaid: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  badgePaidText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  paidHistoryWrap: {
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },
+  paidHistoryHeader: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748b',
+    marginBottom: 6,
   },
   checkCircleActive: {
     width: 22,
@@ -698,6 +954,7 @@ const styles = StyleSheet.create({
   },
   submitBtnDisabled: {
     backgroundColor: '#94a3b8',
+    opacity: 0.6,
   },
   submitBtnText: {
     color: '#ffffff',
