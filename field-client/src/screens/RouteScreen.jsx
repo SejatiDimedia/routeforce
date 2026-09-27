@@ -37,7 +37,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
         <Text style={styles.title}>Today's Store Route</Text>
         <Text style={styles.subtitle}>
@@ -124,8 +124,11 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
     backgroundColor: '#f8fafc',
+  },
+  contentContainer: {
+    padding: 16,
+    paddingBottom: 32,
   },
   header: {
     marginBottom: 16,
@@ -143,7 +146,6 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: 14,
-    paddingBottom: 40,
   },
   card: {
     backgroundColor: '#ffffff',

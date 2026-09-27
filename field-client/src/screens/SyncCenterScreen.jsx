@@ -42,7 +42,7 @@ export default function SyncCenterScreen() {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
         <Text style={styles.title}>Sync Center</Text>
         <Text style={styles.subtitle}>Store-and-Forward Offline Engine & Stock Conflict Resolution</Text>
@@ -194,8 +194,11 @@ export default function SyncCenterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 16,
     backgroundColor: '#f8fafc',
+  },
+  contentContainer: {
+    padding: 16,
+    paddingBottom: 32,
   },
   header: {
     marginBottom: 16,
