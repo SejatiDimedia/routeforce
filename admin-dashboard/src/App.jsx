@@ -51,9 +51,9 @@ export default function App() {
       setStaff(res.staff);
       localStorage.setItem('rf_admin_token', res.token);
       localStorage.setItem('rf_admin_staff', JSON.stringify(res.staff));
-      showToast(`Selamat datang, ${res.staff?.name || 'Staff'}!`);
+      showToast(`Welcome, ${res.staff?.name || 'Staff'}!`);
     } catch (err) {
-      setError(err.message || 'Login gagal. Periksa email & password.');
+      setError(err.message || 'Login failed. Please check your email & password.');
     } finally {
       setLoginLoading(false);
     }
@@ -92,7 +92,7 @@ export default function App() {
       setOrders(Array.isArray(ordersData) ? ordersData : []);
       setStores(Array.isArray(storesData) ? storesData : []);
     } catch (err) {
-      setError('Gagal memuat data dashboard: ' + err.message);
+      setError('Failed to load dashboard data: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -107,7 +107,7 @@ export default function App() {
   const handleManualSync = async () => {
     setLoading(true);
     await loadDashboardData();
-    showToast('Sinkronisasi data transaksional server berhasil diperbarui!');
+    showToast('Server transactional data synchronization updated successfully!');
   };
 
   const handleApproveOrder = async (orderId) => {
@@ -115,10 +115,10 @@ export default function App() {
     setError('');
     try {
       await approveOrder(orderId, token);
-      showToast(`Order ${orderId} berhasil disetujui (Status: Confirmed)!`);
+      showToast(`Order ${orderId} approved successfully (Status: Confirmed)!`);
       await loadDashboardData();
     } catch (err) {
-      setError(`Gagal approve order ${orderId}: ${err.message}`);
+      setError(`Failed to approve order ${orderId}: ${err.message}`);
     } finally {
       setApprovingId(null);
     }
@@ -129,13 +129,13 @@ export default function App() {
     try {
       const res = await collectPayment({ orderId, amount, method, idempotencyKey }, token);
       if (res.is_duplicate) {
-        showToast(`Pembayaran Rp ${Number(amount).toLocaleString('id-ID')} sudah tercatat sebelumnya.`);
+        showToast(`Payment of Rp ${Number(amount).toLocaleString('id-ID')} was already recorded previously.`);
       } else {
-        showToast(`Pembayaran Rp ${Number(amount).toLocaleString('id-ID')} berhasil dicatat! Status: ${res.order_payment_status || 'sukses'}`);
+        showToast(`Payment of Rp ${Number(amount).toLocaleString('id-ID')} recorded successfully! Status: ${res.order_payment_status || 'success'}`);
       }
       await loadDashboardData();
     } catch (err) {
-      setError(`Gagal memproses pembayaran order ${orderId}: ${err.message}`);
+      setError(`Failed to process payment for order ${orderId}: ${err.message}`);
     }
   };
 
@@ -190,7 +190,7 @@ export default function App() {
               RouteForce SFA
             </h1>
             <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-              Portal Manajemen & Persetujuan Order Distribusi
+              Distribution Order Management & Approval Portal
             </p>
           </div>
 
@@ -217,7 +217,7 @@ export default function App() {
           <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#475569', fontWeight: '600', marginBottom: '0.35rem' }}>
-                Email Akun
+                Account Email
               </label>
               <input
                 type="email"
@@ -281,14 +281,14 @@ export default function App() {
                 boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
               }}
             >
-              {loginLoading ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
+              {loginLoading ? 'Verifying...' : 'Sign In to Dashboard'}
               <ArrowRight size={16} />
             </button>
 
             {/* Quick Demo Logins */}
             <div style={{ marginTop: '1.25rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem', textAlign: 'center' }}>
               <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.5rem' }}>
-                Atau pilih role demo cepat:
+                Or select quick demo role:
               </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button
@@ -309,7 +309,7 @@ export default function App() {
                     cursor: 'pointer',
                   }}
                 >
-                  Supervisor Area
+                  Area Supervisor
                 </button>
                 <button
                   type="button"
@@ -329,7 +329,7 @@ export default function App() {
                     cursor: 'pointer',
                   }}
                 >
-                  Owner Distributor
+                  Distributor Owner
                 </button>
               </div>
             </div>
@@ -444,7 +444,7 @@ export default function App() {
             }}
           >
             <ShoppingBag size={17} />
-            <span>Persetujuan Order</span>
+            <span>Order Approvals</span>
             {pendingCount > 0 && (
               <span
                 style={{
@@ -478,7 +478,7 @@ export default function App() {
             }}
           >
             <BarChart2 size={17} />
-            <span>Laporan Wilayah & Produk</span>
+            <span>Territory & Product Reports</span>
           </button>
 
           <button
@@ -498,7 +498,7 @@ export default function App() {
             }}
           >
             <Store size={17} />
-            <span>Outlet & Rute Lapangan</span>
+            <span>Outlets & Field Routes</span>
           </button>
 
           <button
@@ -518,7 +518,7 @@ export default function App() {
             }}
           >
             <Warehouse size={17} />
-            <span>Gudang & Stok</span>
+            <span>Warehouse & Stock</span>
           </button>
         </div>
 

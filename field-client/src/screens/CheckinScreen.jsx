@@ -44,16 +44,16 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
     <ScrollView style={styles.container}>
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
-        <Text style={styles.backBtnText}>Kembali ke Rute</Text>
+        <Text style={styles.backBtnText}>Back to Routes</Text>
       </TouchableOpacity>
 
       <View style={styles.header}>
-        <Text style={styles.title}>Check-in Toko (GPS)</Text>
-        <Text style={styles.subtitle}>Verifikasi kehadiran di lokasi outlet via koordinat geolocation perangkat</Text>
+        <Text style={styles.title}>Store Check-in (GPS)</Text>
+        <Text style={styles.subtitle}>Verify store visit presence via device geolocation coordinates</Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.label}>Toko Tujuan Kunjungan</Text>
+        <Text style={styles.label}>Destination Store</Text>
         <Text style={styles.storeName}>{store?.name}</Text>
         <Text style={styles.storeAddress}>{store?.address}</Text>
 
@@ -61,7 +61,7 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
 
         <View style={styles.infoRow}>
           <View style={styles.infoCol}>
-            <Text style={styles.infoLabel}>ID Bukti Kunjungan (Tersimpan Lokal)</Text>
+            <Text style={styles.infoLabel}>Visit Reference ID (Saved Locally)</Text>
             <View style={styles.ulidBox}>
               <Smartphone size={15} color="#0284c7" />
               <Text style={styles.ulidText}>{currentULID}</Text>
@@ -73,13 +73,13 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
 
         <View style={styles.coordsGrid}>
           <View style={styles.coordBox}>
-            <Text style={styles.infoLabel}>Titik Target Toko</Text>
+            <Text style={styles.infoLabel}>Store Target GPS</Text>
             <Text style={styles.coordText}>
               {store?.latitude}, {store?.longitude}
             </Text>
           </View>
           <View style={[styles.coordBox, styles.coordBoxDevice]}>
-            <Text style={[styles.infoLabel, { color: '#059669' }]}>GPS Device Sales</Text>
+            <Text style={[styles.infoLabel, { color: '#059669' }]}>Device Current GPS</Text>
             <Text style={[styles.coordText, { color: '#059669' }]}>
               {gpsCoords.lat}, {gpsCoords.lng}
             </Text>
@@ -91,16 +91,16 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
         <View style={styles.successBanner}>
           <CheckCircle2 size={24} color="#059669" />
           <View style={{ flex: 1 }}>
-            <Text style={styles.successTitle}>Check-in Berhasil Dicatat!</Text>
+            <Text style={styles.successTitle}>Check-in Successfully Recorded!</Text>
             <Text style={styles.successDesc}>
-              Tersimpan di perangkat ({currentULID}). Siap disinkronkan ke server pusat saat online.
+              Saved on device ({currentULID}). Ready to sync to server when online.
             </Text>
           </View>
         </View>
       ) : (
         <TouchableOpacity style={styles.checkinBtn} onPress={handlePerformCheckin}>
           <Navigation size={18} color="#ffffff" />
-          <Text style={styles.checkinBtnText}>Konfirmasi Check-in Sekarang</Text>
+          <Text style={styles.checkinBtnText}>Confirm Check-in Now</Text>
         </TouchableOpacity>
       )}
     </ScrollView>

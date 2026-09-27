@@ -156,7 +156,7 @@ export default function App() {
           <TouchableOpacity
             style={styles.logoutBtn}
             onPress={handleLogout}
-            title="Keluar / Ganti Akun"
+            title="Logout / Switch Account"
           >
             <LogOut size={13} color="#fca5a5" />
           </TouchableOpacity>
@@ -211,7 +211,7 @@ export default function App() {
         >
           <Map size={20} color={activeTab === 'routes' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'routes' && styles.navTextActive]}>
-            Rute
+            Routes
           </Text>
         </TouchableOpacity>
 
@@ -231,7 +231,7 @@ export default function App() {
         >
           <ShoppingBag size={20} color={activeTab === 'order' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'order' && styles.navTextActive]}>
-            Order
+            Orders
           </Text>
         </TouchableOpacity>
 
@@ -241,7 +241,7 @@ export default function App() {
         >
           <Banknote size={20} color={activeTab === 'payment' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'payment' && styles.navTextActive]}>
-            Tagihan
+            Payments
           </Text>
         </TouchableOpacity>
 

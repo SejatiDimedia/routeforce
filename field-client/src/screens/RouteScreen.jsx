@@ -21,9 +21,9 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
   return (
     <ScrollView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Rute Toko Hari Ini</Text>
+        <Text style={styles.title}>Today's Store Route</Text>
         <Text style={styles.subtitle}>
-          {stores.length} toko dalam jadwal kunjungan • {staff?.territory_name || 'Wilayah Bandung'}
+          {stores.length} stores scheduled for visit • {staff?.territory_name || 'Bandung Territory'}
         </Text>
       </View>
 
@@ -53,14 +53,14 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                 ) : (
                   <View style={styles.statusPending}>
                     <Clock size={13} color="#d97706" />
-                    <Text style={styles.statusPendingText}>Belum</Text>
+                    <Text style={styles.statusPendingText}>Pending</Text>
                   </View>
                 )}
               </View>
 
               <View style={styles.metaRow}>
                 <Text style={styles.metaText}>
-                  Limit Kredit: <Text style={styles.metaHighlight}>Rp {Number(store.credit_limit).toLocaleString('id-ID')}</Text>
+                  Credit Limit: <Text style={styles.metaHighlight}>Rp {Number(store.credit_limit).toLocaleString('id-ID')}</Text>
                 </Text>
                 <Text style={styles.metaText}>
                   GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}
@@ -92,7 +92,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                   onPress={() => onNavigateToPayment?.(store)}
                 >
                   <Banknote size={14} color="#059669" />
-                  <Text style={styles.btnCollectText}>Tagih</Text>
+                  <Text style={styles.btnCollectText}>Collect</Text>
                 </TouchableOpacity>
               </View>
             </View>

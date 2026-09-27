@@ -31,10 +31,10 @@ export default function ReportsView({ reports = [] }) {
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#0f172a' }}>
-              Peringkat Produk Terlaris (Top Selling SKU)
+              Top Selling Products (Top Selling SKU)
             </h3>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              Agregasi kuantitas terjual dan kontribusi omset per SKU dari seluruh wilayah distribusi
+              Aggregated sales quantities and revenue contribution per SKU across distribution territories
             </p>
           </div>
           <div
@@ -51,7 +51,7 @@ export default function ReportsView({ reports = [] }) {
             }}
           >
             <Award size={14} />
-            <span>Katalog Master Produk</span>
+            <span>Product Master Catalog</span>
           </div>
         </div>
 
@@ -60,17 +60,17 @@ export default function ReportsView({ reports = [] }) {
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
                 <th style={{ padding: '0.75rem 1.25rem', width: '60px' }}>Rank</th>
-                <th style={{ padding: '0.75rem 1.25rem' }}>Nama Produk</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'center' }}>Volume Terjual</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Total Omset</th>
-                <th style={{ padding: '0.75rem 1.25rem', width: '220px' }}>Pangsa Kontribusi</th>
+                <th style={{ padding: '0.75rem 1.25rem' }}>Product Name</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'center' }}>Units Sold</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Total Revenue</th>
+                <th style={{ padding: '0.75rem 1.25rem', width: '220px' }}>Revenue Contribution Share</th>
               </tr>
             </thead>
             <tbody>
               {topProducts.length === 0 ? (
                 <tr>
                   <td colSpan={5} style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-                    Belum ada produk yang terjual pada periode ini.
+                    No products sold during this period.
                   </td>
                 </tr>
               ) : (
@@ -101,10 +101,10 @@ export default function ReportsView({ reports = [] }) {
                       </td>
                       <td style={{ padding: '1rem 1.25rem' }}>
                         <div style={{ fontWeight: '700', color: '#0f172a' }}>{prod.product_name}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>SKU Sembako Terpilih</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Selected FMCG SKU</div>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: '700', color: '#0f172a' }}>
-                        {prod.total_qty.toLocaleString('id-ID')} unit
+                        {prod.total_qty.toLocaleString('id-ID')} units
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: '800', color: '#059669' }}>
                         {formatCurrency(prod.revenue)}
@@ -157,10 +157,10 @@ export default function ReportsView({ reports = [] }) {
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#0f172a' }}>
-              Performa Penjualan Antar Wilayah
+              Territory Sales Performance
             </h3>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              Perbandingan omset, total transaksi, dan cakupan kunjungan toko antar wilayah distribusi
+              Comparison of revenue, total orders, and store visit coverage across distribution territories
             </p>
           </div>
           <div
@@ -177,7 +177,7 @@ export default function ReportsView({ reports = [] }) {
             }}
           >
             <Calendar size={14} />
-            <span>Agregasi Otomatis</span>
+            <span>Automated Aggregation</span>
           </div>
         </div>
 
@@ -185,18 +185,18 @@ export default function ReportsView({ reports = [] }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                <th style={{ padding: '0.75rem 1.25rem' }}>Nama Wilayah</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'center' }}>Total Order</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Realisasi Omset</th>
-                <th style={{ padding: '0.75rem 1.25rem' }}>Store Coverage (Kunjungan)</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Sinkronisasi Terakhir</th>
+                <th style={{ padding: '0.75rem 1.25rem' }}>Territory Name</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'center' }}>Total Orders</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Achieved Revenue</th>
+                <th style={{ padding: '0.75rem 1.25rem' }}>Store Visit Coverage</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Last Synchronized</th>
               </tr>
             </thead>
             <tbody>
               {reports.length === 0 ? (
                 <tr>
                   <td colSpan={5} style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-                    Belum ada data laporan wilayah untuk periode ini.
+                    No territory report data available for this period.
                   </td>
                 </tr>
               ) : (
@@ -204,7 +204,7 @@ export default function ReportsView({ reports = [] }) {
                   const rev = Number(rep.total_revenue || 0);
                   const cov = rep.store_coverage || { total_stores: 0, visited_stores: 0, coverage_percentage: 0 };
                   const formattedGenAt = rep.generated_at
-                    ? new Date(rep.generated_at).toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' })
+                    ? new Date(rep.generated_at).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' })
                     : '-';
 
                   return (
@@ -214,7 +214,7 @@ export default function ReportsView({ reports = [] }) {
                           <MapPin size={16} color="#0284c7" />
                           <div>
                             <div style={{ fontWeight: '700', color: '#0f172a' }}>
-                              {rep.territory_name || 'Wilayah ' + rep.territory_id.substring(0, 8)}
+                              {rep.territory_name || 'Territory ' + rep.territory_id.substring(0, 8)}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
                               ID: {rep.territory_id}

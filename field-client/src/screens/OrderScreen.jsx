@@ -81,32 +81,32 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
     <ScrollView style={styles.container}>
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
-        <Text style={styles.backBtnText}>Kembali ke Rute</Text>
+        <Text style={styles.backBtnText}>Back to Routes</Text>
       </TouchableOpacity>
 
       <View style={styles.header}>
-        <Text style={styles.title}>Entri Order (Offline-First)</Text>
-        <Text style={styles.subtitle}>Order tersimpan aman di perangkat dan siap disinkronkan ke server</Text>
+        <Text style={styles.title}>Order Entry (Offline-First)</Text>
+        <Text style={styles.subtitle}>Orders are securely stored on device and queued for server sync</Text>
       </View>
 
       <View style={styles.metaCard}>
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Toko Pemesan:</Text>
+          <Text style={styles.metaLabel}>Ordering Store:</Text>
           <Text style={styles.metaValue}>{store?.name}</Text>
         </View>
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>ID Referensi Pesanan:</Text>
+          <Text style={styles.metaLabel}>Order Reference ID:</Text>
           <Text style={styles.ulidText}>{orderULID}</Text>
         </View>
         {linkedVisit && (
           <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Terkait Kunjungan:</Text>
+            <Text style={styles.metaLabel}>Linked Visit:</Text>
             <Text style={styles.visitText}>{linkedVisit.id}</Text>
           </View>
         )}
       </View>
 
-      <Text style={styles.sectionTitle}>Katalog Produk (Tersimpan Lokal)</Text>
+      <Text style={styles.sectionTitle}>Product Catalog (Stored Locally)</Text>
 
       <View style={styles.productList}>
         {products.map((prod) => {
@@ -142,11 +142,11 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
 
       <View style={styles.summaryCard}>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Total Kuantitas:</Text>
-          <Text style={styles.summaryVal}>{itemCount} unit</Text>
+          <Text style={styles.summaryLabel}>Total Quantity:</Text>
+          <Text style={styles.summaryVal}>{itemCount} units</Text>
         </View>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryTotalLabel}>Total Nilai Pesanan:</Text>
+          <Text style={styles.summaryTotalLabel}>Total Order Amount:</Text>
           <Text style={styles.summaryTotalVal}>Rp {Number(totalAmount).toLocaleString('id-ID')}</Text>
         </View>
 
@@ -154,7 +154,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           <View style={styles.successContainer}>
             <View style={styles.successBanner}>
               <Check size={20} color="#059669" />
-              <Text style={styles.successText}>Order Berhasil Disimpan Offline!</Text>
+              <Text style={styles.successText}>Order Saved Offline Successfully!</Text>
             </View>
             <View style={styles.postOrderActions}>
               <TouchableOpacity
@@ -162,13 +162,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                 onPress={() => onNavigateToPayment?.(store, lastSavedOrder || { id: orderULID, total_amount: totalAmount })}
               >
                 <Banknote size={16} color="#ffffff" />
-                <Text style={styles.collectNowBtnText}>Terima Pembayaran Langsung</Text>
+                <Text style={styles.collectNowBtnText}>Collect Payment Now</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.finishBtn}
                 onPress={() => onComplete?.()}
               >
-                <Text style={styles.finishBtnText}>Selesai & Ke Antrean Sync</Text>
+                <Text style={styles.finishBtnText}>Finish & View Sync Queue</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -179,7 +179,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
             onPress={handleSaveOrderOffline}
           >
             <ShoppingBag size={18} color="#ffffff" />
-            <Text style={styles.submitBtnText}>Simpan Order ke Antrean Sync</Text>
+            <Text style={styles.submitBtnText}>Save Order to Sync Queue</Text>
           </TouchableOpacity>
         )}
       </View>

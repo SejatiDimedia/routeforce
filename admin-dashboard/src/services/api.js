@@ -153,7 +153,7 @@ export async function collectPayment({ orderId, amount, method, idempotencyKey }
 
   const data = await resp.json();
   if (!resp.ok) {
-    throw new Error(data.error || 'Gagal mencatat pembayaran');
+    throw new Error(data.error || 'Failed to record payment');
   }
   return data;
 }
@@ -167,7 +167,7 @@ export async function getOrderPayments(orderId, token) {
 
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    throw new Error(err.error || 'Gagal mengambil riwayat pembayaran');
+    throw new Error(err.error || 'Failed to fetch payment history');
   }
   return resp.json();
 }

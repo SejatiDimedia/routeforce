@@ -112,7 +112,7 @@ export default function OrderApprovalTable({
               transition: 'all 0.15s ease',
             }}
           >
-            Semua ({orders.length})
+            All ({orders.length})
           </button>
 
           <button
@@ -134,7 +134,7 @@ export default function OrderApprovalTable({
             }}
           >
             <Clock size={13} />
-            <span>Perlu Approval ({pendingCount})</span>
+            <span>Needs Approval ({pendingCount})</span>
           </button>
 
           <button
@@ -156,7 +156,7 @@ export default function OrderApprovalTable({
             }}
           >
             <CreditCard size={13} />
-            <span>Tagihan Piutang ({unpaidCount})</span>
+            <span>Unpaid Invoices ({unpaidCount})</span>
           </button>
 
           <button
@@ -174,7 +174,7 @@ export default function OrderApprovalTable({
               transition: 'all 0.15s ease',
             }}
           >
-            Terkonfirmasi
+            Confirmed
           </button>
         </div>
 
@@ -187,7 +187,7 @@ export default function OrderApprovalTable({
           />
           <input
             type="text"
-            placeholder="Cari Order ID atau Toko..."
+            placeholder="Search Order ID or Store..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             style={{
@@ -211,12 +211,12 @@ export default function OrderApprovalTable({
           <thead>
             <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
               <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Order ID (ULID)</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Outlet Pelanggan</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Customer Outlet</th>
               <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Channel</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Waktu Transaksi</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Total Nilai</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Status & Tagihan</th>
-              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', textAlign: 'right' }}>Aksi Supervisor</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Transaction Time</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Total Amount</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700' }}>Status & Invoice</th>
+              <th style={{ padding: '0.85rem 1.25rem', fontWeight: '700', textAlign: 'right' }}>Supervisor Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -224,9 +224,9 @@ export default function OrderApprovalTable({
               <tr>
                 <td colSpan={7} style={{ padding: '3rem 1.5rem', textAlign: 'center', color: '#64748b' }}>
                   <Package size={32} color="#cbd5e1" style={{ margin: '0 auto 0.75rem', display: 'block' }} />
-                  <div style={{ fontWeight: '600', color: '#0f172a' }}>Tidak ada pesanan yang sesuai filter</div>
+                  <div style={{ fontWeight: '600', color: '#0f172a' }}>No orders match the selected filter</div>
                   <div style={{ fontSize: '0.8rem', marginTop: '0.25rem' }}>
-                    Coba sesuaikan kata kunci pencarian atau ganti filter status di atas.
+                    Try adjusting your search terms or changing the status filter above.
                   </div>
                 </td>
               </tr>
@@ -239,7 +239,7 @@ export default function OrderApprovalTable({
                 const isPartial = ord.payment_status === 'partial';
 
                 const formattedDate = ord.created_at
-                  ? new Date(ord.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+                  ? new Date(ord.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
                   : '-';
                 const storeDisplay = ord.store_name || (ord.store_id === 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33' ? 'Toko Berkah Jaya' : 'Toko Mandiri Sejahtera');
 
@@ -278,7 +278,7 @@ export default function OrderApprovalTable({
                       {/* Store */}
                       <td style={{ padding: '1rem 1.25rem' }}>
                         <div style={{ fontWeight: '700', color: '#0f172a' }}>{storeDisplay}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Bandung, Jawa Barat</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Bandung, West Java</div>
                       </td>
 
                       {/* Channel */}
@@ -293,7 +293,7 @@ export default function OrderApprovalTable({
                             color: ord.channel === 'field_visit' ? '#0284c7' : '#7c3aed',
                           }}
                         >
-                          {ord.channel === 'field_visit' ? 'Kunjungan Sales' : 'Self-Order Toko'}
+                          {ord.channel === 'field_visit' ? 'Sales Visit' : 'Store Self-Order'}
                         </span>
                       </td>
 
@@ -345,7 +345,7 @@ export default function OrderApprovalTable({
                             }}
                           >
                             {isPending ? <Clock size={11} /> : <CheckCircle size={11} />}
-                            <span>{isPending ? 'Perlu Approval' : 'Confirmed'}</span>
+                            <span>{isPending ? 'Needs Approval' : 'Confirmed'}</span>
                           </span>
 
                           {/* Payment Collection Status */}
@@ -365,7 +365,7 @@ export default function OrderApprovalTable({
                             }}
                           >
                             <CreditCard size={11} />
-                            <span>{isPaid ? 'Lunas' : isPartial ? 'Bayar Sebagian' : 'Belum Lunas'}</span>
+                            <span>{isPaid ? 'Paid' : isPartial ? 'Partial' : 'Unpaid'}</span>
                           </span>
                         </div>
                       </td>
@@ -389,7 +389,7 @@ export default function OrderApprovalTable({
                               transition: 'all 0.15s ease',
                             }}
                           >
-                            {approvingId === ord.id ? 'Memproses...' : 'Setujui Order'}
+                            {approvingId === ord.id ? 'Processing...' : 'Approve Order'}
                           </button>
                         ) : (
                           <button
@@ -405,7 +405,7 @@ export default function OrderApprovalTable({
                               cursor: 'pointer',
                             }}
                           >
-                            {isExpanded ? 'Tutup Rincian' : 'Lihat Rincian'}
+                            {isExpanded ? 'Hide Details' : 'View Details'}
                           </button>
                         )}
                       </td>
@@ -427,10 +427,10 @@ export default function OrderApprovalTable({
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.75rem' }}>
                               <div>
                                 <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: '#0f172a' }}>
-                                  Rincian SKU & Snapshot Harga ({ord.items ? ord.items.length : 0} Item)
+                                  SKU Details & Price Snapshot ({ord.items ? ord.items.length : 0} Items)
                                 </h4>
                                 <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
-                                  Stok teralokasi dan diamankan di Gudang Utama Bandung Timur.
+                                  Stock is allocated and secured at East Bandung Central Warehouse.
                                 </div>
                               </div>
 
@@ -453,7 +453,7 @@ export default function OrderApprovalTable({
                                   }}
                                 >
                                   <CheckCircle size={15} />
-                                  <span>{approvingId === ord.id ? 'Memproses...' : 'Setujui & Terbitkan ke Gudang'}</span>
+                                  <span>{approvingId === ord.id ? 'Processing...' : 'Approve & Release to Warehouse'}</span>
                                 </button>
                               )}
                             </div>
@@ -462,10 +462,10 @@ export default function OrderApprovalTable({
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', marginBottom: '1.5rem' }}>
                               <thead>
                                 <tr style={{ color: '#64748b', borderBottom: '1px solid #f1f5f9', textAlign: 'left' }}>
-                                  <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>Produk</th>
-                                  <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>SKU / Kategori</th>
-                                  <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'center' }}>Kuantitas</th>
-                                  <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'right' }}>Harga Snapshot</th>
+                                  <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>Product</th>
+                                  <th style={{ padding: '0.5rem 0', fontWeight: '600' }}>SKU / Category</th>
+                                  <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'center' }}>Quantity</th>
+                                  <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'right' }}>Snapshot Price</th>
                                   <th style={{ padding: '0.5rem 0', fontWeight: '600', textAlign: 'right' }}>Subtotal</th>
                                 </tr>
                               </thead>
@@ -474,13 +474,13 @@ export default function OrderApprovalTable({
                                   ord.items.map((it, idx) => (
                                     <tr key={it.id || idx} style={{ borderBottom: '1px solid #f8fafc' }}>
                                       <td style={{ padding: '0.65rem 0', fontWeight: '600', color: '#0f172a' }}>
-                                        {it.product_name || `Produk #${it.product_id?.substring(0, 8)}`}
+                                        {it.product_name || `Product #${it.product_id?.substring(0, 8)}`}
                                       </td>
                                       <td style={{ padding: '0.65rem 0', color: '#64748b' }}>
-                                        {it.product_sku || 'Sembako'}
+                                        {it.product_sku || 'Groceries'}
                                       </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'center', fontWeight: '700' }}>
-                                        {it.qty} unit
+                                        {it.qty} units
                                       </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'right', color: '#64748b' }}>
                                         {formatCurrency(it.price_at_order || 0)}
@@ -493,14 +493,14 @@ export default function OrderApprovalTable({
                                 ) : (
                                   <tr>
                                     <td colSpan={5} style={{ padding: '1.25rem 0', textAlign: 'center', color: '#64748b', fontStyle: 'italic' }}>
-                                      Tidak ada rincian item produk untuk pesanan ini.
+                                      No product item details for this order.
                                     </td>
                                   </tr>
                                 )}
                               </tbody>
                             </table>
 
-                            {/* Payment Settlement & Collection Section (Fase 8) */}
+                            {/* Payment Settlement & Collection Section (Phase 8) */}
                             <div
                               style={{
                                 backgroundColor: '#f8fafc',
@@ -513,7 +513,7 @@ export default function OrderApprovalTable({
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                                   <CreditCard size={16} color="#0284c7" />
                                   <span style={{ fontWeight: '700', fontSize: '0.85rem', color: '#0f172a' }}>
-                                    Penerimaan Pembayaran & Status Pelunasan Faktur
+                                    Payment Collection & Invoice Settlement Status
                                   </span>
                                 </div>
                                 <span
@@ -527,23 +527,23 @@ export default function OrderApprovalTable({
                                     border: `1px solid ${isPaid ? '#a7f3d0' : isPartial ? '#bfdbfe' : '#e2e8f0'}`,
                                   }}
                                 >
-                                  {isPaid ? 'Lunas' : isPartial ? 'Bayar Sebagian' : 'Belum Lunas'}
+                                  {isPaid ? 'Paid' : isPartial ? 'Partial' : 'Unpaid'}
                                 </span>
                               </div>
 
                               {isPaid ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontSize: '0.8rem', fontWeight: '600' }}>
                                   <CheckCircle2 size={16} />
-                                  <span>Faktur pesanan ini telah LUNAS terbayar secara penuh.</span>
+                                  <span>This order invoice has been PAID in full.</span>
                                 </div>
                               ) : (
                                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem' }}>
                                   <div style={{ fontSize: '0.8rem', color: '#475569' }}>
-                                    Total Tagihan: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
+                                    Total Due: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
                                   </div>
 
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Nominal (Rp):</span>
+                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Amount (Rp):</span>
                                     <input
                                       type="number"
                                       placeholder={String(ord.total_amount)}
@@ -560,7 +560,7 @@ export default function OrderApprovalTable({
                                   </div>
 
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Metode:</span>
+                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Method:</span>
                                     <select
                                       value={paymentMethods[ord.id] || 'cash'}
                                       onChange={(e) => setPaymentMethods({ ...paymentMethods, [ord.id]: e.target.value })}
@@ -572,8 +572,8 @@ export default function OrderApprovalTable({
                                         backgroundColor: '#ffffff',
                                       }}
                                     >
-                                      <option value="cash">Tunai (Cash)</option>
-                                      <option value="transfer">Transfer Bank</option>
+                                      <option value="cash">Cash</option>
+                                      <option value="transfer">Bank Transfer</option>
                                       <option value="qris">QRIS</option>
                                     </select>
                                   </div>
@@ -596,7 +596,7 @@ export default function OrderApprovalTable({
                                     }}
                                   >
                                     <Banknote size={14} />
-                                    <span>{payingOrderId === ord.id ? 'Memproses...' : 'Terima Pembayaran'}</span>
+                                    <span>{payingOrderId === ord.id ? 'Processing...' : 'Collect Payment'}</span>
                                   </button>
                                 </div>
                               )}

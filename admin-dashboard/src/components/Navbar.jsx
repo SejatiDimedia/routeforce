@@ -74,7 +74,7 @@ export default function Navbar({
         {/* Territory Scope Indicator */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#cbd5e1', fontSize: '0.8rem' }}>
           <MapPin size={14} color="#38bdf8" />
-          <span style={{ fontWeight: '600' }}>Wilayah Bandung Timur</span>
+          <span style={{ fontWeight: '600' }}>East Bandung Territory</span>
         </div>
       </div>
 
@@ -96,12 +96,12 @@ export default function Navbar({
           }}
         >
           <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10b981' }} />
-          <span>Server Terkoneksi</span>
+          <span>Server Connected</span>
         </div>
 
         {/* Period Selector */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#94a3b8' }}>
-          <span>Periode:</span>
+          <span>Period:</span>
           <select
             value={period}
             onChange={(e) => onPeriodChange(e.target.value)}
@@ -118,8 +118,8 @@ export default function Navbar({
             }}
           >
             <option value="2026-09">Sep 2026</option>
-            <option value="2026-08">Agu 2026</option>
-            <option value="2026-10">Okt 2026</option>
+            <option value="2026-08">Aug 2026</option>
+            <option value="2026-10">Oct 2026</option>
           </select>
         </div>
 
@@ -127,7 +127,7 @@ export default function Navbar({
         <button
           onClick={onRefresh}
           disabled={loading}
-          title="Sinkronisasi Data Transaksional Server"
+          title="Sync Server Transactional Data"
           style={{
             backgroundColor: '#1e293b',
             color: '#38bdf8',
@@ -144,7 +144,7 @@ export default function Navbar({
           }}
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          <span>{loading ? 'Menyinkronkan...' : 'Sync Data'}</span>
+          <span>{loading ? 'Syncing...' : 'Sync Data'}</span>
         </button>
 
         {/* Staff Profile Pill */}
@@ -189,7 +189,7 @@ export default function Navbar({
         {/* Logout Button */}
         <button
           onClick={onLogout}
-          title="Keluar dari Dashboard"
+          title="Sign out of Dashboard"
           style={{
             background: 'none',
             border: 'none',
@@ -205,7 +205,7 @@ export default function Navbar({
           }}
         >
           <LogOut size={15} />
-          <span>Keluar</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </header>

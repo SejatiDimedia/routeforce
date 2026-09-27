@@ -44,7 +44,7 @@ export default function MetricRibbon({ summary, onFilterPending }) {
         </div>
         <div>
           <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>
-            Total Omset Penjualan
+            Total Sales Revenue
           </div>
           <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', letterSpacing: '-0.02em', marginTop: '0.1rem' }}>
             {formatCurrency(summary?.totalRevenue || 0)}
@@ -52,7 +52,7 @@ export default function MetricRibbon({ summary, onFilterPending }) {
         </div>
       </div>
 
-      {/* 2. Order Menunggu Approval */}
+      {/* 2. Order Requiring Approval */}
       <div
         onClick={isPending ? onFilterPending : undefined}
         style={{
@@ -84,11 +84,11 @@ export default function MetricRibbon({ summary, onFilterPending }) {
         </div>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>
-            Order Perlu Approval
+            Orders Requiring Approval
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.1rem' }}>
             <span style={{ fontSize: '1.25rem', fontWeight: '800', color: isPending ? '#d97706' : '#0f172a', letterSpacing: '-0.02em' }}>
-              {summary?.pendingOrdersCount || 0} Order
+              {summary?.pendingOrdersCount || 0} Orders
             </span>
             {isPending && (
               <span
@@ -145,13 +145,13 @@ export default function MetricRibbon({ summary, onFilterPending }) {
               {summary?.coveragePercentage || 0}%
             </span>
             <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-              ({summary?.visitedStores || 0}/{summary?.totalStores || 0} Toko)
+              ({summary?.visitedStores || 0}/{summary?.totalStores || 0} Stores)
             </span>
           </div>
         </div>
       </div>
 
-      {/* 4. Gudang & Logistik */}
+      {/* 4. Warehouse & Logistics */}
       <div
         style={{
           backgroundColor: '#ffffff',
@@ -181,13 +181,13 @@ export default function MetricRibbon({ summary, onFilterPending }) {
         </div>
         <div>
           <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>
-            Gudang Distribusi
+            Distribution Warehouse
           </div>
           <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#0f172a', marginTop: '0.15rem' }}>
-            Gudang Utama Bandung
+            Bandung Central Warehouse
           </div>
           <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: '600' }}>
-            ● Proteksi Alokasi Aktif (30m)
+            ● Active Allocation Protection (30m)
           </div>
         </div>
       </div>

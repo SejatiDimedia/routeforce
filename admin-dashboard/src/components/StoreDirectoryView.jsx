@@ -14,8 +14,8 @@ export default function StoreDirectoryView({ stores = [] }) {
       name: st.name || st.Name,
       address: st.address || st.Address,
       territory: st.territory_name || ((st.territory_id || st.TerritoryID) === 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'
-        ? 'Wilayah Bandung Timur'
-        : 'Wilayah Bandung Barat'),
+        ? 'East Bandung Territory'
+        : 'West Bandung Territory'),
       salesRep: st.sales_rep_name || ((st.assigned_sales_rep_id || st.AssignedSalesRepID) === 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'
         ? 'Budi Sales'
         : 'Agus Sales Barat'),
@@ -29,7 +29,7 @@ export default function StoreDirectoryView({ stores = [] }) {
       id: 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33',
       name: 'Toko Berkah Jaya',
       address: 'Jl. Sukajadi No. 12, Bandung',
-      territory: 'Wilayah Bandung Timur',
+      territory: 'East Bandung Territory',
       salesRep: 'Budi Sales',
       creditLimit: 50000000,
       coords: '-6.8912, 107.5982',
@@ -40,7 +40,7 @@ export default function StoreDirectoryView({ stores = [] }) {
       id: 'c1eebc99-9c0b-4ef8-bb6d-6bb9bd380a34',
       name: 'Toko Mandiri Sejahtera',
       address: 'Jl. Raya Cimahi No. 88, Cimahi',
-      territory: 'Wilayah Bandung Barat',
+      territory: 'West Bandung Territory',
       salesRep: 'Agus Sales Barat',
       creditLimit: 35000000,
       coords: '-6.8821, 107.5432',
@@ -71,10 +71,10 @@ export default function StoreDirectoryView({ stores = [] }) {
       >
         <div>
           <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#0f172a' }}>
-            Direktori Outlet & Jadwal Kunjungan Sales Rep
+            Outlet Directory & Sales Rep Visit Schedule
           </h3>
           <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-            Master data toko, penetapan limit kredit, dan status verifikasi check-in GPS lapangan
+            Store master data, credit limit assignments, and field GPS check-in verification status
           </p>
         </div>
       </div>
@@ -83,12 +83,12 @@ export default function StoreDirectoryView({ stores = [] }) {
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
           <thead>
             <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Nama Toko / Outlet</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Wilayah Teritori</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Sales Bertugas</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Limit Kredit</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Koordinat GPS</th>
-              <th style={{ padding: '0.85rem 1.25rem', textAlign: 'right' }}>Status Kunjungan</th>
+              <th style={{ padding: '0.85rem 1.25rem' }}>Store / Outlet Name</th>
+              <th style={{ padding: '0.85rem 1.25rem' }}>Territory</th>
+              <th style={{ padding: '0.85rem 1.25rem' }}>Assigned Sales Rep</th>
+              <th style={{ padding: '0.85rem 1.25rem' }}>Credit Limit</th>
+              <th style={{ padding: '0.85rem 1.25rem' }}>GPS Coordinates</th>
+              <th style={{ padding: '0.85rem 1.25rem', textAlign: 'right' }}>Visit Status</th>
             </tr>
           </thead>
           <tbody>
@@ -145,11 +145,11 @@ export default function StoreDirectoryView({ stores = [] }) {
                     }}
                   >
                     {st.status === 'visited' ? <CheckCircle size={12} /> : <Clock size={12} />}
-                    <span>{st.status === 'visited' ? 'Sudah Dikunjungi' : 'Dalam Jadwal'}</span>
+                    <span>{st.status === 'visited' ? 'Visited' : 'Scheduled'}</span>
                   </span>
                   {st.lastVisitedAt && (
                     <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem' }}>
-                      Pukul {new Date(st.lastVisitedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                      At {new Date(st.lastVisitedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                     </div>
                   )}
                 </td>
