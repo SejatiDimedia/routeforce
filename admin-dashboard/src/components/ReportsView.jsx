@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, MapPin, Calendar, TrendingUp } from 'lucide-react';
-import { formatCurrency, aggregateTopProducts } from '../services/dashboardLogic.js';
+import { formatCurrency, aggregateTopProducts, formatPercentage } from '../services/dashboardLogic.js';
 
 export default function ReportsView({ reports = [] }) {
   const topProducts = aggregateTopProducts(reports);
@@ -185,11 +185,11 @@ export default function ReportsView({ reports = [] }) {
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                <th style={{ padding: '0.75rem 1.25rem' }}>Territory Name</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'center' }}>Total Orders</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Achieved Revenue</th>
-                <th style={{ padding: '0.75rem 1.25rem' }}>Store Visit Coverage</th>
-                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right' }}>Last Synchronized</th>
+                <th style={{ padding: '0.75rem 1.25rem', whiteSpace: 'nowrap' }}>Territory Name</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'center', whiteSpace: 'nowrap' }}>Total Orders</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Achieved Revenue</th>
+                <th style={{ padding: '0.75rem 1.25rem', whiteSpace: 'nowrap' }}>Store Visit Coverage</th>
+                <th style={{ padding: '0.75rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Last Synchronized</th>
               </tr>
             </thead>
             <tbody>
@@ -239,20 +239,20 @@ export default function ReportsView({ reports = [] }) {
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: '800', color: '#0f172a' }}>
                         {formatCurrency(rev)}
                       </td>
-                      <td style={{ padding: '1rem 1.25rem' }}>
+                      <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <div style={{ flex: 1, height: '7px', backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
+                          <div style={{ flex: 1, minWidth: '60px', height: '7px', backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
                             <div
                               style={{
-                                width: `${cov.coverage_percentage}%`,
+                                width: `${Math.min(Math.max(Number(cov.coverage_percentage || 0), 0), 100)}%`,
                                 height: '100%',
                                 backgroundColor: cov.coverage_percentage >= 80 ? '#059669' : '#d97706',
                                 borderRadius: '4px',
                               }}
                             />
                           </div>
-                          <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#475569' }}>
-                            {cov.coverage_percentage}% ({cov.visited_stores}/{cov.total_stores})
+                          <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap' }}>
+                            {formatPercentage(cov.coverage_percentage)} ({cov.visited_stores}/{cov.total_stores})
                           </span>
                         </div>
                       </td>

@@ -8,6 +8,15 @@ export function formatCurrency(amount) {
   return 'Rp ' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+export function formatPercentage(val, maxDecimals = 1) {
+  if (val == null || isNaN(val)) return '0%';
+  const num = Number(val);
+  if (num === 0) return '0%';
+  if (num % 1 === 0) return `${num}%`;
+  const decimals = (num > 0 && num < 1) ? 2 : maxDecimals;
+  return `${parseFloat(num.toFixed(decimals))}%`;
+}
+
 export function calculateKPISummary(reports = [], orders = []) {
   let totalRevenue = 0;
   let totalOrders = 0;

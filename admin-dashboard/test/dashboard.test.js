@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   calculateKPISummary,
   formatCurrency,
+  formatPercentage,
   filterHighValueOrders,
   aggregateTopProducts,
 } from '../src/services/dashboardLogic.js';
@@ -11,6 +12,14 @@ test('formatCurrency correctly formats IDR numbers', () => {
   assert.equal(formatCurrency(0), 'Rp 0');
   assert.equal(formatCurrency(1672000), 'Rp 1.672.000');
   assert.equal(formatCurrency(38000), 'Rp 38.000');
+});
+
+test('formatPercentage formats floating point and whole percentages neatly', () => {
+  assert.equal(formatPercentage(0.9900990099009901), '0.99%');
+  assert.equal(formatPercentage(22.330097087378643), '22.3%');
+  assert.equal(formatPercentage(60), '60%');
+  assert.equal(formatPercentage(0), '0%');
+  assert.equal(formatPercentage(null), '0%');
 });
 
 test('calculateKPISummary computes total revenue, orders, and coverage across territories', () => {
