@@ -4,16 +4,14 @@ import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote } from 'lucide-rea
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
-import PaymentCollectionModal from './PaymentCollectionModal.jsx';
 
-export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack, onComplete }) {
+export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack, onComplete, onNavigateToPayment }) {
   const [store, setStore] = useState(selectedStore || db.getStores()[0]);
   const [products, setProducts] = useState([]);
   const [cart, setCart] = useState({});
   const [orderULID, setOrderULID] = useState(generateULID());
   const [notes, setNotes] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [lastSavedOrder, setLastSavedOrder] = useState(null);
 
   useEffect(() => {
@@ -161,7 +159,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
             <View style={styles.postOrderActions}>
               <TouchableOpacity
                 style={styles.collectNowBtn}
-                onPress={() => setShowPaymentModal(true)}
+                onPress={() => onNavigateToPayment?.(store, lastSavedOrder || { id: orderULID, total_amount: totalAmount })}
               >
                 <Banknote size={16} color="#ffffff" />
                 <Text style={styles.collectNowBtnText}>Terima Pembayaran Langsung</Text>
@@ -185,18 +183,6 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           </TouchableOpacity>
         )}
       </View>
-
-      <PaymentCollectionModal
-        visible={showPaymentModal}
-        store={store}
-        order={lastSavedOrder || { id: orderULID, total_amount: totalAmount }}
-        staff={staff}
-        onClose={() => setShowPaymentModal(false)}
-        onPaymentSuccess={() => {
-          setShowPaymentModal(false);
-          onComplete?.();
-        }}
-      />
     </ScrollView>
   );
 }

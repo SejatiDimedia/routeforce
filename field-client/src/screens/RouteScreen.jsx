@@ -2,13 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { MapPin, Navigation, ShoppingCart, CheckCircle, Clock, Banknote } from 'lucide-react';
 import { db } from '../lib/database.js';
-import PaymentCollectionModal from './PaymentCollectionModal.jsx';
 
-export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOrder }) {
+export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOrder, onNavigateToPayment }) {
   const [stores, setStores] = useState([]);
   const [visits, setVisits] = useState([]);
-  const [selectedStoreForPayment, setSelectedStoreForPayment] = useState(null);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   useEffect(() => {
     setStores(db.getStores());
@@ -92,10 +89,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
 
                 <TouchableOpacity
                   style={[styles.btn, styles.btnCollect]}
-                  onPress={() => {
-                    setSelectedStoreForPayment(store);
-                    setShowPaymentModal(true);
-                  }}
+                  onPress={() => onNavigateToPayment?.(store)}
                 >
                   <Banknote size={14} color="#059669" />
                   <Text style={styles.btnCollectText}>Tagih</Text>
@@ -105,19 +99,6 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
           );
         })}
       </View>
-
-      <PaymentCollectionModal
-        visible={showPaymentModal}
-        store={selectedStoreForPayment}
-        staff={staff}
-        onClose={() => {
-          setShowPaymentModal(false);
-          setSelectedStoreForPayment(null);
-        }}
-        onPaymentSuccess={() => {
-          setVisits(db.getVisits());
-        }}
-      />
     </ScrollView>
   );
 }

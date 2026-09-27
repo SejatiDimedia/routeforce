@@ -513,7 +513,7 @@ export default function OrderApprovalTable({
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                                   <CreditCard size={16} color="#0284c7" />
                                   <span style={{ fontWeight: '700', fontSize: '0.85rem', color: '#0f172a' }}>
-                                    Penagihan & Status Pelunasan Faktur (Payment Collection)
+                                    Penerimaan Pembayaran & Status Pelunasan Faktur
                                   </span>
                                 </div>
                                 <span

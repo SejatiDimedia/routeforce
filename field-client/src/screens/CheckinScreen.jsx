@@ -61,7 +61,7 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
 
         <View style={styles.infoRow}>
           <View style={styles.infoCol}>
-            <Text style={styles.infoLabel}>Client Generated ULID (Offline-Ready)</Text>
+            <Text style={styles.infoLabel}>ID Bukti Kunjungan (Tersimpan Lokal)</Text>
             <View style={styles.ulidBox}>
               <Smartphone size={15} color="#0284c7" />
               <Text style={styles.ulidText}>{currentULID}</Text>

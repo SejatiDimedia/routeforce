@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
-import { Map, Navigation, ShoppingBag, RefreshCw, Wifi, WifiOff, LogOut } from 'lucide-react';
+import { Map, Navigation, ShoppingBag, RefreshCw, Wifi, WifiOff, LogOut, Banknote } from 'lucide-react';
 import RouteScreen from './screens/RouteScreen.jsx';
 import CheckinScreen from './screens/CheckinScreen.jsx';
 import OrderScreen from './screens/OrderScreen.jsx';
+import PaymentScreen from './screens/PaymentScreen.jsx';
 import SyncCenterScreen from './screens/SyncCenterScreen.jsx';
 import LoginScreen from './screens/LoginScreen.jsx';
 import { syncManager } from './lib/syncManager.js';
@@ -30,6 +31,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('routes');
   const [selectedStore, setSelectedStore] = useState(null);
   const [linkedVisit, setLinkedVisit] = useState(null);
+  const [selectedOrder, setSelectedOrder] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [isOnline, setIsOnline] = useState(true);
 
@@ -84,6 +86,12 @@ export default function App() {
     setSelectedStore(store);
     setLinkedVisit(visit);
     setActiveTab('order');
+  };
+
+  const handleStartPayment = (store, order = null) => {
+    setSelectedStore(store);
+    setSelectedOrder(order);
+    setActiveTab('payment');
   };
 
   // If not authenticated, render dedicated LoginScreen
@@ -162,6 +170,7 @@ export default function App() {
             staff={staff}
             onNavigateToCheckin={handleStartCheckin}
             onNavigateToOrder={handleStartOrder}
+            onNavigateToPayment={handleStartPayment}
           />
         )}
         {activeTab === 'checkin' && (
@@ -179,6 +188,16 @@ export default function App() {
             staff={staff}
             onBack={() => setActiveTab('routes')}
             onComplete={() => setActiveTab('sync')}
+            onNavigateToPayment={handleStartPayment}
+          />
+        )}
+        {activeTab === 'payment' && (
+          <PaymentScreen
+            selectedStore={selectedStore}
+            selectedOrder={selectedOrder}
+            staff={staff}
+            onBack={() => setActiveTab('routes')}
+            onComplete={() => setActiveTab('routes')}
           />
         )}
         {activeTab === 'sync' && <SyncCenterScreen />}
@@ -213,6 +232,16 @@ export default function App() {
           <ShoppingBag size={20} color={activeTab === 'order' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'order' && styles.navTextActive]}>
             Order
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.navItem, activeTab === 'payment' && styles.navItemActive]}
+          onPress={() => handleStartPayment(selectedStore, null)}
+        >
+          <Banknote size={20} color={activeTab === 'payment' ? '#0284c7' : '#64748b'} />
+          <Text style={[styles.navText, activeTab === 'payment' && styles.navTextActive]}>
+            Tagihan
           </Text>
         </TouchableOpacity>
 
