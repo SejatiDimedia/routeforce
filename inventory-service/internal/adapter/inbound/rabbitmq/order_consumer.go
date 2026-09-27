@@ -7,16 +7,17 @@ import (
 	"log"
 	"time"
 
-	amqp "github.com/rabbitmq/amqp091-go"
 	"routeforce/inventory-service/internal/application"
+
+	amqp "github.com/rabbitmq/amqp091-go"
 )
 
 type OrderConsumer struct {
-	url           string
-	exchange      string
-	queueName     string
-	bindingKeys   []string
-	notifService  *application.WarehouseNotificationService
+	url          string
+	exchange     string
+	queueName    string
+	bindingKeys  []string
+	notifService *application.WarehouseNotificationService
 }
 
 func NewOrderConsumer(
@@ -65,6 +66,13 @@ func (c *OrderConsumer) Start(ctx context.Context) {
 	}
 }
 
+// consumeLoop mengatur antrian RabbitMQ dan mendengarkan pesan masuk
+// Tugas Anda:
+// 1. Declare Queue durable: ch.QueueDeclare(c.queueName, true, false, false, false, nil)
+// 2. Bind Queue ke Exchange untuk setiap binding key: ch.QueueBind(q.Name, key, c.exchange, false, nil)
+// 3. Set QoS prefetch (10): ch.Qos(10, 0, false)
+// 4. Mulai konsumsi pesan: msgs, err := ch.ConsumeWithContext(ctx, q.Name, "", false, false, false, false, nil)
+// 5. Loop channel msgs dan panggil c.handleMessage(msg)
 func (c *OrderConsumer) consumeLoop(ctx context.Context) error {
 	conn, err := amqp.Dial(c.url)
 	if err != nil {
@@ -92,20 +100,19 @@ func (c *OrderConsumer) consumeLoop(ctx context.Context) error {
 		return fmt.Errorf("declare exchange failed: %w", err)
 	}
 
-	// 2. Declare durable queue
 	q, err := ch.QueueDeclare(
 		c.queueName,
-		true,  // durable
-		false, // delete when unused
-		false, // exclusive
-		false, // no-wait
-		nil,   // arguments
+		true,
+		false,
+		false,
+		false,
+		nil,
 	)
+
 	if err != nil {
 		return fmt.Errorf("declare queue failed: %w", err)
 	}
 
-	// 3. Bind queue to exchange with binding keys
 	for _, key := range c.bindingKeys {
 		err = ch.QueueBind(
 			q.Name,
@@ -114,12 +121,12 @@ func (c *OrderConsumer) consumeLoop(ctx context.Context) error {
 			false,
 			nil,
 		)
+
 		if err != nil {
 			return fmt.Errorf("bind queue %s to %s with key %s failed: %w", q.Name, c.exchange, key, err)
 		}
 	}
 
-	// Set QoS prefetch to 10
 	if err := ch.Qos(10, 0, false); err != nil {
 		return fmt.Errorf("set qos failed: %w", err)
 	}
@@ -127,45 +134,52 @@ func (c *OrderConsumer) consumeLoop(ctx context.Context) error {
 	msgs, err := ch.ConsumeWithContext(
 		ctx,
 		q.Name,
-		"",    // consumer tag (auto-generated)
-		false, // auto-ack (false = explicit ack)
-		false, // exclusive
-		false, // no-local
-		false, // no-wait
+		"",
+		false,
+		false,
+		false,
+		false,
 		nil,
 	)
+
 	if err != nil {
 		return fmt.Errorf("start consume failed: %w", err)
 	}
-
-	log.Printf("[OrderConsumer] Listening for order events on queue '%s' (keys: %v)", q.Name, c.bindingKeys)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
+
 		case msg, ok := <-msgs:
 			if !ok {
-				return fmt.Errorf("message channel closed")
+				return fmt.Errorf("channel closed")
 			}
-
 			c.handleMessage(msg)
 		}
 	}
 }
 
+// handleMessage mengekstrak payload event dan memberikan konfirmasi (ACK) ke RabbitMQ
+// Tugas Anda:
+// 1. Pastikan selalu mengirim ACK dengan defer msg.Ack(false)
+// 2. Parse JSON payload: json.Unmarshal(msg.Body, &payload)
+// 3. Ambil orderID dan eventType (msg.RoutingKey)
+// 4. Teruskan ke c.notifService.AddNotification(eventType, orderID, payload)
 func (c *OrderConsumer) handleMessage(msg amqp.Delivery) {
+	// A. Kirim konfirmasi (ACK) ke RabbitMQ agar pesan dihapus dari antrian
 	defer func() {
-		// Acknowledge the message
 		_ = msg.Ack(false)
 	}()
 
+	// B. Unmarshal isi payload JSON
 	var payload map[string]interface{}
 	if err := json.Unmarshal(msg.Body, &payload); err != nil {
 		log.Printf("[OrderConsumer] Error decoding JSON payload: %v", err)
 		return
 	}
 
+	// C. Ekstrak data dan teruskan ke notification service / database
 	orderID, _ := payload["order_id"].(string)
 	eventType := msg.RoutingKey
 
