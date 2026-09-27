@@ -527,6 +527,7 @@ export default function App() {
           {activeTab === 'orders' && (
             <OrderApprovalTable
               orders={orders}
+              stores={stores}
               onApprove={handleApproveOrder}
               approvingId={approvingId}
               onCollectPayment={handleCollectPayment}

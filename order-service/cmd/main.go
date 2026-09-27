@@ -101,8 +101,13 @@ func main() {
 
 	// Application Use Cases
 	createOrderUseCase := application.NewCreateOrderUseCase(orderRepo, productRepo)
-	getOrderUseCase := application.NewGetOrderUseCase(orderRepo, productRepo)
-	listOrdersUseCase := application.NewListOrdersUseCase(orderRepo).WithProductRepo(productRepo)
+	getOrderUseCase := application.NewGetOrderUseCase(orderRepo, productRepo).
+		WithStoreRepo(storeRepo).
+		WithStaffRepo(staffRepo)
+	listOrdersUseCase := application.NewListOrdersUseCase(orderRepo).
+		WithProductRepo(productRepo).
+		WithStoreRepo(storeRepo).
+		WithStaffRepo(staffRepo)
 	updateOrderUseCase := application.NewUpdateOrderUseCase(orderRepo, productRepo, productRepo)
 	cancelOrderUseCase := application.NewCancelOrderUseCase(orderRepo)
 	listProductsUseCase := application.NewListProductsUseCase(productRepo)

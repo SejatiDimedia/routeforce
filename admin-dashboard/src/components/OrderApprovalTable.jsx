@@ -18,6 +18,7 @@ import { formatCurrency } from '../services/dashboardLogic.js';
 
 export default function OrderApprovalTable({
   orders = [],
+  stores = [],
   onApprove,
   approvingId,
   onCollectPayment,
@@ -47,7 +48,9 @@ export default function OrderApprovalTable({
     if (search.trim()) {
       const q = search.toLowerCase();
       const matchId = ord.id?.toLowerCase().includes(q);
-      const matchStore = (ord.store_name || ord.store_id || '').toLowerCase().includes(q);
+      const storeObj = stores.find((s) => s.id === ord.store_id);
+      const storeName = ord.store_name || storeObj?.name || '';
+      const matchStore = (storeName || ord.store_id || '').toLowerCase().includes(q);
       const matchChannel = (ord.channel || '').toLowerCase().includes(q);
       if (!matchId && !matchStore && !matchChannel) return false;
     }
@@ -241,7 +244,9 @@ export default function OrderApprovalTable({
                 const formattedDate = ord.created_at
                   ? new Date(ord.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
                   : '-';
-                const storeDisplay = ord.store_name || (ord.store_id === 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33' ? 'Toko Berkah Jaya' : 'Toko Mandiri Sejahtera');
+                const storeObj = stores.find((s) => s.id === ord.store_id);
+                const storeDisplay = ord.store_name || storeObj?.name || ord.store_id;
+                const storeAddress = storeObj?.address || 'Bandung, West Java';
 
                 return (
                   <React.Fragment key={ord.id}>
@@ -278,7 +283,12 @@ export default function OrderApprovalTable({
                       {/* Store */}
                       <td style={{ padding: '1rem 1.25rem' }}>
                         <div style={{ fontWeight: '700', color: '#0f172a' }}>{storeDisplay}</div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Bandung, West Java</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{storeAddress}</div>
+                        {ord.sales_rep_name && (
+                          <div style={{ fontSize: '0.72rem', color: '#0284c7', marginTop: '2px', fontWeight: '500' }}>
+                            Rep: {ord.sales_rep_name}
+                          </div>
+                        )}
                       </td>
 
                       {/* Channel */}

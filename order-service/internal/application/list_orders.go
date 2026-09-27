@@ -29,7 +29,9 @@ type OrderItemSummary struct {
 type OrderSummaryOutput struct {
 	ID              string             `json:"id"`
 	StoreID         string             `json:"store_id"`
+	StoreName       string             `json:"store_name,omitempty"`
 	SalesRepID      *string            `json:"sales_rep_id,omitempty"`
+	SalesRepName    string             `json:"sales_rep_name,omitempty"`
 	VisitID         *string            `json:"visit_id,omitempty"`
 	Channel         string             `json:"channel"`
 	Status          string             `json:"status"`
@@ -45,6 +47,8 @@ type OrderSummaryOutput struct {
 type ListOrdersUseCase struct {
 	orderRepo   domain.OrderRepository
 	productRepo domain.ProductRepository
+	storeRepo   domain.StoreRepository
+	staffRepo   domain.StaffRepository
 }
 
 func NewListOrdersUseCase(orderRepo domain.OrderRepository) *ListOrdersUseCase {
@@ -53,6 +57,16 @@ func NewListOrdersUseCase(orderRepo domain.OrderRepository) *ListOrdersUseCase {
 
 func (uc *ListOrdersUseCase) WithProductRepo(productRepo domain.ProductRepository) *ListOrdersUseCase {
 	uc.productRepo = productRepo
+	return uc
+}
+
+func (uc *ListOrdersUseCase) WithStoreRepo(storeRepo domain.StoreRepository) *ListOrdersUseCase {
+	uc.storeRepo = storeRepo
+	return uc
+}
+
+func (uc *ListOrdersUseCase) WithStaffRepo(staffRepo domain.StaffRepository) *ListOrdersUseCase {
+	uc.staffRepo = staffRepo
 	return uc
 }
 
@@ -85,8 +99,33 @@ func (uc *ListOrdersUseCase) Execute(ctx context.Context, filter ListOrdersFilte
 		}
 	}
 
+	// Cache store names if storeRepo is configured
+	var storeMap map[string]*domain.Store
+	if uc.storeRepo != nil {
+		if stores, err := uc.storeRepo.FindAll(ctx); err == nil {
+			storeMap = make(map[string]*domain.Store, len(stores))
+			for _, s := range stores {
+				storeMap[s.ID] = s
+			}
+		}
+	}
+
 	result := make([]OrderSummaryOutput, 0, len(orders))
 	for _, o := range orders {
+		storeName := ""
+		if storeMap != nil {
+			if st, ok := storeMap[o.StoreID]; ok {
+				storeName = st.Name
+			}
+		}
+
+		salesRepName := ""
+		if o.SalesRepID != nil && *o.SalesRepID != "" && uc.staffRepo != nil {
+			if staff, err := uc.staffRepo.FindByID(ctx, *o.SalesRepID); err == nil && staff != nil {
+				salesRepName = staff.Name
+			}
+		}
+
 		items := make([]OrderItemSummary, 0, len(o.Items))
 		for _, item := range o.Items {
 			it := OrderItemSummary{
@@ -109,7 +148,9 @@ func (uc *ListOrdersUseCase) Execute(ctx context.Context, filter ListOrdersFilte
 		result = append(result, OrderSummaryOutput{
 			ID:              o.ID,
 			StoreID:         o.StoreID,
+			StoreName:       storeName,
 			SalesRepID:      o.SalesRepID,
+			SalesRepName:    salesRepName,
 			VisitID:         o.VisitID,
 			Channel:         string(o.Channel),
 			Status:          string(o.Status),
