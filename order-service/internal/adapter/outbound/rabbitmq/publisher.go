@@ -35,6 +35,13 @@ func NewRabbitMQPublisher(url, exchange string) (*RabbitMQPublisher, error) {
 	return p, nil
 }
 
+// connect menginisialisasi koneksi AMQP dan mendeklarasikan Exchange
+// Tugas Anda:
+//  1. Dial koneksi ke RabbitMQ: conn, err := amqp.Dial(p.url)
+//  2. Buka Channel virtual: ch, err := conn.Channel()
+//  3. Deklarasikan Exchange tipe "topic" yang durable:
+//     ch.ExchangeDeclare(p.exchange, "topic", true, false, false, false, nil)
+//  4. Simpan ke struct: p.conn = conn, p.ch = ch
 func (p *RabbitMQPublisher) connect() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -47,27 +54,28 @@ func (p *RabbitMQPublisher) connect() error {
 	ch, err := conn.Channel()
 	if err != nil {
 		_ = conn.Close()
-		return fmt.Errorf("failed to open rabbitmq channel: %w", err)
+		return fmt.Errorf("failed to open rabbitMQ channel: %w", err)
 	}
 
-	// Declare topic exchange
 	err = ch.ExchangeDeclare(
-		p.exchange, // name
-		"topic",    // type
-		true,       // durable
-		false,      // auto-deleted
-		false,      // internal
-		false,      // no-wait
-		nil,        // arguments
+		p.exchange,
+		"topic",
+		true,
+		false,
+		false,
+		false,
+		nil,
 	)
+
 	if err != nil {
 		_ = ch.Close()
 		_ = conn.Close()
-		return fmt.Errorf("failed to declare exchange %s: %w", p.exchange, err)
+		return fmt.Errorf("failed to declare exchange %s : %w", p.exchange, err)
 	}
 
 	p.conn = conn
 	p.ch = ch
+
 	return nil
 }
 
@@ -107,10 +115,21 @@ func (p *RabbitMQPublisher) ensureChannel() (*amqp.Channel, error) {
 	return p.ch, nil
 }
 
+// Publish mengirim pesan event ke Exchange dengan Routing Key tertentu
+// Tugas Anda:
+// 1. Dapatkan channel yang sehat: ch, err := p.ensureChannel()
+// 2. Siapkan struct amqp.Publishing:
+//   - ContentType: "application/json"
+//   - DeliveryMode: amqp.Persistent (agar pesan tidak hilang jika broker restart)
+//   - Timestamp: time.Now().UTC()
+//   - Body: payload
+//
+// 3. Panggil ch.PublishWithContext(ctx, exchange, routingKey, false, false, msg)
 func (p *RabbitMQPublisher) Publish(ctx context.Context, exchange, routingKey string, payload []byte) error {
 	ch, err := p.ensureChannel()
 	if err != nil {
 		return fmt.Errorf("failed to obtain rabbitmq channel: %w", err)
+
 	}
 
 	if exchange == "" {
@@ -128,10 +147,11 @@ func (p *RabbitMQPublisher) Publish(ctx context.Context, exchange, routingKey st
 		ctx,
 		exchange,
 		routingKey,
-		false, // mandatory
-		false, // immediate
+		false,
+		false,
 		msg,
 	)
+
 	if err != nil {
 		return fmt.Errorf("failed to publish message to exchange %s (routingKey: %s): %w", exchange, routingKey, err)
 	}
