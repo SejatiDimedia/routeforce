@@ -69,7 +69,7 @@ export default function WarehouseView() {
               Gudang Utama Bandung Timur
             </h3>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-              Terhubung langsung ke <code>inventory-service</code> via gRPC & Redis Atomic Reservation Lock
+              Pusat distribusi logistik terpadu untuk wilayah Bandung dan sekitarnya
             </p>
           </div>
         </div>
@@ -90,7 +90,7 @@ export default function WarehouseView() {
             }}
           >
             <ShieldCheck size={14} />
-            <span>Redis TTL: 30 Menit</span>
+            <span>Batas Reservasi: 30 Menit</span>
           </div>
 
           <div
@@ -108,7 +108,7 @@ export default function WarehouseView() {
             }}
           >
             <RefreshCw size={13} />
-            <span>RabbitMQ Outbox Sync</span>
+            <span>Sinkronisasi Logistik Otomatis</span>
           </div>
         </div>
       </div>

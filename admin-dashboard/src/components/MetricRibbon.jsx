@@ -187,7 +187,7 @@ export default function MetricRibbon({ summary, onFilterPending }) {
             Gudang Utama Bandung
           </div>
           <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: '600' }}>
-            ● Redis Lock Aktif (TTL 30m)
+            ● Proteksi Alokasi Aktif (30m)
           </div>
         </div>
       </div>

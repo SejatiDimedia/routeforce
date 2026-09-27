@@ -380,7 +380,7 @@ export default function OrderApprovalTable({ orders = [], onApprove, approvingId
                                   Rincian SKU & Snapshot Harga ({ord.items ? ord.items.length : 0} Item)
                                 </h4>
                                 <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
-                                  Stok ter-reservasi di Gudang Utama Bandung Timur via Redis Atomic Lock.
+                                  Stok teralokasi dan diamankan di Gudang Utama Bandung Timur.
                                 </div>
                               </div>
 

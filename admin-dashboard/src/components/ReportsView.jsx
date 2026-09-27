@@ -51,7 +51,7 @@ export default function ReportsView({ reports = [] }) {
             }}
           >
             <Award size={14} />
-            <span>Katalog MongoDB</span>
+            <span>Katalog Master Produk</span>
           </div>
         </div>
 
@@ -157,10 +157,10 @@ export default function ReportsView({ reports = [] }) {
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#0f172a' }}>
-              Performa Penjualan Antar Wilayah (MongoDB Read-Model)
+              Performa Penjualan Antar Wilayah
             </h3>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
-              Perbandingan omset, total transaksi, dan Store Visit Coverage antar wilayah distribusi
+              Perbandingan omset, total transaksi, dan cakupan kunjungan toko antar wilayah distribusi
             </p>
           </div>
           <div

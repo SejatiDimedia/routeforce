@@ -93,7 +93,7 @@ export default function CheckinScreen({ selectedStore, onBack, onComplete }) {
           <View style={{ flex: 1 }}>
             <Text style={styles.successTitle}>Check-in Berhasil Dicatat!</Text>
             <Text style={styles.successDesc}>
-              Tersimpan di SQLite lokal ({currentULID}). Menunggu store-and-forward sync ke server.
+              Tersimpan di perangkat ({currentULID}). Siap disinkronkan ke server pusat saat online.
             </Text>
           </View>
         </View>

@@ -60,8 +60,8 @@ export default function SyncCenterScreen() {
             </View>
             <Text style={styles.modeDesc}>
               {isOnline
-                ? 'Transaksi otomatis disinkronkan ke order-service & reservasi stok gudang'
-                : 'Transaksi tersimpan aman di SQLite lokal offline perangkat'}
+                ? 'Transaksi otomatis disinkronkan ke server pusat & reservasi stok gudang'
+                : 'Transaksi tersimpan aman di penyimpanan lokal offline perangkat'}
             </Text>
           </View>
 
@@ -162,7 +162,7 @@ export default function SyncCenterScreen() {
       <View style={styles.queueSection}>
         <View style={styles.sectionHeader}>
           <Database size={18} color="#0284c7" />
-          <Text style={styles.sectionTitle}>Antrean SQLite Lokal</Text>
+          <Text style={styles.sectionTitle}>Antrean Data Lokal (Offline)</Text>
         </View>
 
         {queue.length === 0 ? (

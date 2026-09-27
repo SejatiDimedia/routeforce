@@ -88,7 +88,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, onBack, onComp
 
       <View style={styles.header}>
         <Text style={styles.title}>Entri Order (Offline-First)</Text>
-        <Text style={styles.subtitle}>Order tersimpan di SQLite lokal perangkat dengan ULID unik</Text>
+        <Text style={styles.subtitle}>Order tersimpan aman di perangkat dan siap disinkronkan ke server</Text>
       </View>
 
       <View style={styles.metaCard}>
@@ -97,7 +97,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, onBack, onComp
           <Text style={styles.metaValue}>{store?.name}</Text>
         </View>
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Order ULID (Klien):</Text>
+          <Text style={styles.metaLabel}>ID Referensi Pesanan:</Text>
           <Text style={styles.ulidText}>{orderULID}</Text>
         </View>
         {linkedVisit && (

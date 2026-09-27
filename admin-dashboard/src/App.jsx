@@ -463,7 +463,7 @@ export default function App() {
             }}
           >
             <BarChart2 size={17} />
-            <span>Laporan Wilayah & Produk (MongoDB)</span>
+            <span>Laporan Wilayah & Produk</span>
           </button>
 
           <button
