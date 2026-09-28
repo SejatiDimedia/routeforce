@@ -20,6 +20,7 @@ import (
 	orderv1 "routeforce/order-service/gen/proto/order/v1"
 	grpcadapter "routeforce/order-service/internal/adapter/inbound/grpc"
 	httpadapter "routeforce/order-service/internal/adapter/inbound/http"
+	aiadapter "routeforce/order-service/internal/adapter/outbound/ai"
 	inventoryadapter "routeforce/order-service/internal/adapter/outbound/inventory"
 	jwtadapter "routeforce/order-service/internal/adapter/outbound/jwt"
 	postgresadapter "routeforce/order-service/internal/adapter/outbound/postgres"
@@ -122,6 +123,17 @@ func main() {
 		createOrderUseCase.WithInventory(storeRepo, warehouseRepo, inventoryClient)
 		cancelOrderUseCase.WithInventory(inventoryClient)
 		log.Printf("[OrderService] Connected to InventoryService at %s", inventoryAddr)
+	}
+
+	// Connect to AI Service via gRPC
+	aiAddr := getEnv("AI_GRPC_ADDR", "localhost:50053")
+	aiClient, err := aiadapter.NewAiGrpcClient(aiAddr)
+	if err != nil {
+		log.Printf("[OrderService] Warning: failed to connect to ai-service at %s: %v", aiAddr, err)
+	} else {
+		defer aiClient.Close()
+		createOrderUseCase.WithAI(aiClient)
+		log.Printf("[OrderService] Connected to AIService at %s", aiAddr)
 	}
 
 	// Transactional Outbox Pattern & Background Publisher Worker

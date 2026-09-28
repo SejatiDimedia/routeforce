@@ -45,6 +45,7 @@ type CreateOrderUseCase struct {
 	storeRepo       domain.StoreRepository
 	warehouseRepo   domain.WarehouseRepository
 	inventoryClient domain.InventoryServiceClient
+	aiClient        domain.CreditRiskEvaluator
 }
 
 func NewCreateOrderUseCase(
@@ -55,6 +56,11 @@ func NewCreateOrderUseCase(
 		orderRepo:     orderRepo,
 		priceProvider: priceProvider,
 	}
+}
+
+func (uc *CreateOrderUseCase) WithAI(aiClient domain.CreditRiskEvaluator) *CreateOrderUseCase {
+	uc.aiClient = aiClient
+	return uc
 }
 
 func (uc *CreateOrderUseCase) WithInventory(
@@ -116,6 +122,19 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 	} else {
 		// In Phase 0 (without reservation lock), orders default to confirmed
 		order.Confirm()
+	}
+
+	// In Phase 10: Evaluate store credit risk via Python AI Service (gRPC)
+	if uc.aiClient != nil && order.TotalAmount > 0 {
+		assessment, err := uc.aiClient.EvaluateCreditRisk(ctx, order.StoreID, order.TotalAmount)
+		if err == nil && assessment != nil {
+			if assessment.Decision == "FORCE_COD" {
+				return nil, fmt.Errorf("%w: %s", domain.ErrCreditRiskRejected, assessment.Reasoning)
+			}
+			if assessment.Decision == "SUPERVISOR_APPROVAL_REQUIRED" {
+				order.Status = domain.OrderStatusPending
+			}
+		}
 	}
 
 	// In Phase 4: Reserve stock with TTL if inventory service is connected

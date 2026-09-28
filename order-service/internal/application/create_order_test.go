@@ -440,3 +440,138 @@ func TestCancelOrder_WithInventoryRelease(t *testing.T) {
 	}
 }
 
+// MockCreditRiskEvaluator implements domain.CreditRiskEvaluator for unit testing.
+type MockCreditRiskEvaluator struct {
+	EvaluateFunc func(ctx context.Context, storeID string, amount float64) (*domain.CreditRiskAssessment, error)
+	Called       bool
+}
+
+func (m *MockCreditRiskEvaluator) EvaluateCreditRisk(ctx context.Context, storeID string, amount float64) (*domain.CreditRiskAssessment, error) {
+	m.Called = true
+	if m.EvaluateFunc != nil {
+		return m.EvaluateFunc(ctx, storeID, amount)
+	}
+	return &domain.CreditRiskAssessment{
+		StoreID:   storeID,
+		RiskScore: 90.0,
+		RiskTier:  "LOW",
+		Decision:  "APPROVE",
+		Reasoning: "Good credit standing",
+	}, nil
+}
+
+func TestCreateOrder_WithAICreditRisk_Approve(t *testing.T) {
+	mockOrderRepo := &MockOrderRepository{}
+	mockPriceProvider := &MockPriceProvider{
+		GetPriceFunc: func(ctx context.Context, productID string) (float64, error) {
+			return 15000, nil
+		},
+	}
+	mockAI := &MockCreditRiskEvaluator{
+		EvaluateFunc: func(ctx context.Context, storeID string, amount float64) (*domain.CreditRiskAssessment, error) {
+			return &domain.CreditRiskAssessment{
+				StoreID:   storeID,
+				RiskScore: 88.0,
+				RiskTier:  "LOW",
+				Decision:  "APPROVE",
+				Reasoning: "Healthy credit utilization",
+			}, nil
+		},
+	}
+
+	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI)
+
+	salesRepID := "rep-1"
+	out, err := uc.Execute(context.Background(), application.CreateOrderInput{
+		StoreID:    "store-1",
+		SalesRepID: &salesRepID,
+		Channel:    "field_visit",
+		Items:      []application.CreateOrderItemInput{{ProductID: "prod-1", Qty: 2}},
+	})
+
+	if err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+	if !mockAI.Called {
+		t.Fatal("expected AI credit risk evaluation to be called")
+	}
+	if out.TotalAmount != 30000 {
+		t.Errorf("expected total amount 30000, got %f", out.TotalAmount)
+	}
+}
+
+func TestCreateOrder_WithAICreditRisk_ForceCOD_Rejects(t *testing.T) {
+	mockOrderRepo := &MockOrderRepository{}
+	mockPriceProvider := &MockPriceProvider{
+		GetPriceFunc: func(ctx context.Context, productID string) (float64, error) {
+			return 50000, nil
+		},
+	}
+	mockAI := &MockCreditRiskEvaluator{
+		EvaluateFunc: func(ctx context.Context, storeID string, amount float64) (*domain.CreditRiskAssessment, error) {
+			return &domain.CreditRiskAssessment{
+				StoreID:   storeID,
+				RiskScore: 35.0,
+				RiskTier:  "HIGH",
+				Decision:  "FORCE_COD",
+				Reasoning: "Store has multiple overdue invoices",
+			}, nil
+		},
+	}
+
+	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI)
+
+	salesRepID := "rep-1"
+	_, err := uc.Execute(context.Background(), application.CreateOrderInput{
+		StoreID:    "store-delinquent",
+		SalesRepID: &salesRepID,
+		Channel:    "field_visit",
+		Items:      []application.CreateOrderItemInput{{ProductID: "prod-1", Qty: 4}},
+	})
+
+	if !errors.Is(err, domain.ErrCreditRiskRejected) {
+		t.Fatalf("expected ErrCreditRiskRejected, got %v", err)
+	}
+	if mockOrderRepo.SavedOrder != nil {
+		t.Fatal("order should NOT be saved when AI rejects credit terms")
+	}
+}
+
+func TestCreateOrder_WithAICreditRisk_SupervisorReview_PendingStatus(t *testing.T) {
+	mockOrderRepo := &MockOrderRepository{}
+	mockPriceProvider := &MockPriceProvider{
+		GetPriceFunc: func(ctx context.Context, productID string) (float64, error) {
+			return 25000, nil
+		},
+	}
+	mockAI := &MockCreditRiskEvaluator{
+		EvaluateFunc: func(ctx context.Context, storeID string, amount float64) (*domain.CreditRiskAssessment, error) {
+			return &domain.CreditRiskAssessment{
+				StoreID:   storeID,
+				RiskScore: 62.0,
+				RiskTier:  "MEDIUM",
+				Decision:  "SUPERVISOR_APPROVAL_REQUIRED",
+				Reasoning: "Near credit limit threshold",
+			}, nil
+		},
+	}
+
+	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI)
+
+	salesRepID := "rep-1"
+	out, err := uc.Execute(context.Background(), application.CreateOrderInput{
+		StoreID:    "store-borderline",
+		SalesRepID: &salesRepID,
+		Channel:    "field_visit",
+		Items:      []application.CreateOrderItemInput{{ProductID: "prod-1", Qty: 2}},
+	})
+
+	if err != nil {
+		t.Fatalf("expected nil error, got %v", err)
+	}
+	if out.Status != string(domain.OrderStatusPending) {
+		t.Errorf("expected pending status for supervisor review, got %s", out.Status)
+	}
+}
+
+

@@ -148,3 +148,22 @@ type PaymentRepository interface {
 	SumCollectedAmountByOrderID(ctx context.Context, orderID string) (float64, error)
 }
 
+// CreditRiskAssessment represents the AI-evaluated credit risk evaluation result.
+type CreditRiskAssessment struct {
+	StoreID              string
+	RiskScore            float64
+	RiskTier             string // "LOW", "MEDIUM", "HIGH"
+	Decision             string // "APPROVE", "SUPERVISOR_APPROVAL_REQUIRED", "FORCE_COD"
+	CreditLimit          float64
+	CurrentBalance       float64
+	RemainingCredit      float64
+	OverdueInvoicesCount int32
+	MaxDaysPastDue       float64
+	Reasoning            string
+}
+
+// CreditRiskEvaluator defines the outbound port to evaluate B2B store credit risk via AI Service.
+type CreditRiskEvaluator interface {
+	EvaluateCreditRisk(ctx context.Context, storeID string, orderAmount float64) (*CreditRiskAssessment, error)
+}
+

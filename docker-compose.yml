@@ -119,6 +119,7 @@ services:
       REDIS_ADDR: redis:6379
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       INVENTORY_GRPC_ADDR: inventory-service:50052
+      AI_GRPC_ADDR: ai-service:50053
       MONGODB_URI: mongodb://mongodb:27017
       OTEL_EXPORTER_OTLP_ENDPOINT: jaeger:4317
       OTEL_SERVICE_NAME: order-service
@@ -139,6 +140,30 @@ services:
         condition: service_healthy
       inventory-service:
         condition: service_started
+      ai-service:
+        condition: service_started
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: routeforce-ai-service
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      GRPC_PORT: 50053
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/routeforce?sslmode=disable
+      OTEL_EXPORTER_OTLP_ENDPOINT: jaeger:4317
+      OTEL_SERVICE_NAME: ai-service
+      OTEL_ENABLED: "true"
+    ports:
+      - "50053:50053"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      jaeger:
+        condition: service_healthy
+
 
 volumes:
   postgres_data:
