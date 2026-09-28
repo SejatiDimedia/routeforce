@@ -168,11 +168,17 @@ func main() {
 	deleteProductUseCase := application.NewDeleteProductUseCase(productRepo)
 	manageStockUseCase := application.NewManageStockUseCase(warehouseRepo, productRepo)
 
+	createTerritoryUseCase := application.NewCreateTerritoryUseCase(territoryRepo)
+	updateTerritoryUseCase := application.NewUpdateTerritoryUseCase(territoryRepo)
+	deleteTerritoryUseCase := application.NewDeleteTerritoryUseCase(territoryRepo)
+	listTerritoriesUseCase := application.NewListTerritoriesUseCase(territoryRepo)
+
 	// Inbound Adapters
 	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
-	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, deleteStoreUseCase, storeRepo, territoryRepo, staffRepo)
+	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, deleteStoreUseCase, storeRepo, territoryRepo, staffRepo).
+		WithTerritoryUseCases(createTerritoryUseCase, updateTerritoryUseCase, deleteTerritoryUseCase, listTerritoriesUseCase)
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
 		WithApproveOrder(approveOrderUseCase)
@@ -247,6 +253,7 @@ func main() {
 	httpMux.Handle("/api/v1/stores", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStores))))
 	httpMux.Handle("/api/v1/stores/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStores))))
 	httpMux.Handle("/api/v1/territories", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleTerritories))))
+	httpMux.Handle("/api/v1/territories/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleTerritories))))
 	httpMux.Handle("/api/v1/staff", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStaff))))
 
 	// 5. Protected Routes Today (Sales Rep only)

@@ -531,6 +531,19 @@ func (r *TerritoryPostgresRepository) FindByID(ctx context.Context, id string) (
 	return &t, nil
 }
 
+func (r *TerritoryPostgresRepository) FindByName(ctx context.Context, name string) (*domain.Territory, error) {
+	query := `SELECT id, name, created_at FROM territory WHERE LOWER(TRIM(name)) = LOWER(TRIM($1));`
+	var t domain.Territory
+	err := r.db.QueryRowContext(ctx, query, name).Scan(&t.ID, &t.Name, &t.CreatedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, domain.ErrTerritoryNotFound
+		}
+		return nil, fmt.Errorf("failed to query territory by name: %w", err)
+	}
+	return &t, nil
+}
+
 func (r *TerritoryPostgresRepository) FindAll(ctx context.Context) ([]*domain.Territory, error) {
 	query := `SELECT id, name, created_at FROM territory ORDER BY name ASC;`
 	rows, err := r.db.QueryContext(ctx, query)
@@ -550,6 +563,46 @@ func (r *TerritoryPostgresRepository) FindAll(ctx context.Context) ([]*domain.Te
 	return territories, nil
 }
 
+func (r *TerritoryPostgresRepository) FindAllWithStats(ctx context.Context) ([]*domain.TerritoryWithStats, error) {
+	query := `
+		SELECT 
+			t.id, 
+			t.name, 
+			t.created_at,
+			COUNT(DISTINCT CASE WHEN s.is_active = TRUE THEN s.id END) as total_stores,
+			COUNT(DISTINCT CASE WHEN st.role = 'sales_rep' THEN st.id END) as total_sales_reps,
+			COUNT(DISTINCT w.id) as total_warehouses
+		FROM territory t
+		LEFT JOIN store s ON s.territory_id = t.id
+		LEFT JOIN staff st ON st.territory_id = t.id
+		LEFT JOIN warehouse w ON w.territory_id = t.id
+		GROUP BY t.id, t.name, t.created_at
+		ORDER BY t.name ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query territories with stats: %w", err)
+	}
+	defer rows.Close()
+
+	results := make([]*domain.TerritoryWithStats, 0)
+	for rows.Next() {
+		var item domain.TerritoryWithStats
+		if err := rows.Scan(
+			&item.ID,
+			&item.Name,
+			&item.CreatedAt,
+			&item.TotalStores,
+			&item.TotalSalesReps,
+			&item.TotalWarehouses,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan territory with stats: %w", err)
+		}
+		results = append(results, &item)
+	}
+	return results, nil
+}
+
 func (r *TerritoryPostgresRepository) Save(ctx context.Context, territory *domain.Territory) error {
 	query := `
 		INSERT INTO territory (id, name, created_at)
@@ -558,4 +611,52 @@ func (r *TerritoryPostgresRepository) Save(ctx context.Context, territory *domai
 	`
 	_, err := r.db.ExecContext(ctx, query, territory.ID, territory.Name, territory.CreatedAt)
 	return err
+}
+
+func (r *TerritoryPostgresRepository) Delete(ctx context.Context, id string) error {
+	// 1. Ensure territory exists
+	_, err := r.FindByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	// 2. Check foreign key usages (store, staff, warehouse)
+	var storeCount int
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM store WHERE territory_id = $1`, id).Scan(&storeCount)
+	if err != nil {
+		return fmt.Errorf("failed to check store territory constraints: %w", err)
+	}
+	if storeCount > 0 {
+		return fmt.Errorf("cannot delete territory: %d store(s) are assigned to it", storeCount)
+	}
+
+	var staffCount int
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM staff WHERE territory_id = $1`, id).Scan(&staffCount)
+	if err != nil {
+		return fmt.Errorf("failed to check staff territory constraints: %w", err)
+	}
+	if staffCount > 0 {
+		return fmt.Errorf("cannot delete territory: %d staff member(s) are assigned to it", staffCount)
+	}
+
+	var warehouseCount int
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM warehouse WHERE territory_id = $1`, id).Scan(&warehouseCount)
+	if err != nil {
+		return fmt.Errorf("failed to check warehouse territory constraints: %w", err)
+	}
+	if warehouseCount > 0 {
+		return fmt.Errorf("cannot delete territory: %d warehouse(s) are assigned to it", warehouseCount)
+	}
+
+	// 3. Delete safely
+	res, err := r.db.ExecContext(ctx, `DELETE FROM territory WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete territory: %w", err)
+	}
+	rowsAffected, _ := res.RowsAffected()
+	if rowsAffected == 0 {
+		return domain.ErrTerritoryNotFound
+	}
+
+	return nil
 }

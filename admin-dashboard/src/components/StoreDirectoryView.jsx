@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Store, MapPin, CheckCircle, Clock, Plus, Edit3, Trash2, X, Search, SlidersHorizontal, AlertCircle, Save } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
 import { getTerritories, getStaff, createStore, updateStore, deleteStore } from '../services/api.js';
+import TerritoryManagementModal from './TerritoryManagementModal.jsx';
 
 export default function StoreDirectoryView({ stores = [], token = '', onRefresh = () => {}, showToast = () => {} }) {
   // Master data for dropdowns
@@ -18,6 +19,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isTerritoryModalOpen, setIsTerritoryModalOpen] = useState(false);
   const [editingStore, setEditingStore] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -38,31 +40,25 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
     longitude: 107.6191,
   });
 
+  // Reusable master data fetcher
+  const loadMasterData = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [terrs, reps] = await Promise.all([
+        getTerritories(token).catch(() => []),
+        getStaff(token, 'sales_rep').catch(() => []),
+      ]);
+      setTerritories(Array.isArray(terrs) ? terrs : []);
+      setSalesReps(Array.isArray(reps) ? reps : []);
+    } catch (err) {
+      console.warn('Failed to load store master data:', err);
+    }
+  }, [token]);
+
   // Fetch territories and sales reps when token is available
   useEffect(() => {
-    if (!token) return;
-    let isMounted = true;
-
-    async function loadMasterData() {
-      try {
-        const [terrs, reps] = await Promise.all([
-          getTerritories(token).catch(() => []),
-          getStaff(token, 'sales_rep').catch(() => []),
-        ]);
-        if (isMounted) {
-          setTerritories(terrs);
-          setSalesReps(reps);
-        }
-      } catch (err) {
-        console.warn('Failed to load store master data:', err);
-      }
-    }
-
     loadMasterData();
-    return () => {
-      isMounted = false;
-    };
-  }, [token]);
+  }, [loadMasterData]);
 
   // Normalized stores list
   const normalizedStores = useMemo(() => {
@@ -295,26 +291,52 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
           </p>
         </div>
 
-        <button
-          onClick={handleOpenCreateModal}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.4rem',
-            padding: '0.55rem 1rem',
-            backgroundColor: '#0284c7',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '8px',
-            fontWeight: '600',
-            fontSize: '0.85rem',
-            cursor: 'pointer',
-            boxShadow: '0 1px 2px rgba(2, 132, 199, 0.2)',
-          }}
-        >
-          <Plus size={16} />
-          <span>Register New Store</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setIsTerritoryModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.55rem 0.95rem',
+              backgroundColor: '#f8fafc',
+              color: '#0f172a',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              fontWeight: '600',
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <MapPin size={16} color="#0284c7" />
+            <span>Manage Territories</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenCreateModal}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.55rem 1rem',
+              backgroundColor: '#0284c7',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontWeight: '600',
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              boxShadow: '0 1px 2px rgba(2, 132, 199, 0.2)',
+            }}
+          >
+            <Plus size={16} />
+            <span>Register New Store</span>
+          </button>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -1370,6 +1392,18 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
           </div>
         </div>
       )}
+
+      {/* Territory Management Modal */}
+      <TerritoryManagementModal
+        isOpen={isTerritoryModalOpen}
+        onClose={() => setIsTerritoryModalOpen(false)}
+        token={token}
+        showToast={showToast}
+        onTerritoriesUpdated={async () => {
+          await loadMasterData();
+          await onRefresh();
+        }}
+      />
     </div>
   );
 }

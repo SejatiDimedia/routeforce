@@ -7,14 +7,25 @@ import (
 )
 
 var (
-	ErrEmptyTerritoryName = errors.New("territory name cannot be empty")
-	ErrTerritoryNotFound  = errors.New("territory not found")
+	ErrEmptyTerritoryName     = errors.New("territory name cannot be empty")
+	ErrTerritoryNotFound      = errors.New("territory not found")
+	ErrTerritoryInUse         = errors.New("cannot delete territory: active stores, staff, or warehouses are assigned to it")
+	ErrDuplicateTerritoryName = errors.New("territory with this name already exists")
 )
 
 type Territory struct {
-	ID        string
-	Name      string
-	CreatedAt time.Time
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type TerritoryWithStats struct {
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	CreatedAt       time.Time `json:"created_at"`
+	TotalStores     int       `json:"total_stores"`
+	TotalSalesReps  int       `json:"total_sales_reps"`
+	TotalWarehouses int       `json:"total_warehouses"`
 }
 
 func NewTerritory(id, name string) (*Territory, error) {
@@ -37,4 +48,13 @@ func NewTerritory(id, name string) (*Territory, error) {
 		Name:      cleanName,
 		CreatedAt: time.Now().UTC(),
 	}, nil
+}
+
+func (t *Territory) Rename(name string) error {
+	cleanName := strings.TrimSpace(name)
+	if cleanName == "" {
+		return ErrEmptyTerritoryName
+	}
+	t.Name = cleanName
+	return nil
 }

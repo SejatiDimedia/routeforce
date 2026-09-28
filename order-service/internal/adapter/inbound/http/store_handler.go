@@ -11,13 +11,17 @@ import (
 )
 
 type StoreHandler struct {
-	createStoreUseCase *application.CreateStoreUseCase
-	updateStoreUseCase *application.UpdateStoreUseCase
-	assignStoreUseCase *application.AssignStoreUseCase
-	deleteStoreUseCase *application.DeleteStoreUseCase
-	storeRepo          domain.StoreRepository
-	territoryRepo      domain.TerritoryRepository
-	staffRepo          domain.StaffRepository
+	createStoreUseCase     *application.CreateStoreUseCase
+	updateStoreUseCase     *application.UpdateStoreUseCase
+	assignStoreUseCase     *application.AssignStoreUseCase
+	deleteStoreUseCase     *application.DeleteStoreUseCase
+	createTerritoryUseCase *application.CreateTerritoryUseCase
+	updateTerritoryUseCase *application.UpdateTerritoryUseCase
+	deleteTerritoryUseCase *application.DeleteTerritoryUseCase
+	listTerritoriesUseCase *application.ListTerritoriesUseCase
+	storeRepo              domain.StoreRepository
+	territoryRepo          domain.TerritoryRepository
+	staffRepo              domain.StaffRepository
 }
 
 func NewStoreHandler(
@@ -38,6 +42,19 @@ func NewStoreHandler(
 		territoryRepo:      territoryRepo,
 		staffRepo:          staffRepo,
 	}
+}
+
+func (h *StoreHandler) WithTerritoryUseCases(
+	createUC *application.CreateTerritoryUseCase,
+	updateUC *application.UpdateTerritoryUseCase,
+	deleteUC *application.DeleteTerritoryUseCase,
+	listUC *application.ListTerritoriesUseCase,
+) *StoreHandler {
+	h.createTerritoryUseCase = createUC
+	h.updateTerritoryUseCase = updateUC
+	h.deleteTerritoryUseCase = deleteUC
+	h.listTerritoriesUseCase = listUC
+	return h
 }
 
 type CreateStoreRequestBody struct {
@@ -224,20 +241,149 @@ func (h *StoreHandler) HandleStores(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// HandleTerritories handles GET /api/v1/territories
+type TerritoryRequestBody struct {
+	Name string `json:"name"`
+}
+
+// HandleTerritories handles:
+// - GET    /api/v1/territories (?stats=true)
+// - POST   /api/v1/territories
+// - PUT    /api/v1/territories/{id}
+// - DELETE /api/v1/territories/{id}
 func (h *StoreHandler) HandleTerritories(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/territories"), "/")
+
+	if path == "" {
+		switch r.Method {
+		case http.MethodGet:
+			statsParam := r.URL.Query().Get("stats")
+			if statsParam == "true" && h.listTerritoriesUseCase != nil {
+				territoriesWithStats, err := h.listTerritoriesUseCase.ListWithStats(r.Context())
+				if err != nil {
+					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories with stats: " + err.Error()})
+					return
+				}
+				respondJSON(w, http.StatusOK, territoriesWithStats)
+				return
+			}
+
+			if h.listTerritoriesUseCase != nil {
+				territories, err := h.listTerritoriesUseCase.ListAll(r.Context())
+				if err != nil {
+					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories: " + err.Error()})
+					return
+				}
+				respondJSON(w, http.StatusOK, territories)
+				return
+			}
+
+			// Fallback directly to repo
+			territories, err := h.territoryRepo.FindAll(r.Context())
+			if err != nil {
+				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories: " + err.Error()})
+				return
+			}
+			respondJSON(w, http.StatusOK, territories)
+			return
+
+		case http.MethodPost:
+			if h.createTerritoryUseCase == nil {
+				respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "territory creation not configured"})
+				return
+			}
+
+			var req TerritoryRequestBody
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload: " + err.Error()})
+				return
+			}
+
+			territory, err := h.createTerritoryUseCase.Execute(r.Context(), req.Name)
+			if err != nil {
+				switch {
+				case errors.Is(err, domain.ErrEmptyTerritoryName):
+					respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				case errors.Is(err, domain.ErrDuplicateTerritoryName):
+					respondJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+				default:
+					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+				}
+				return
+			}
+
+			respondJSON(w, http.StatusCreated, territory)
+			return
+
+		default:
+			respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+			return
+		}
+	}
+
+	// Path operations: /api/v1/territories/{id}
+	parts := strings.Split(path, "/")
+	territoryID := parts[0]
+
+	switch r.Method {
+	case http.MethodPut:
+		if h.updateTerritoryUseCase == nil {
+			respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "territory update not configured"})
+			return
+		}
+
+		var req TerritoryRequestBody
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload: " + err.Error()})
+			return
+		}
+
+		updatedTerritory, err := h.updateTerritoryUseCase.Execute(r.Context(), territoryID, req.Name)
+		if err != nil {
+			switch {
+			case errors.Is(err, domain.ErrEmptyTerritoryName):
+				respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			case errors.Is(err, domain.ErrTerritoryNotFound):
+				respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			case errors.Is(err, domain.ErrDuplicateTerritoryName):
+				respondJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			default:
+				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			}
+			return
+		}
+
+		respondJSON(w, http.StatusOK, updatedTerritory)
+		return
+
+	case http.MethodDelete:
+		if h.deleteTerritoryUseCase == nil {
+			respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "territory deletion not configured"})
+			return
+		}
+
+		err := h.deleteTerritoryUseCase.Execute(r.Context(), territoryID)
+		if err != nil {
+			switch {
+			case errors.Is(err, domain.ErrTerritoryNotFound):
+				respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			case errors.Is(err, domain.ErrTerritoryInUse) || strings.Contains(err.Error(), "cannot delete territory"):
+				respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			default:
+				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			}
+			return
+		}
+
+		respondJSON(w, http.StatusOK, map[string]string{
+			"status": "deleted",
+			"id":     territoryID,
+		})
+		return
+
+	default:
 		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
 	}
-
-	territories, err := h.territoryRepo.FindAll(r.Context())
-	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories: " + err.Error()})
-		return
-	}
-
-	respondJSON(w, http.StatusOK, territories)
 }
 
 type StaffDTO struct {

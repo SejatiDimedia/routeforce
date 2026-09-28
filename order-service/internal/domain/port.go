@@ -59,8 +59,11 @@ type StoreRepository interface {
 // TerritoryRepository defines the outbound port for territory data access.
 type TerritoryRepository interface {
 	FindByID(ctx context.Context, id string) (*Territory, error)
+	FindByName(ctx context.Context, name string) (*Territory, error)
 	FindAll(ctx context.Context) ([]*Territory, error)
+	FindAllWithStats(ctx context.Context) ([]*TerritoryWithStats, error)
 	Save(ctx context.Context, territory *Territory) error
+	Delete(ctx context.Context, id string) error
 }
 
 // VisitRepository defines the outbound port for visit persistence and retrieval.

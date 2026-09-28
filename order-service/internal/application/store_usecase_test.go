@@ -10,9 +10,12 @@ import (
 )
 
 type MockTerritoryRepository struct {
-	FindByIDFunc func(ctx context.Context, id string) (*domain.Territory, error)
-	FindAllFunc  func(ctx context.Context) ([]*domain.Territory, error)
-	SaveFunc     func(ctx context.Context, territory *domain.Territory) error
+	FindByIDFunc         func(ctx context.Context, id string) (*domain.Territory, error)
+	FindByNameFunc       func(ctx context.Context, name string) (*domain.Territory, error)
+	FindAllFunc          func(ctx context.Context) ([]*domain.Territory, error)
+	FindAllWithStatsFunc func(ctx context.Context) ([]*domain.TerritoryWithStats, error)
+	SaveFunc             func(ctx context.Context, territory *domain.Territory) error
+	DeleteFunc           func(ctx context.Context, id string) error
 }
 
 func (m *MockTerritoryRepository) FindByID(ctx context.Context, id string) (*domain.Territory, error) {
@@ -22,6 +25,13 @@ func (m *MockTerritoryRepository) FindByID(ctx context.Context, id string) (*dom
 	return &domain.Territory{ID: id, Name: "Mock Territory"}, nil
 }
 
+func (m *MockTerritoryRepository) FindByName(ctx context.Context, name string) (*domain.Territory, error) {
+	if m.FindByNameFunc != nil {
+		return m.FindByNameFunc(ctx, name)
+	}
+	return nil, domain.ErrTerritoryNotFound
+}
+
 func (m *MockTerritoryRepository) FindAll(ctx context.Context) ([]*domain.Territory, error) {
 	if m.FindAllFunc != nil {
 		return m.FindAllFunc(ctx)
@@ -29,9 +39,23 @@ func (m *MockTerritoryRepository) FindAll(ctx context.Context) ([]*domain.Territ
 	return nil, nil
 }
 
+func (m *MockTerritoryRepository) FindAllWithStats(ctx context.Context) ([]*domain.TerritoryWithStats, error) {
+	if m.FindAllWithStatsFunc != nil {
+		return m.FindAllWithStatsFunc(ctx)
+	}
+	return nil, nil
+}
+
 func (m *MockTerritoryRepository) Save(ctx context.Context, territory *domain.Territory) error {
 	if m.SaveFunc != nil {
 		return m.SaveFunc(ctx, territory)
+	}
+	return nil
+}
+
+func (m *MockTerritoryRepository) Delete(ctx context.Context, id string) error {
+	if m.DeleteFunc != nil {
+		return m.DeleteFunc(ctx, id)
 	}
 	return nil
 }

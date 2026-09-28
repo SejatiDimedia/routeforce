@@ -149,6 +149,69 @@ export async function getTerritories(token) {
   return resp.json();
 }
 
+export async function getTerritoriesWithStats(token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/territories?stats=true`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch territories with statistics');
+  }
+  return resp.json();
+}
+
+export async function createTerritory(data, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/territories`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+
+  const resJson = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(resJson.error || 'Failed to create territory');
+  }
+  return resJson;
+}
+
+export async function updateTerritory(id, data, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/territories/${id}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+
+  const resJson = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(resJson.error || 'Failed to update territory');
+  }
+  return resJson;
+}
+
+export async function deleteTerritory(id, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/territories/${id}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const resJson = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(resJson.error || 'Failed to delete territory');
+  }
+  return resJson;
+}
+
 export async function getStaff(token, role = 'sales_rep') {
   const query = role ? `?role=${encodeURIComponent(role)}` : '';
   const resp = await fetch(`${API_BASE_URL}/api/v1/staff${query}`, {
