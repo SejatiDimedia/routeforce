@@ -111,12 +111,50 @@ func (r *ProductPostgresRepository) FindAllActive(ctx context.Context) ([]*domai
 	return products, nil
 }
 
+// FindAll returns all products in the master catalog, including inactive ones.
+func (r *ProductPostgresRepository) FindAll(ctx context.Context) ([]*domain.Product, error) {
+	query := `
+		SELECT id, sku, name, base_price, category, is_active
+		FROM product
+		ORDER BY name ASC;
+	`
+
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query all products: %w", err)
+	}
+	defer rows.Close()
+
+	var products []*domain.Product
+	for rows.Next() {
+		var p domain.Product
+		if err := rows.Scan(
+			&p.ID,
+			&p.SKU,
+			&p.Name,
+			&p.BasePrice,
+			&p.Category,
+			&p.IsActive,
+		); err != nil {
+			return nil, fmt.Errorf("failed to scan product row: %w", err)
+		}
+		products = append(products, &p)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error during products iteration: %w", err)
+	}
+
+	return products, nil
+}
+
 // Save inserts or updates a product record.
 func (r *ProductPostgresRepository) Save(ctx context.Context, product *domain.Product) error {
 	query := `
 		INSERT INTO product (id, sku, name, base_price, category, is_active)
 		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (id) DO UPDATE SET
+			sku = EXCLUDED.sku,
 			name = EXCLUDED.name,
 			base_price = EXCLUDED.base_price,
 			category = EXCLUDED.category,

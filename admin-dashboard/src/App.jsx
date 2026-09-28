@@ -5,9 +5,10 @@ import OrderApprovalTable from './components/OrderApprovalTable.jsx';
 import ReportsView from './components/ReportsView.jsx';
 import StoreDirectoryView from './components/StoreDirectoryView.jsx';
 import WarehouseView from './components/WarehouseView.jsx';
+import ProductCatalogView from './components/ProductCatalogView.jsx';
 import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
 import { calculateKPISummary } from './services/dashboardLogic.js';
-import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, ArrowRight } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, ArrowRight } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -489,6 +490,26 @@ export default function App() {
           </button>
 
           <button
+            onClick={() => setActiveTab('products')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'products' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'products' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <Package size={17} />
+            <span>Product Catalog</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('warehouse')}
             style={{
               padding: '0.65rem 1rem',
@@ -533,8 +554,18 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'products' && (
+            <ProductCatalogView
+              token={token}
+              showToast={showToast}
+            />
+          )}
+
           {activeTab === 'warehouse' && (
-            <WarehouseView />
+            <WarehouseView
+              token={token}
+              showToast={showToast}
+            />
           )}
         </div>
       </main>

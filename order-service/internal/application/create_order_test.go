@@ -305,6 +305,26 @@ func (m *MockWarehouseRepoForOrder) FindIDByTerritoryID(ctx context.Context, ter
 	return "", domain.ErrWarehouseNotFound
 }
 
+func (m *MockWarehouseRepoForOrder) FindAll(ctx context.Context) ([]*domain.Warehouse, error) {
+	return nil, nil
+}
+
+func (m *MockWarehouseRepoForOrder) FindByID(ctx context.Context, id string) (*domain.Warehouse, error) {
+	return nil, nil
+}
+
+func (m *MockWarehouseRepoForOrder) ListWarehouseStocks(ctx context.Context, warehouseID string) ([]*domain.WarehouseStockItem, error) {
+	return nil, nil
+}
+
+func (m *MockWarehouseRepoForOrder) AdjustStock(ctx context.Context, warehouseID, productID string, deltaQty float64, mutationType, notes string) (*domain.WarehouseStockItem, error) {
+	return nil, nil
+}
+
+func (m *MockWarehouseRepoForOrder) EnsureProductStockEntries(ctx context.Context, productID string) error {
+	return nil
+}
+
 type MockInventoryServiceClient struct {
 	ReserveCalled bool
 	ReleaseCalled bool

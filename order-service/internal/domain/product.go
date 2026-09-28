@@ -54,3 +54,26 @@ func NewProduct(id, sku, name, category string, basePrice float64) (*Product, er
 		IsActive:  true,
 	}, nil
 }
+
+// Update updates product information including SKU, Name, Category, BasePrice, and IsActive status.
+func (p *Product) Update(sku, name, category string, basePrice float64, isActive bool) error {
+	trimmedSKU := strings.TrimSpace(sku)
+	trimmedName := strings.TrimSpace(name)
+	if trimmedSKU == "" {
+		return ErrEmptyProductSKU
+	}
+	if trimmedName == "" {
+		return ErrEmptyProductName
+	}
+	if basePrice < 0 {
+		return ErrInvalidBasePrice
+	}
+
+	p.SKU = trimmedSKU
+	p.Name = trimmedName
+	p.Category = strings.TrimSpace(category)
+	p.BasePrice = basePrice
+	p.IsActive = isActive
+	return nil
+}
+

@@ -162,6 +162,10 @@ func main() {
 	checkoutVisitUseCase := application.NewCheckoutVisitUseCase(visitRepo)
 	getVisitsUseCase := application.NewGetVisitsUseCase(visitRepo)
 
+	createProductUseCase := application.NewCreateProductUseCase(productRepo, warehouseRepo)
+	updateProductUseCase := application.NewUpdateProductUseCase(productRepo)
+	manageStockUseCase := application.NewManageStockUseCase(warehouseRepo, productRepo)
+
 	// Inbound Adapters
 	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
@@ -170,7 +174,8 @@ func main() {
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
 		WithApproveOrder(approveOrderUseCase)
-	productHandler := httpadapter.NewProductHandler(listProductsUseCase)
+	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, productRepo)
+	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
 
 	// Conflict Repository & Sync Batch Use Case (Fase 6)
 	conflictRepo := postgresadapter.NewConflictRepository(db)
@@ -251,10 +256,15 @@ func main() {
 	httpMux.Handle("/api/v1/visits/today", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleGetTodayVisits))))
 	httpMux.Handle("/api/v1/visits/", authMiddleware(http.HandlerFunc(visitHandler.HandleVisitRoute)))
 
-	// 7. Protected Product & Order routes (Fase 3)
-	httpMux.Handle("/api/v1/products", authMiddleware(http.HandlerFunc(productHandler.HandleListProducts)))
+	// 7. Protected Product & Order routes (Fase 3 & Master Data)
+	httpMux.Handle("/api/v1/products", authMiddleware(http.HandlerFunc(productHandler.HandleProducts)))
+	httpMux.Handle("/api/v1/products/", authMiddleware(http.HandlerFunc(productHandler.HandleProducts)))
 	httpMux.Handle("/api/v1/orders", authMiddleware(http.HandlerFunc(orderHandler.HandleOrders)))
 	httpMux.Handle("/api/v1/orders/", authMiddleware(http.HandlerFunc(orderHandler.HandleOrderRoute)))
+
+	// Protected Warehouse & Stock Management routes (Supervisor & Owner)
+	httpMux.Handle("/api/v1/warehouses", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(warehouseHandler.HandleWarehouses))))
+	httpMux.Handle("/api/v1/warehouses/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(warehouseHandler.HandleWarehouses))))
 
 	// 8. Protected Batch Sync route (Fase 6)
 	syncGuard := httpadapter.RequireRole(domain.RoleSalesRep, domain.RoleSupervisor, domain.RoleOwner)

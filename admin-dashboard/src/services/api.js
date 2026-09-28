@@ -198,6 +198,105 @@ export async function updateStore(storeId, updateData, token) {
   return data;
 }
 
+export async function getProducts(token, all = false) {
+  const query = all ? '?all=true' : '';
+  const resp = await fetch(`${API_BASE_URL}/api/v1/products${query}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch products');
+  }
+  return resp.json();
+}
+
+export async function createProduct(productData, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/products`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(productData),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to create product');
+  }
+  return data;
+}
+
+export async function updateProduct(productId, updateData, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/products/${encodeURIComponent(productId)}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(updateData),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to update product');
+  }
+  return data;
+}
+
+export async function getWarehouses(token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/warehouses`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch warehouses');
+  }
+  return resp.json();
+}
+
+export async function getWarehouseStocks(warehouseId, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/warehouses/${encodeURIComponent(warehouseId)}/stocks`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch warehouse stocks');
+  }
+  return resp.json();
+}
+
+export async function adjustWarehouseStock(warehouseId, { productId, deltaQty, type, reason }, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/warehouses/${encodeURIComponent(warehouseId)}/stocks/adjust`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      product_id: productId,
+      delta_qty: Number(deltaQty),
+      type: type || 'in',
+      reason: reason || '',
+    }),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to adjust warehouse stock');
+  }
+  return data;
+}
+
 export async function collectPayment({ orderId, amount, method, idempotencyKey }, token) {
   const resp = await fetch(`${API_BASE_URL}/api/v1/payments/collect`, {
     method: 'POST',

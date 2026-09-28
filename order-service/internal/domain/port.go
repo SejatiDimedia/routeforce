@@ -28,6 +28,7 @@ type ProductRepository interface {
 	FindByID(ctx context.Context, id string) (*Product, error)
 	FindBySKU(ctx context.Context, sku string) (*Product, error)
 	FindAllActive(ctx context.Context) ([]*Product, error)
+	FindAll(ctx context.Context) ([]*Product, error)
 	Save(ctx context.Context, product *Product) error
 }
 
@@ -83,9 +84,14 @@ type TokenProvider interface {
 	ValidateToken(tokenString string) (*TokenClaims, error)
 }
 
-// WarehouseRepository defines the outbound port for warehouse lookup.
+// WarehouseRepository defines the outbound port for warehouse lookup and inventory management.
 type WarehouseRepository interface {
 	FindIDByTerritoryID(ctx context.Context, territoryID string) (string, error)
+	FindAll(ctx context.Context) ([]*Warehouse, error)
+	FindByID(ctx context.Context, id string) (*Warehouse, error)
+	ListWarehouseStocks(ctx context.Context, warehouseID string) ([]*WarehouseStockItem, error)
+	AdjustStock(ctx context.Context, warehouseID, productID string, deltaQty float64, mutationType, notes string) (*WarehouseStockItem, error)
+	EnsureProductStockEntries(ctx context.Context, productID string) error
 }
 
 // InventoryStockItem defines item to reserve in inventory-service.

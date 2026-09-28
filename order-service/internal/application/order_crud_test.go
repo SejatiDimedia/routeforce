@@ -102,6 +102,14 @@ func (m *mockProductRepository) FindAllActive(ctx context.Context) ([]*domain.Pr
 	return active, nil
 }
 
+func (m *mockProductRepository) FindAll(ctx context.Context) ([]*domain.Product, error) {
+	var list []*domain.Product
+	for _, p := range m.products {
+		list = append(list, p)
+	}
+	return list, nil
+}
+
 func (m *mockProductRepository) Save(ctx context.Context, product *domain.Product) error {
 	m.products[product.ID] = product
 	return nil
