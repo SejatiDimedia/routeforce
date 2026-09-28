@@ -859,17 +859,21 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                   Credit Limit (IDR)
                 </label>
                 <input
-                  type="number"
-                  min="0"
-                  step="500000"
-                  value={formData.credit_limit}
-                  onChange={(e) => setFormData({ ...formData, credit_limit: Number(e.target.value) })}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={formData.credit_limit ? formatNumber(formData.credit_limit) : ''}
+                  onChange={(e) => {
+                    const clean = e.target.value.replace(/[^0-9]/g, '');
+                    setFormData({ ...formData, credit_limit: clean ? parseInt(clean, 10) : 0 });
+                  }}
                   style={{
                     width: '100%',
                     padding: '0.55rem 0.75rem',
                     borderRadius: '6px',
                     border: '1px solid #cbd5e1',
                     fontSize: '0.85rem',
+                    fontWeight: '600',
                     boxSizing: 'border-box',
                   }}
                 />
@@ -1052,11 +1056,14 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                   </span>
                 </div>
                 <input
-                  type="number"
-                  min="0"
-                  step="500000"
-                  value={formData.credit_limit}
-                  onChange={(e) => setFormData({ ...formData, credit_limit: Number(e.target.value) })}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={formData.credit_limit ? formatNumber(formData.credit_limit) : ''}
+                  onChange={(e) => {
+                    const clean = e.target.value.replace(/[^0-9]/g, '');
+                    setFormData({ ...formData, credit_limit: clean ? parseInt(clean, 10) : 0 });
+                  }}
                   style={{
                     width: '100%',
                     padding: '0.55rem 0.75rem',

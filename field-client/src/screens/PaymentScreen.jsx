@@ -17,7 +17,7 @@ import {
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
-import { formatCurrency, formatNumber } from '../lib/formatters.js';
+import { formatCurrency, formatNumber, parseFormattedNumber } from '../lib/formatters.js';
 
 export default function PaymentScreen({
   selectedStore,
@@ -83,12 +83,12 @@ export default function PaymentScreen({
       } else {
         setSelectedOrderId(freshOrder.id);
         const remaining = freshOrder.remaining_amount != null ? freshOrder.remaining_amount : freshOrder.total_amount;
-        setAmount(String(remaining || ''));
+        setAmount(remaining ? formatNumber(remaining) : '');
       }
     } else if (billable.length > 0) {
       setSelectedOrderId(billable[0].id);
       const remaining = billable[0].remaining_amount != null ? billable[0].remaining_amount : billable[0].total_amount;
-      setAmount(String(remaining || ''));
+      setAmount(remaining ? formatNumber(remaining) : '');
     } else {
       setSelectedOrderId('');
       setAmount('');
@@ -111,18 +111,29 @@ export default function PaymentScreen({
     const found = storeOrders.find((o) => o.id === ordId);
     if (found) {
       const remaining = found.remaining_amount != null ? found.remaining_amount : found.total_amount;
-      setAmount(String(remaining || ''));
+      setAmount(remaining ? formatNumber(remaining) : '');
     }
   };
 
-  const handleQuickAmount = (type) => {
-    if (type === 'full') {
-      setAmount(String(orderRemaining || 100000));
-    } else if (type === 'half') {
-      setAmount(String(Math.round((orderRemaining || 100000) / 2)));
-    } else {
-      setAmount(String(type));
+  const handleAmountChange = (text) => {
+    const cleanDigits = text.replace(/[^0-9]/g, '');
+    if (!cleanDigits) {
+      setAmount('');
+      return;
     }
+    setAmount(formatNumber(cleanDigits));
+  };
+
+  const handleQuickAmount = (type) => {
+    let rawVal = 0;
+    if (type === 'full') {
+      rawVal = orderRemaining || 100000;
+    } else if (type === 'half') {
+      rawVal = Math.round((orderRemaining || 100000) / 2);
+    } else {
+      rawVal = Number(type);
+    }
+    setAmount(formatNumber(rawVal));
   };
 
   const handleSubmit = async () => {
@@ -138,7 +149,7 @@ export default function PaymentScreen({
       return;
     }
 
-    const numAmount = Number(amount);
+    const numAmount = parseFormattedNumber(amount);
     if (!numAmount || numAmount <= 0) {
       setError('Payment amount must be greater than Rp 0');
       return;
@@ -536,7 +547,7 @@ export default function PaymentScreen({
                   const found = storeOrders.find((o) => o.id === text.trim());
                   if (found) {
                     const remaining = found.remaining_amount != null ? found.remaining_amount : found.total_amount;
-                    setAmount(String(remaining || ''));
+                    setAmount(remaining ? formatNumber(remaining) : '');
                   }
                 }}
                 placeholderTextColor="#94a3b8"
@@ -559,13 +570,13 @@ export default function PaymentScreen({
               keyboardType="numeric"
               placeholder="0"
               value={amount}
-              onChangeText={setAmount}
+              onChangeText={handleAmountChange}
               placeholderTextColor="#94a3b8"
             />
-            {amount && !isNaN(Number(amount)) && Number(amount) > 0 ? (
+            {amount && parseFormattedNumber(amount) > 0 ? (
               <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Text style={{ fontSize: 12, color: '#0284c7', fontWeight: '700' }}>
-                  Nominal: {formatCurrency(amount)}
+                  Nominal: {formatCurrency(parseFormattedNumber(amount))}
                 </Text>
               </View>
             ) : null}

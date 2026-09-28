@@ -790,12 +790,15 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                     Base Price (IDR) *
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     required
-                    min="0"
-                    step="500"
-                    value={formData.base_price}
-                    onChange={(e) => setFormData({ ...formData, base_price: Number(e.target.value) })}
+                    placeholder="0"
+                    value={formData.base_price ? formatNumber(formData.base_price) : ''}
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/[^0-9]/g, '');
+                      setFormData({ ...formData, base_price: clean ? parseInt(clean, 10) : 0 });
+                    }}
                     style={{
                       width: '100%',
                       padding: '0.55rem 0.75rem',
@@ -977,12 +980,15 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                     Base Price (IDR) *
                   </label>
                   <input
-                    type="number"
+                    type="text"
+                    inputMode="numeric"
                     required
-                    min="0"
-                    step="500"
-                    value={formData.base_price}
-                    onChange={(e) => setFormData({ ...formData, base_price: Number(e.target.value) })}
+                    placeholder="0"
+                    value={formData.base_price ? formatNumber(formData.base_price) : ''}
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/[^0-9]/g, '');
+                      setFormData({ ...formData, base_price: clean ? parseInt(clean, 10) : 0 });
+                    }}
                     style={{
                       width: '100%',
                       padding: '0.55rem 0.75rem',
