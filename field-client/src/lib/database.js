@@ -211,6 +211,81 @@ class OfflineDatabase {
     return newVisit;
   }
 
+  checkoutVisit(visitId, checkoutTime) {
+    const visits = this._getItem('visits') || [];
+    const visitIndex = visits.findIndex((v) => v.id === visitId);
+    if (visitIndex === -1) return null;
+
+    const time = checkoutTime || new Date().toISOString();
+    const updatedVisit = {
+      ...visits[visitIndex],
+      checkout_at_client: time,
+      status: 'pending_sync',
+      updated_at: new Date().toISOString(),
+    };
+    visits[visitIndex] = updatedVisit;
+    this._setItem('visits', visits);
+
+    // Update existing pending queued visit payload or enqueue sync
+    const queue = this._getItem('sync_queue') || [];
+    const existingQueueItem = queue.find(
+      (q) => q.entity_type === 'visit' && q.entity_id === visitId && q.status === 'pending'
+    );
+    if (existingQueueItem) {
+      existingQueueItem.payload.checkout_at_client = time;
+      this._setItem('sync_queue', queue);
+    } else {
+      this.enqueueSync('visit', updatedVisit.id, {
+        local_id: updatedVisit.id,
+        store_id: updatedVisit.store_id,
+        checkin_at_client: updatedVisit.checkin_at_client,
+        checkin_lat: updatedVisit.checkin_lat,
+        checkin_lng: updatedVisit.checkin_lng,
+        checkout_at_client: time,
+      });
+    }
+
+    return updatedVisit;
+  }
+
+  getActiveVisit(salesRepId, storeId) {
+    const visits = this._getItem('visits') || [];
+    return visits.find(
+      (v) =>
+        (!salesRepId || v.sales_rep_id === salesRepId) &&
+        (!storeId || v.store_id === storeId) &&
+        !v.checkout_at_client
+    );
+  }
+
+  syncVisits(serverVisits) {
+    if (!Array.isArray(serverVisits)) return this.getVisits();
+    const localVisits = this._getItem('visits') || [];
+    const visitMap = new Map();
+    localVisits.forEach((v) => visitMap.set(v.id, v));
+
+    for (const sv of serverVisits) {
+      const existing = visitMap.get(sv.id);
+      if (existing) {
+        visitMap.set(sv.id, {
+          ...sv,
+          ...existing,
+          checkout_at_client: existing.checkout_at_client || sv.checkout_at_client || null,
+          status: existing.status === 'pending_sync' ? 'pending_sync' : 'synced',
+        });
+      } else {
+        visitMap.set(sv.id, {
+          ...sv,
+          status: 'synced',
+        });
+      }
+    }
+
+    const merged = Array.from(visitMap.values());
+    this._setItem('visits', merged);
+    return merged;
+  }
+
   getVisits() {
     return this._getItem('visits') || [];
   }

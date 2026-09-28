@@ -1,20 +1,31 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { MapPin, Navigation, ShoppingCart, CheckCircle, Clock, Banknote } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { MapPin, Navigation, ShoppingCart, CheckCircle, CheckCircle2, Clock, Banknote, X, Check } from 'lucide-react';
 import { db } from '../lib/database.js';
-import { formatCurrency } from '../lib/formatters.js';
+import { syncManager } from '../lib/syncManager.js';
+import { formatCurrency, formatNumber } from '../lib/formatters.js';
 
 export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOrder, onNavigateToPayment }) {
   const [stores, setStores] = useState([]);
   const [visits, setVisits] = useState([]);
+  const [confirmModal, setConfirmModal] = useState({ isOpen: false, store: null, visit: null });
+  const [actionLoading, setActionLoading] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
 
-  useEffect(() => {
+  const loadData = useCallback(() => {
     setStores(db.getStores(staff?.id));
     setVisits(db.getVisits());
+  }, [staff?.id]);
 
-    // Sync latest routes from server if online and token is available
+  useEffect(() => {
+    loadData();
+
+    // Sync latest routes & visits from server if online and token is available
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rf_field_token') : null;
     if (token) {
+      syncManager.setAuthToken(token);
+
+      // Fetch routes
       fetch('/api/v1/routes/today', {
         headers: { Authorization: `Bearer ${token}` },
       })
@@ -28,97 +39,269 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
         .catch((err) => {
           console.warn('Could not sync routes from server, using offline cache:', err);
         });
+
+      // Fetch today's visits from server to ensure checkin/checkout sync state
+      fetch('/api/v1/visits/today', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((todayVisits) => {
+          if (Array.isArray(todayVisits)) {
+            db.syncVisits(todayVisits);
+            setVisits(db.getVisits());
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not sync visits from server:', err);
+        });
     }
-  }, [staff?.id]);
+
+    // Subscribe to syncManager updates
+    const unsubscribe = syncManager.subscribe(() => {
+      setVisits(db.getVisits());
+    });
+    return () => unsubscribe();
+  }, [staff?.id, loadData]);
 
   const getStoreVisitStatus = (storeId) => {
-    const visit = visits.find((v) => v.store_id === storeId);
-    if (!visit) return null;
-    return visit;
+    const storeVisits = visits.filter((v) => v.store_id === storeId);
+    if (storeVisits.length === 0) return null;
+    return storeVisits[0];
   };
 
+  const handleOpenCheckoutConfirm = (store, visit) => {
+    setConfirmModal({
+      isOpen: true,
+      store,
+      visit,
+    });
+  };
+
+  const handleConfirmCheckout = async () => {
+    if (!confirmModal.visit) return;
+    setActionLoading(true);
+
+    try {
+      const time = new Date().toISOString();
+      await syncManager.checkoutVisitDirect(confirmModal.visit.id, time);
+
+      // Refresh local view
+      setVisits(db.getVisits());
+      const storeName = confirmModal.store?.name || 'Toko';
+      setToastMessage(`Kunjungan ${storeName} berhasil diselesaikan!`);
+      setTimeout(() => setToastMessage(null), 3200);
+    } catch (err) {
+      console.error('Failed to checkout visit:', err);
+    } finally {
+      setActionLoading(false);
+      setConfirmModal({ isOpen: false, store: null, visit: null });
+    }
+  };
+
+  // Compute summary stats
+  const totalStores = stores.length;
+  let completedCount = 0;
+  let inProgressCount = 0;
+  let pendingCount = 0;
+
+  stores.forEach((s) => {
+    const v = getStoreVisitStatus(s.id);
+    if (v && v.checkout_at_client) {
+      completedCount++;
+    } else if (v) {
+      inProgressCount++;
+    } else {
+      pendingCount++;
+    }
+  });
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Today's Store Route</Text>
-        <Text style={styles.subtitle}>
-          {stores.length} store{stores.length !== 1 ? 's' : ''} scheduled for visit • {staff?.territory_name || 'Bandung Territory'}
-        </Text>
-      </View>
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={styles.contentContainer}>
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>Today's Store Route</Text>
+          <Text style={styles.subtitle}>
+            {totalStores} store{totalStores !== 1 ? 's' : ''} scheduled for visit • {staff?.territory_name || 'Bandung Territory'}
+          </Text>
+        </View>
 
-      <View style={styles.list}>
-        {stores.map((store, index) => {
-          const visit = getStoreVisitStatus(store.id);
-          const isVisited = !!visit;
+        {/* Route Progress Stats Ribbon */}
+        <View style={styles.ribbonContainer}>
+          <View style={styles.ribbonItem}>
+            <Text style={styles.ribbonLabel}>Target Outlet</Text>
+            <Text style={styles.ribbonValue}>{formatNumber(totalStores)}</Text>
+          </View>
+          <View style={styles.ribbonDivider} />
+          <View style={styles.ribbonItem}>
+            <Text style={[styles.ribbonLabel, { color: '#059669' }]}>Selesai</Text>
+            <Text style={[styles.ribbonValue, { color: '#059669' }]}>{formatNumber(completedCount)}</Text>
+          </View>
+          <View style={styles.ribbonDivider} />
+          <View style={styles.ribbonItem}>
+            <Text style={[styles.ribbonLabel, { color: '#0284c7' }]}>Proses</Text>
+            <Text style={[styles.ribbonValue, { color: '#0284c7' }]}>{formatNumber(inProgressCount)}</Text>
+          </View>
+          <View style={styles.ribbonDivider} />
+          <View style={styles.ribbonItem}>
+            <Text style={[styles.ribbonLabel, { color: '#d97706' }]}>Pending</Text>
+            <Text style={[styles.ribbonValue, { color: '#d97706' }]}>{formatNumber(pendingCount)}</Text>
+          </View>
+        </View>
 
-          return (
-            <View key={store.id} style={styles.card}>
-              <View style={styles.cardHeader}>
-                <View style={styles.storeBadge}>
-                  <Text style={styles.badgeText}>#{index + 1}</Text>
+        {/* Store List */}
+        <View style={styles.list}>
+          {stores.map((store, index) => {
+            const visit = getStoreVisitStatus(store.id);
+            const isCheckedIn = !!visit;
+            const isCompleted = isCheckedIn && !!visit.checkout_at_client;
+            const isInProgress = isCheckedIn && !isCompleted;
+
+            return (
+              <View key={store.id} style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View style={styles.storeBadge}>
+                    <Text style={styles.badgeText}>#{index + 1}</Text>
+                  </View>
+                  <View style={styles.storeInfo}>
+                    <Text style={styles.storeName}>{store.name}</Text>
+                    <View style={styles.addressRow}>
+                      <MapPin size={13} color="#0284c7" />
+                      <Text style={styles.storeAddress}>{store.address}</Text>
+                    </View>
+                  </View>
+
+                  {/* Visit Status Badge */}
+                  {isCompleted ? (
+                    <View style={styles.statusCompleted}>
+                      <CheckCircle size={14} color="#059669" />
+                      <Text style={styles.statusCompletedText}>Selesai</Text>
+                    </View>
+                  ) : isInProgress ? (
+                    <View style={styles.statusInProgress}>
+                      <Clock size={13} color="#0284c7" />
+                      <Text style={styles.statusInProgressText}>Sedang Kunjungan</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.statusPending}>
+                      <Clock size={13} color="#d97706" />
+                      <Text style={styles.statusPendingText}>Belum Dikunjungi</Text>
+                    </View>
+                  )}
                 </View>
-                <View style={styles.storeInfo}>
-                  <Text style={styles.storeName}>{store.name}</Text>
-                  <View style={styles.addressRow}>
-                    <MapPin size={13} color="#0284c7" />
-                    <Text style={styles.storeAddress}>{store.address}</Text>
-                  </View>
-                </View>
-                {isVisited ? (
-                  <View style={styles.statusVisited}>
-                    <CheckCircle size={14} color="#059669" />
-                    <Text style={styles.statusVisitedText}>Visited</Text>
-                  </View>
-                ) : (
-                  <View style={styles.statusPending}>
-                    <Clock size={13} color="#d97706" />
-                    <Text style={styles.statusPendingText}>Pending</Text>
-                  </View>
-                )}
-              </View>
 
-              <View style={styles.metaRow}>
-                <Text style={styles.metaText}>
-                  Credit Limit: <Text style={styles.metaHighlight}>{formatCurrency(store.credit_limit)}</Text>
-                </Text>
-                <Text style={styles.metaText}>
-                  GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}
-                </Text>
-              </View>
-
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={[styles.btn, isVisited ? styles.btnCheckinDone : styles.btnCheckin]}
-                  onPress={() => onNavigateToCheckin(store)}
-                  disabled={isVisited}
-                >
-                  <Navigation size={14} color={isVisited ? '#64748b' : '#0284c7'} />
-                  <Text style={[styles.btnText, isVisited ? styles.btnTextDone : styles.btnTextCheckin]}>
-                    {isVisited ? 'Visited' : 'Check-in'}
+                {/* Metadata Row */}
+                <View style={styles.metaRow}>
+                  <Text style={styles.metaText}>
+                    Credit Limit: <Text style={styles.metaHighlight}>{formatCurrency(store.credit_limit)}</Text>
                   </Text>
-                </TouchableOpacity>
+                  <Text style={styles.metaText}>
+                    GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}
+                  </Text>
+                </View>
 
-                <TouchableOpacity
-                  style={[styles.btn, styles.btnOrder]}
-                  onPress={() => onNavigateToOrder(store, visit)}
-                >
-                  <ShoppingCart size={14} color="#ffffff" />
-                  <Text style={styles.btnOrderText}>Order</Text>
-                </TouchableOpacity>
+                {/* Action Buttons Row */}
+                <View style={styles.actionRow}>
+                  {/* Button 1: Check-in / Selesai (Check-out) / Selesai (Done) */}
+                  {!isCheckedIn ? (
+                    <TouchableOpacity
+                      style={[styles.btn, styles.btnCheckin]}
+                      onPress={() => onNavigateToCheckin(store)}
+                    >
+                      <Navigation size={14} color="#0284c7" />
+                      <Text style={[styles.btnText, styles.btnTextCheckin]}>Check-in</Text>
+                    </TouchableOpacity>
+                  ) : isInProgress ? (
+                    <TouchableOpacity
+                      style={[styles.btn, styles.btnCheckout]}
+                      onPress={() => handleOpenCheckoutConfirm(store, visit)}
+                    >
+                      <CheckCircle2 size={14} color="#ffffff" />
+                      <Text style={[styles.btnText, styles.btnTextCheckout]}>Selesai</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={[styles.btn, styles.btnCompletedDone]}>
+                      <CheckCircle size={14} color="#059669" />
+                      <Text style={[styles.btnText, styles.btnTextDone]}>Selesai</Text>
+                    </View>
+                  )}
 
-                <TouchableOpacity
-                  style={[styles.btn, styles.btnCollect]}
-                  onPress={() => onNavigateToPayment?.(store)}
-                >
-                  <Banknote size={14} color="#059669" />
-                  <Text style={styles.btnCollectText}>Collect</Text>
-                </TouchableOpacity>
+                  {/* Button 2: Order */}
+                  <TouchableOpacity
+                    style={[styles.btn, styles.btnOrder]}
+                    onPress={() => onNavigateToOrder(store, visit)}
+                  >
+                    <ShoppingCart size={14} color="#ffffff" />
+                    <Text style={styles.btnOrderText}>Order</Text>
+                  </TouchableOpacity>
+
+                  {/* Button 3: Collect Payment */}
+                  <TouchableOpacity
+                    style={[styles.btn, styles.btnCollect]}
+                    onPress={() => onNavigateToPayment?.(store)}
+                  >
+                    <Banknote size={14} color="#059669" />
+                    <Text style={styles.btnCollectText}>Collect</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
+            );
+          })}
+        </View>
+      </ScrollView>
+
+      {/* Floating Success Toast */}
+      {toastMessage && (
+        <View style={styles.toastContainer}>
+          <View style={styles.toastCard}>
+            <Check size={16} color="#ffffff" />
+            <Text style={styles.toastText}>{toastMessage}</Text>
+          </View>
+        </View>
+      )}
+
+      {/* Checkout Confirmation Modal Overlay */}
+      {confirmModal.isOpen && (
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIconWrap}>
+              <CheckCircle2 size={26} color="#059669" />
             </View>
-          );
-        })}
-      </View>
-    </ScrollView>
+
+            <Text style={styles.modalTitle}>Selesaikan Kunjungan?</Text>
+            <Text style={styles.modalStoreName}>{confirmModal.store?.name}</Text>
+            <Text style={styles.modalSubtitle}>
+              Mencatat waktu selesai kunjungan dan memperbarui status rute di peta admin menjadi Selesai.
+            </Text>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setConfirmModal({ isOpen: false, store: null, visit: null })}
+                disabled={actionLoading}
+              >
+                <Text style={styles.modalCancelText}>Batal</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.modalConfirmBtn}
+                onPress={handleConfirmCheckout}
+                disabled={actionLoading}
+              >
+                {actionLoading ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <CheckCircle2 size={16} color="#ffffff" />
+                    <Text style={styles.modalConfirmText}>Ya, Selesaikan</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -126,13 +309,14 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
+    position: 'relative',
   },
   contentContainer: {
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 40,
   },
   header: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   title: {
     fontSize: 20,
@@ -145,6 +329,47 @@ const styles = StyleSheet.create({
     color: '#64748b',
     marginTop: 2,
   },
+
+  // Ribbon Summary
+  ribbonContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 2,
+  },
+  ribbonItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  ribbonLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  ribbonValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 2,
+  },
+  ribbonDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#e2e8f0',
+  },
+
   list: {
     gap: 14,
   },
@@ -197,7 +422,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
   },
-  statusVisited: {
+
+  // Status Badges
+  statusCompleted: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -208,9 +435,25 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 6,
   },
-  statusVisitedText: {
+  statusCompletedText: {
     fontSize: 11,
     color: '#059669',
+    fontWeight: '700',
+  },
+  statusInProgress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  statusInProgressText: {
+    fontSize: 11,
+    color: '#0284c7',
     fontWeight: '700',
   },
   statusPending: {
@@ -229,6 +472,7 @@ const styles = StyleSheet.create({
     color: '#d97706',
     fontWeight: '700',
   },
+
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -245,9 +489,10 @@ const styles = StyleSheet.create({
     color: '#0f172a',
     fontWeight: '600',
   },
+
   actionRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
     marginTop: 14,
   },
   btn: {
@@ -255,8 +500,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
+    gap: 5,
+    paddingVertical: 9,
     borderRadius: 8,
   },
   btnCheckin: {
@@ -264,27 +509,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#bfdbfe',
   },
-  btnCheckinDone: {
+  btnCheckout: {
+    backgroundColor: '#059669',
+    borderWidth: 1,
+    borderColor: '#047857',
+    shadowColor: '#059669',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+  },
+  btnCompletedDone: {
     backgroundColor: '#f1f5f9',
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
   btnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   btnTextCheckin: {
     color: '#0284c7',
   },
+  btnTextCheckout: {
+    color: '#ffffff',
+  },
   btnTextDone: {
-    color: '#64748b',
+    color: '#059669',
   },
   btnOrder: {
     backgroundColor: '#0284c7',
   },
   btnOrderText: {
     color: '#ffffff',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
   },
   btnCollect: {
@@ -294,6 +551,129 @@ const styles = StyleSheet.create({
   },
   btnCollectText: {
     color: '#059669',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  // Toast
+  toastContainer: {
+    position: 'absolute',
+    bottom: 24,
+    left: 16,
+    right: 16,
+    alignItems: 'center',
+    zIndex: 9999,
+  },
+  toastCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 24,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+  },
+  toastText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  // Modal
+  modalOverlay: {
+    position: 'fixed',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    zIndex: 99999,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 24,
+    width: '100%',
+    maxWidth: 380,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+  },
+  modalIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#ecfdf5',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a',
+    textAlign: 'center',
+  },
+  modalStoreName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0284c7',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 8,
+    lineHeight: 18,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+    width: '100%',
+  },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCancelText: {
+    color: '#475569',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  modalConfirmBtn: {
+    flex: 1.3,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#059669',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    shadowColor: '#059669',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  modalConfirmText: {
+    color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
   },

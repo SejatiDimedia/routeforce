@@ -338,3 +338,73 @@ func TestSyncBatch_EmptyDeviceID(t *testing.T) {
 		t.Fatalf("expected ErrEmptyDeviceID, got %v", err)
 	}
 }
+
+func TestSyncBatch_VisitWithCheckout(t *testing.T) {
+	visitRepo := newInMemoryVisitRepo()
+	store, _ := domain.NewStore("store-1", "terr-1", "Toko Test", "Jl. Test", -6.9, 107.6, 50000000)
+	storeRepo := &MockStoreRepoForOrder{store: store}
+	conflictRepo := &mockConflictRepoForSync{}
+
+	uc := application.NewSyncBatchUseCase(visitRepo, nil, storeRepo, nil, conflictRepo)
+
+	checkin := time.Now().Add(-30 * time.Minute).UTC()
+	checkout := time.Now().UTC()
+
+	input := application.SyncBatchInput{
+		DeviceID:   "device-1",
+		SalesRepID: "rep-1",
+		Visits: []application.SyncVisitItem{
+			{
+				LocalID:          "visit-1",
+				StoreID:          "store-1",
+				CheckinAtClient:  checkin,
+				CheckinLat:       -6.9,
+				CheckinLng:       107.6,
+				CheckoutAtClient: &checkout,
+			},
+		},
+	}
+
+	out, err := uc.Execute(context.Background(), input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(out.SyncedVisits) != 1 || out.SyncedVisits[0].ServerStatus != "recorded" {
+		t.Fatalf("expected synced visit recorded, got %+v", out.SyncedVisits)
+	}
+
+	savedVisit := visitRepo.visits["visit-1"]
+	if savedVisit == nil {
+		t.Fatalf("expected visit-1 to be saved")
+	}
+	if savedVisit.CheckoutAtClient == nil {
+		t.Fatalf("expected CheckoutAtClient to be set on saved visit")
+	}
+
+	// Now test updating checkout on already recorded visit
+	laterCheckout := time.Now().Add(10 * time.Minute).UTC()
+	inputUpdate := application.SyncBatchInput{
+		DeviceID:   "device-1",
+		SalesRepID: "rep-1",
+		Visits: []application.SyncVisitItem{
+			{
+				LocalID:          "visit-1",
+				StoreID:          "store-1",
+				CheckinAtClient:  checkin,
+				CheckinLat:       -6.9,
+				CheckinLng:       107.6,
+				CheckoutAtClient: &laterCheckout,
+			},
+		},
+	}
+
+	outUpdate, err := uc.Execute(context.Background(), inputUpdate)
+	if err != nil {
+		t.Fatalf("unexpected error on second sync: %v", err)
+	}
+	if len(outUpdate.SyncedVisits) != 1 {
+		t.Fatalf("expected 1 synced visit on second sync, got %d", len(outUpdate.SyncedVisits))
+	}
+}
+

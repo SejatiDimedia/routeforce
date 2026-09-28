@@ -26,6 +26,12 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
   }, [selectedStore, staff?.id]);
 
   const handlePerformCheckin = () => {
+    // Auto-checkout any active visit at other stores before checking in to new store
+    const activeVisit = db.getActiveVisit(staff?.id);
+    if (activeVisit && activeVisit.store_id !== store.id) {
+      syncManager.checkoutVisitDirect(activeVisit.id, new Date().toISOString());
+    }
+
     const visitData = {
       id: currentULID,
       store_id: store.id,

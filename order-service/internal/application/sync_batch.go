@@ -17,11 +17,12 @@ var (
 )
 
 type SyncVisitItem struct {
-	LocalID         string    `json:"local_id"`
-	StoreID         string    `json:"store_id"`
-	CheckinAtClient time.Time `json:"checkin_at_client"`
-	CheckinLat      float64   `json:"checkin_lat"`
-	CheckinLng      float64   `json:"checkin_lng"`
+	LocalID          string     `json:"local_id"`
+	StoreID          string     `json:"store_id"`
+	CheckinAtClient  time.Time  `json:"checkin_at_client"`
+	CheckinLat       float64    `json:"checkin_lat"`
+	CheckinLng       float64    `json:"checkin_lng"`
+	CheckoutAtClient *time.Time `json:"checkout_at_client,omitempty"`
 }
 
 type SyncOrderItem struct {
@@ -124,9 +125,13 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 			continue
 		}
 
-		// Idempotency check: if visit already recorded, acknowledge and skip
+		// Idempotency check: if visit already recorded, check if checkout needs updating, acknowledge and skip
 		existingVisit, err := uc.visitRepo.FindByID(ctx, v.LocalID)
 		if err == nil && existingVisit != nil {
+			if v.CheckoutAtClient != nil && existingVisit.CheckoutAtClient == nil {
+				_ = existingVisit.Checkout(*v.CheckoutAtClient)
+				_ = uc.visitRepo.Save(ctx, existingVisit)
+			}
 			syncedVisits = append(syncedVisits, SyncedVisitResult{
 				LocalID:      v.LocalID,
 				ServerStatus: "recorded",
@@ -190,6 +195,9 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 		}
 
 		visit.MarkSynced(time.Now().UTC())
+		if v.CheckoutAtClient != nil && !v.CheckoutAtClient.Before(checkinTime) {
+			_ = visit.Checkout(*v.CheckoutAtClient)
+		}
 
 		if err := uc.visitRepo.Save(ctx, visit); err != nil {
 			return nil, fmt.Errorf("failed to save synced visit %s: %w", v.LocalID, err)

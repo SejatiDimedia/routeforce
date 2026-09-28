@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote } from 'lucide-react';
+import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote, CheckCircle2 } from 'lucide-react';
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
@@ -15,6 +15,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
   const [notes, setNotes] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [lastSavedOrder, setLastSavedOrder] = useState(null);
+  const [isVisitCompleted, setIsVisitCompleted] = useState(!!linkedVisit?.checkout_at_client);
 
   useEffect(() => {
     setProducts(db.getProducts());
@@ -87,6 +88,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
 
     if (syncManager.isOnline) {
       syncManager.triggerSync();
+    }
+  };
+
+  const handleCheckoutVisitFromOrder = async () => {
+    if (linkedVisit?.id) {
+      await syncManager.checkoutVisitDirect(linkedVisit.id, new Date().toISOString());
+      setIsVisitCompleted(true);
     }
   };
 
@@ -185,6 +193,21 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
               <Text style={styles.successText}>Order Saved Offline Successfully!</Text>
             </View>
             <View style={styles.postOrderActions}>
+              {linkedVisit && !isVisitCompleted && (
+                <TouchableOpacity
+                  style={styles.checkoutVisitBtn}
+                  onPress={handleCheckoutVisitFromOrder}
+                >
+                  <CheckCircle2 size={16} color="#ffffff" />
+                  <Text style={styles.checkoutVisitBtnText}>Selesaikan Kunjungan Toko Ini</Text>
+                </TouchableOpacity>
+              )}
+              {isVisitCompleted && (
+                <View style={styles.visitCompletedBanner}>
+                  <CheckCircle2 size={15} color="#059669" />
+                  <Text style={styles.visitCompletedText}>Kunjungan toko telah ditandai Selesai</Text>
+                </View>
+              )}
               <TouchableOpacity
                 style={styles.collectNowBtn}
                 onPress={() => onNavigateToPayment?.(store, lastSavedOrder || { id: orderULID, total_amount: totalAmount })}
@@ -511,6 +534,40 @@ const styles = StyleSheet.create({
   },
   storePillTextActive: {
     color: '#0284c7',
+    fontWeight: '700',
+  },
+  checkoutVisitBtn: {
+    backgroundColor: '#059669',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 8,
+    shadowColor: '#059669',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  checkoutVisitBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  visitCompletedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  visitCompletedText: {
+    color: '#059669',
+    fontSize: 12,
     fontWeight: '700',
   },
 });

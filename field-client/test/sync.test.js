@@ -96,6 +96,50 @@ test('Store-and-forward: Enqueue offline visits and orders', () => {
   assert.equal(conflicts[0].resolution_required, true);
 });
 
+test('Visit lifecycle: check-in, active visit tracking, and check-out (Selesai Kunjungan)', () => {
+  db.clearAllData();
+
+  const storeId = 'c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33';
+  const repId = 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22';
+  const visitULID = generateULID();
+
+  // 1. Perform Check-in
+  const checkinTime = new Date().toISOString();
+  const visit = db.createVisit({
+    id: visitULID,
+    store_id: storeId,
+    sales_rep_id: repId,
+    checkin_at_client: checkinTime,
+    checkin_lat: -6.8912,
+    checkin_lng: 107.5982,
+  });
+
+  assert.equal(visit.id, visitULID);
+  assert.equal(visit.checkout_at_client, undefined);
+
+  // 2. Verify active visit is tracked
+  const active = db.getActiveVisit(repId, storeId);
+  assert.ok(active, 'Active visit should be found before checkout');
+  assert.equal(active.id, visitULID);
+
+  // 3. Perform Check-out (Selesai Kunjungan)
+  const checkoutTime = new Date(Date.now() + 15 * 60000).toISOString();
+  const checkedOut = db.checkoutVisit(visitULID, checkoutTime);
+
+  assert.ok(checkedOut, 'Checkout should succeed');
+  assert.equal(checkedOut.checkout_at_client, checkoutTime);
+
+  // 4. Verify visit is no longer active
+  const activeAfter = db.getActiveVisit(repId, storeId);
+  assert.equal(activeAfter, undefined, 'No active visit should exist after checkout');
+
+  // 5. Verify sync payload contains checkout_at_client
+  const queue = db.getPendingQueue();
+  const visitQueue = queue.find((q) => q.entity_type === 'visit' && q.entity_id === visitULID);
+  assert.ok(visitQueue, 'Visit queue entry should exist');
+  assert.equal(visitQueue.payload.checkout_at_client, checkoutTime);
+});
+
 test('Payment collection: record payment locally and retrieve by order/store', () => {
   db.clearAllData();
 

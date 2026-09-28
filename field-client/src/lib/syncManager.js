@@ -150,6 +150,36 @@ class SyncManager {
       return { success: false, error: err.message };
     }
   }
+
+  async checkoutVisitDirect(visitId, checkoutTime) {
+    const time = checkoutTime || new Date().toISOString();
+    const updated = db.checkoutVisit(visitId, time);
+    this.notify();
+
+    if (this.isOnline) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (this.authToken) {
+        headers['Authorization'] = `Bearer ${this.authToken}`;
+      }
+      try {
+        const resp = await fetch(`${this.apiBaseUrl}/visits/${encodeURIComponent(visitId)}/checkout`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ checkout_at_client: time }),
+        });
+        if (resp.ok) {
+          db.markSynced('visit', visitId);
+          this.notify();
+          return { success: true, updated };
+        }
+      } catch (err) {
+        console.warn('[SyncManager] Direct checkout failed, relying on sync queue:', err);
+      }
+      this.triggerSync();
+    }
+
+    return { success: true, updated };
+  }
 }
 
 export const syncManager = new SyncManager();
