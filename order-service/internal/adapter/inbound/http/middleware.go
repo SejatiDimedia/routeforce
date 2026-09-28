@@ -91,20 +91,69 @@ func respondJSON(w http.ResponseWriter, statusCode int, data interface{}) {
 	_ = json.NewEncoder(w).Encode(data)
 }
 
-// CORSMiddleware enables Cross-Origin Resource Sharing for browser web clients.
-func CORSMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Content-Length, Accept-Encoding, Authorization, X-Requested-With, Idempotency-Key")
+// NewCORSMiddleware creates a CORS middleware configurable by allowed origins.
+// If allowedOriginsStr is empty or "*", it allows all origins (development mode).
+// Otherwise it strictly validates incoming Origin against the configured whitelist.
+func NewCORSMiddleware(allowedOriginsStr string) func(http.Handler) http.Handler {
+	var origins []string
+	allowAll := false
 
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
-			return
+	trimmedConf := strings.TrimSpace(allowedOriginsStr)
+	if trimmedConf == "" || trimmedConf == "*" {
+		allowAll = true
+	} else {
+		for _, o := range strings.Split(trimmedConf, ",") {
+			t := strings.TrimSpace(o)
+			if t != "" {
+				origins = append(origins, t)
+			}
 		}
+	}
 
-		next.ServeHTTP(w, r)
-	})
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			origin := r.Header.Get("Origin")
+
+			isAllowed := false
+			if allowAll {
+				isAllowed = true
+			} else if origin != "" {
+				for _, o := range origins {
+					if strings.EqualFold(o, origin) {
+						isAllowed = true
+						break
+					}
+				}
+			}
+
+			if isAllowed {
+				if allowAll && origin == "" {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+				} else if origin != "" {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Set("Access-Control-Allow-Credentials", "true")
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+				}
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Content-Length, Accept-Encoding, Authorization, X-Requested-With, Idempotency-Key")
+				w.Header().Set("Access-Control-Max-Age", "86400")
+				w.Header().Set("Vary", "Origin")
+			}
+
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// CORSMiddleware enables default CORS for backwards compatibility.
+func CORSMiddleware(next http.Handler) http.Handler {
+	return NewCORSMiddleware("*")(next)
 }
 
 type responseWriterWrapper struct {

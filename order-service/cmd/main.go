@@ -70,6 +70,13 @@ func main() {
 	httpPort := getEnv("HTTP_PORT", "8081")
 	jwtSecret := getEnv("JWT_SECRET", "routeforce-super-secret-jwt-key-for-development")
 
+	// Strict Production Security Checks
+	if appEnv == "production" {
+		if jwtSecret == "routeforce-super-secret-jwt-key-for-development" || len(jwtSecret) < 32 {
+			log.Fatalf("[OrderService] FATAL SECURITY: In production, JWT_SECRET must be set via environment variable and be at least 32 characters long.")
+		}
+	}
+
 	// Connect to PostgreSQL with exponential backoff retry
 	var db *sql.DB
 	maxRetries := 15
@@ -89,6 +96,12 @@ func main() {
 		log.Fatalf("[OrderService] Could not connect to PostgreSQL after %d retries: %v", maxRetries, err)
 	}
 	defer db.Close()
+
+	// Configure database connection pooling for high load
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxIdleTime(2 * time.Minute)
 
 	// Dependency Injection (Hexagonal Architecture wiring)
 	// Outbound adapters
@@ -230,19 +243,34 @@ func main() {
 	// HTTP Server & Routes setup (REST API & RBAC Middleware)
 	httpMux := http.NewServeMux()
 
-	// 1. Healthcheck
-	httpMux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+	// 1. Healthcheck, Liveness, and Readiness probes
+	healthCheckHandler := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		if err := db.Ping(); err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(`{"status":"database unreachable"}`))
+			w.Write([]byte(`{"status":"unhealthy","error":"database unreachable"}`))
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"healthy"}`))
+		w.Write([]byte(`{"status":"healthy","service":"order-service","timestamp":"` + time.Now().UTC().Format(time.RFC3339) + `"}`))
+	}
+	httpMux.HandleFunc("/health", healthCheckHandler)
+	httpMux.HandleFunc("/healthz", healthCheckHandler)
+	httpMux.HandleFunc("/api/health", healthCheckHandler)
+	httpMux.HandleFunc("/api/healthz", healthCheckHandler)
+	httpMux.HandleFunc("/livez", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"status":"alive"}`))
 	})
+	httpMux.HandleFunc("/readyz", healthCheckHandler)
+
+	// Rate Limiting (Brute-force protection for Auth + Global DDoS protection)
+	loginRateLimiter := httpadapter.NewIPRateLimiter(0.5, 5) // Login: 5 burst, max 0.5 rps
+	globalRateLimiter := httpadapter.NewIPRateLimiter(100.0, 200)
 
 	// 2. Auth routes
-	httpMux.HandleFunc("/api/v1/auth/login", authHandler.HandleLogin)
+	httpMux.Handle("/api/v1/auth/login", loginRateLimiter.Middleware(http.HandlerFunc(authHandler.HandleLogin)))
 
 	// 3. Protected Profile route (Any authenticated staff)
 	authMiddleware := httpadapter.AuthMiddleware(tokenService)
@@ -293,9 +321,12 @@ func main() {
 	httpMux.HandleFunc("/api/v1/webhooks/payment", paymentHandler.HandlePaymentWebhook)
 
 
+	corsOrigins := getEnv("CORS_ALLOWED_ORIGINS", "")
+	corsMiddleware := httpadapter.NewCORSMiddleware(corsOrigins)
+
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf(":%s", httpPort),
-		Handler: httpadapter.TracingMiddleware(httpadapter.CORSMiddleware(httpMux)),
+		Handler: httpadapter.TracingMiddleware(corsMiddleware(globalRateLimiter.Middleware(httpMux))),
 	}
 
 	// Start servers in goroutines

@@ -28,6 +28,14 @@ func TestOrderConsumer_ConsumeMessage(t *testing.T) {
 	// 1. Setup notification service to catch received notifications
 	notifService := application.NewWarehouseNotificationService(50)
 
+	// Check connectivity first; skip test if rabbitmq is not available
+	testConn, err := amqp.Dial(url)
+	if err != nil {
+		t.Skipf("skipping rabbitmq integration test: broker unreachable at %s (%v)", url, err)
+		return
+	}
+	testConn.Close()
+
 	consumer := NewOrderConsumer(
 		url,
 		exchange,
