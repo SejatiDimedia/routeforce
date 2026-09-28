@@ -425,12 +425,12 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
             <thead>
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-                <th style={{ padding: '0.85rem 1.25rem' }}>Product SKU</th>
-                <th style={{ padding: '0.85rem 1.25rem' }}>Product Name</th>
-                <th style={{ padding: '0.85rem 1.25rem' }}>Category</th>
-                <th style={{ padding: '0.85rem 1.25rem' }}>Base Price (IDR)</th>
-                <th style={{ padding: '0.85rem 1.25rem' }}>Status</th>
-                <th style={{ padding: '0.85rem 1.25rem', textAlign: 'right' }}>Action</th>
+                <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Product SKU</th>
+                <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Product Name</th>
+                <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Category</th>
+                <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Base Price (IDR)</th>
+                <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Status</th>
+                <th style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -488,10 +488,10 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                         <span>{p.category || 'General'}</span>
                       </span>
                     </td>
-                    <td style={{ padding: '1rem 1.25rem', fontWeight: '700', color: '#059669' }}>
+                    <td style={{ padding: '1rem 1.25rem', fontWeight: '700', color: '#059669', whiteSpace: 'nowrap' }}>
                       {formatCurrency(p.base_price)}
                     </td>
-                    <td style={{ padding: '1rem 1.25rem' }}>
+                    <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                       <span
                         style={{
                           display: 'inline-flex',
@@ -501,6 +501,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                           fontWeight: '700',
                           padding: '0.2rem 0.55rem',
                           borderRadius: '9999px',
+                          whiteSpace: 'nowrap',
                           backgroundColor: p.is_active ? '#ecfdf5' : '#fef2f2',
                           color: p.is_active ? '#059669' : '#dc2626',
                           border: `1px solid ${p.is_active ? '#a7f3d0' : '#fecaca'}`,
@@ -517,71 +518,74 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                         <span>{p.is_active ? 'Active' : 'Inactive'}</span>
                       </span>
                     </td>
-                    <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
-                      <button
-                        onClick={() => handleOpenEditModal(p)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                          padding: '0.4rem 0.75rem',
-                          backgroundColor: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          fontSize: '0.78rem',
-                          fontWeight: '600',
-                          color: '#0f172a',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.borderColor = '#0284c7';
-                          e.currentTarget.style.color = '#0284c7';
-                          e.currentTarget.style.backgroundColor = '#f0f9ff';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.borderColor = '#cbd5e1';
-                          e.currentTarget.style.color = '#0f172a';
-                          e.currentTarget.style.backgroundColor = '#ffffff';
-                        }}
-                      >
-                        <Edit3 size={13} />
-                        <span>Edit</span>
-                      </button>
+                    <td style={{ padding: '1rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.45rem', whiteSpace: 'nowrap' }}>
+                        <button
+                          onClick={() => handleOpenEditModal(p)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            padding: '0.4rem 0.75rem',
+                            backgroundColor: '#ffffff',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '6px',
+                            fontSize: '0.78rem',
+                            fontWeight: '600',
+                            color: '#0f172a',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            transition: 'all 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.borderColor = '#0284c7';
+                            e.currentTarget.style.color = '#0284c7';
+                            e.currentTarget.style.backgroundColor = '#f0f9ff';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.borderColor = '#cbd5e1';
+                            e.currentTarget.style.color = '#0f172a';
+                            e.currentTarget.style.backgroundColor = '#ffffff';
+                          }}
+                        >
+                          <Edit3 size={13} />
+                          <span>Edit</span>
+                        </button>
 
-                      <button
-                        onClick={() => {
-                          setDeletingProduct(p);
-                          setDeleteError('');
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.35rem',
-                          padding: '0.4rem 0.65rem',
-                          backgroundColor: '#ffffff',
-                          border: '1px solid #fecaca',
-                          borderRadius: '6px',
-                          fontSize: '0.78rem',
-                          fontWeight: '600',
-                          color: '#dc2626',
-                          cursor: 'pointer',
-                          marginLeft: '0.4rem',
-                          transition: 'all 0.15s ease',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = '#fef2f2';
-                          e.currentTarget.style.borderColor = '#dc2626';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = '#ffffff';
-                          e.currentTarget.style.borderColor = '#fecaca';
-                        }}
-                        title="Delete or Archive Product"
-                      >
-                        <Trash2 size={13} />
-                        <span>Delete</span>
-                      </button>
+                        <button
+                          onClick={() => {
+                            setDeletingProduct(p);
+                            setDeleteError('');
+                          }}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem',
+                            padding: '0.4rem 0.65rem',
+                            backgroundColor: '#ffffff',
+                            border: '1px solid #fecaca',
+                            borderRadius: '6px',
+                            fontSize: '0.78rem',
+                            fontWeight: '600',
+                            color: '#dc2626',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            transition: 'all 0.15s ease',
+                          }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.backgroundColor = '#fef2f2';
+                            e.currentTarget.style.borderColor = '#dc2626';
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = '#ffffff';
+                            e.currentTarget.style.borderColor = '#fecaca';
+                          }}
+                          title="Delete or Archive Product"
+                        >
+                          <Trash2 size={13} />
+                          <span>Delete</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

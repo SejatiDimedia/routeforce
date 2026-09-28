@@ -89,7 +89,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
         creditLimit: st.credit_limit != null ? Number(st.credit_limit) : (st.CreditLimit != null ? Number(st.CreditLimit) : 0),
         latitude: st.latitude != null ? Number(st.latitude) : -6.9175,
         longitude: st.longitude != null ? Number(st.longitude) : 107.6191,
-        coords: st.latitude && st.longitude ? `${st.latitude}, ${st.longitude}` : (st.coords || '-'),
+        coords: (st.latitude != null && st.longitude != null) ? `${Number(st.latitude).toFixed(4)}, ${Number(st.longitude).toFixed(4)}` : (st.coords || '-'),
         status: isVisited ? 'visited' : 'scheduled',
         is_active: isActive,
         lastVisitedAt: st.last_visited_at || st.LastVisitedAt || null,
@@ -432,13 +432,13 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
           <thead>
             <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase' }}>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Store / Outlet Name</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Territory</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Assigned Sales Rep</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Credit Limit</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>GPS Coordinates</th>
-              <th style={{ padding: '0.85rem 1.25rem' }}>Visit Status</th>
-              <th style={{ padding: '0.85rem 1.25rem', textAlign: 'right' }}>Action</th>
+              <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Store / Outlet Name</th>
+              <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Territory</th>
+              <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Assigned Sales Rep</th>
+              <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Credit Limit</th>
+              <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>GPS Coordinates</th>
+              <th style={{ padding: '0.85rem 1.25rem', whiteSpace: 'nowrap' }}>Visit Status</th>
+              <th style={{ padding: '0.85rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -499,20 +499,20 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                   <td style={{ padding: '1rem 1.25rem', color: '#0f172a', fontWeight: '600' }}>
                     {st.salesRep}
                   </td>
-                  <td style={{ padding: '1rem 1.25rem' }}>
-                    <div style={{ fontWeight: '700', color: st.creditLimit === 0 ? '#dc2626' : '#059669' }}>
+                  <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontWeight: '700', color: st.creditLimit === 0 ? '#dc2626' : '#059669', whiteSpace: 'nowrap' }}>
                       {formatCurrency(st.creditLimit)}
                     </div>
                     {st.creditLimit === 0 && (
-                      <span style={{ fontSize: '0.7rem', color: '#dc2626', fontWeight: '600' }}>
+                      <span style={{ fontSize: '0.7rem', color: '#dc2626', fontWeight: '600', whiteSpace: 'nowrap' }}>
                         (Credit Frozen)
                       </span>
                     )}
                   </td>
-                  <td style={{ padding: '1rem 1.25rem', fontFamily: 'monospace', fontSize: '0.78rem', color: '#64748b' }}>
+                  <td style={{ padding: '1rem 1.25rem', fontFamily: 'monospace', fontSize: '0.78rem', color: '#64748b', whiteSpace: 'nowrap' }}>
                     {st.coords}
                   </td>
-                  <td style={{ padding: '1rem 1.25rem' }}>
+                  <td style={{ padding: '1rem 1.25rem', whiteSpace: 'nowrap' }}>
                     <span
                       style={{
                         display: 'inline-flex',
@@ -532,76 +532,79 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                       <span>{st.status === 'visited' ? 'Visited' : 'Scheduled'}</span>
                     </span>
                     {st.lastVisitedAt && (
-                      <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem' }}>
+                      <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem', whiteSpace: 'nowrap' }}>
                         At {new Date(st.lastVisitedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     )}
                   </td>
-                  <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
-                    <button
-                      onClick={() => handleOpenEditModal(st)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.4rem 0.75rem',
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '6px',
-                        fontSize: '0.78rem',
-                        fontWeight: '600',
-                        color: '#0f172a',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = '#0284c7';
-                        e.currentTarget.style.color = '#0284c7';
-                        e.currentTarget.style.backgroundColor = '#f0f9ff';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = '#cbd5e1';
-                        e.currentTarget.style.color = '#0f172a';
-                        e.currentTarget.style.backgroundColor = '#ffffff';
-                      }}
-                    >
-                      <Edit3 size={13} />
-                      <span>Edit & Credit</span>
-                    </button>
+                  <td style={{ padding: '1rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.45rem', whiteSpace: 'nowrap' }}>
+                      <button
+                        onClick={() => handleOpenEditModal(st)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          padding: '0.4rem 0.75rem',
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: '600',
+                          color: '#0f172a',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.borderColor = '#0284c7';
+                          e.currentTarget.style.color = '#0284c7';
+                          e.currentTarget.style.backgroundColor = '#f0f9ff';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.borderColor = '#cbd5e1';
+                          e.currentTarget.style.color = '#0f172a';
+                          e.currentTarget.style.backgroundColor = '#ffffff';
+                        }}
+                      >
+                        <Edit3 size={13} />
+                        <span>Edit & Credit</span>
+                      </button>
 
-                    <button
-                      onClick={() => {
-                        setDeletingStore(st);
-                        setDeleteError('');
-                      }}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.4rem 0.65rem',
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #fecaca',
-                        borderRadius: '6px',
-                        fontSize: '0.78rem',
-                        fontWeight: '600',
-                        color: '#dc2626',
-                        cursor: 'pointer',
-                        marginLeft: '0.4rem',
-                        transition: 'all 0.15s ease',
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.backgroundColor = '#fef2f2';
-                        e.currentTarget.style.borderColor = '#dc2626';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.backgroundColor = '#ffffff';
-                        e.currentTarget.style.borderColor = '#fecaca';
-                      }}
-                      title="Delete or Archive Outlet"
-                    >
-                      <Trash2 size={13} />
-                      <span>Delete</span>
-                    </button>
+                      <button
+                        onClick={() => {
+                          setDeletingStore(st);
+                          setDeleteError('');
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          padding: '0.4rem 0.65rem',
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #fecaca',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: '600',
+                          color: '#dc2626',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = '#fef2f2';
+                          e.currentTarget.style.borderColor = '#dc2626';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = '#ffffff';
+                          e.currentTarget.style.borderColor = '#fecaca';
+                        }}
+                        title="Delete or Archive Outlet"
+                      >
+                        <Trash2 size={13} />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
