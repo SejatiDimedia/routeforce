@@ -350,6 +350,12 @@ class OfflineDatabase {
         'orders',
         orders.map((o) => (o.id === entityId ? { ...o, status: 'synced', synced_at: new Date().toISOString() } : o))
       );
+    } else if (entityType === 'payment') {
+      const payments = this._getItem('payments') || [];
+      this._setItem(
+        'payments',
+        payments.map((p) => (p.id === entityId ? { ...p, status: 'synced', synced_at: new Date().toISOString() } : p))
+      );
     }
   }
 
@@ -424,6 +430,17 @@ class OfflineDatabase {
         remaining_amount: Math.max(0, totalAmount - totalPaid),
       };
       this._setItem('orders', orders);
+    }
+
+    // Enqueue to sync_queue if offline / pending_sync
+    if (newPayment.status === 'pending_sync') {
+      this.enqueueSync('payment', newPayment.id, {
+        order_id: newPayment.order_id,
+        amount: newPayment.amount,
+        method: newPayment.method,
+        idempotency_key: newPayment.idempotency_key,
+        notes: newPayment.notes || '',
+      });
     }
 
     return newPayment;

@@ -114,6 +114,23 @@ class SyncManager {
           }
         }
 
+        // 4. Process pending offline payments
+        const pendingPayments = pending.filter((q) => q.entity_type === 'payment');
+        for (const p of pendingPayments) {
+          try {
+            const payResp = await fetch('/api/v1/payments/collect', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify(p.payload),
+            });
+            if (payResp.ok) {
+              db.markSynced('payment', p.entity_id);
+            }
+          } catch (payErr) {
+            console.warn('[SyncManager] Payment sync failed for queue:', p.id, payErr);
+          }
+        }
+
         this.isSyncing = false;
         this.notify();
         return {

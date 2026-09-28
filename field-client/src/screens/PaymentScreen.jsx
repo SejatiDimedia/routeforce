@@ -154,6 +154,32 @@ export default function PaymentScreen({
     // Unique transaction validation reference
     const clientTransactionRef = `pay-${selectedOrderId}-${generateULID()}`;
 
+    // 1. If in offline mode, save locally immediately (Store-and-Forward)
+    if (!syncManager.isOnline) {
+      const localPayment = db.createPayment({
+        id: generateULID(),
+        order_id: selectedOrderId.trim(),
+        store_id: store?.id || '',
+        sales_rep_id: staff?.id || '',
+        amount: numAmount,
+        method,
+        status: 'pending_sync',
+        idempotency_key: clientTransactionRef,
+        notes: notes.trim() || 'Offline field collection',
+      });
+      setSuccessResult({
+        offline: true,
+        amount: numAmount,
+        method,
+        clientTransactionRef,
+        payment: localPayment,
+        timestamp: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
+      });
+      refreshOrders(store);
+      setLoading(false);
+      return;
+    }
+
     try {
       const token = localStorage.getItem('rf_field_token');
       const payload = {
