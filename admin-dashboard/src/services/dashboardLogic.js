@@ -77,3 +77,27 @@ export function aggregateTopProducts(reports = []) {
 
   return Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue);
 }
+
+export function calculateGeofenceCompliance(stores = [], thresholdMeters = 100) {
+  let totalVisited = 0;
+  let violations = 0;
+
+  for (const s of stores) {
+    if (s.status === 'completed') {
+      totalVisited++;
+      if (s.distance_meters > thresholdMeters || s.is_geofence_valid === false) {
+        violations++;
+      }
+    }
+  }
+
+  const validCount = totalVisited - violations;
+  const complianceRate = totalVisited > 0 ? Math.round((validCount / totalVisited) * 100) : 100;
+
+  return {
+    totalVisited,
+    violations,
+    validCount,
+    complianceRate,
+  };
+}

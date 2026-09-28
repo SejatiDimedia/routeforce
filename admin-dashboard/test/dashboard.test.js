@@ -6,6 +6,7 @@ import {
   formatPercentage,
   filterHighValueOrders,
   aggregateTopProducts,
+  calculateGeofenceCompliance,
 } from '../src/services/dashboardLogic.js';
 
 test('formatCurrency correctly formats IDR numbers', () => {
@@ -103,4 +104,20 @@ test('aggregateTopProducts aggregates products from multiple territory reports a
   assert.equal(top[0].revenue, 1140000);
   assert.equal(top[1].product_id, 'p-2');
   assert.equal(top[1].revenue, 375000);
+});
+
+test('calculateGeofenceCompliance audits store check-in violations and accuracy', () => {
+  const stores = [
+    { store_id: 's-1', status: 'completed', distance_meters: 15.2, is_geofence_valid: true },
+    { store_id: 's-2', status: 'completed', distance_meters: 85.0, is_geofence_valid: true },
+    { store_id: 's-3', status: 'completed', distance_meters: 350.0, is_geofence_valid: false }, // violation
+    { store_id: 's-4', status: 'pending', distance_meters: 0, is_geofence_valid: true }, // not visited yet
+  ];
+
+  const result = calculateGeofenceCompliance(stores, 100);
+
+  assert.equal(result.totalVisited, 3);
+  assert.equal(result.violations, 1);
+  assert.equal(result.validCount, 2);
+  assert.equal(result.complianceRate, 67); // 2/3 = 66.6% => 67%
 });

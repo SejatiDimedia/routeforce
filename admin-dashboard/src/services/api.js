@@ -427,3 +427,22 @@ export async function getOrderPayments(orderId, token) {
   return resp.json();
 }
 
+export async function getRouteTracking(salesRepId, date, token, threshold = 100) {
+  const params = new URLSearchParams();
+  if (salesRepId) params.append('sales_rep_id', salesRepId);
+  if (date) params.append('date', date);
+  if (threshold) params.append('threshold', threshold);
+
+  const resp = await fetch(`${API_BASE_URL}/api/v1/routes/tracking?${params.toString()}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to fetch route tracking');
+  }
+  return data;
+}
+

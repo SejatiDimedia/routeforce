@@ -197,6 +197,8 @@ func main() {
 		WithApproveOrder(approveOrderUseCase)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, deleteProductUseCase, productRepo)
 	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
+	routeTrackingUseCase := application.NewGetRouteTrackingUseCase(staffRepo, territoryRepo, storeRepo, visitRepo)
+	routeHandler := httpadapter.NewRouteHandler(routeTrackingUseCase)
 
 	// Conflict Repository & Sync Batch Use Case (Fase 6)
 	conflictRepo := postgresadapter.NewConflictRepository(db)
@@ -284,9 +286,10 @@ func main() {
 	httpMux.Handle("/api/v1/territories/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleTerritories))))
 	httpMux.Handle("/api/v1/staff", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStaff))))
 
-	// 5. Protected Routes Today (Sales Rep only)
+	// 5. Protected Routes (Sales Rep & Supervisor Tracking)
 	salesRepGuard := httpadapter.RequireRole(domain.RoleSalesRep)
 	httpMux.Handle("/api/v1/routes/today", authMiddleware(salesRepGuard(http.HandlerFunc(authHandler.HandleRoutesToday))))
+	httpMux.Handle("/api/v1/routes/tracking", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(routeHandler.HandleTracking))))
 
 	// 6. Protected Visit & Check-in routes
 	httpMux.Handle("/api/v1/visits/checkin", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleCheckin))))
