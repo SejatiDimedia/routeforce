@@ -86,16 +86,15 @@ The color palette reflects institutional reliability and high-speed distribution
 
 ## 5. Logomark Specification
 
-### The Mark: "Waypoint Vector"
-The RouteForce brand mark is composed of:
-1. **The Distribution Node (Waypoint Circle):** Represents registered store coordinates on the geographic grid.
-2. **The Dynamic Directional Vector (Forward Arrow & Chevron):** Represents the velocity and force of sales delivery routing.
-3. **The Interlocking 'R' & 'F':** The geometry naturally contours into stylized 'R' and 'F' glyphs within an interconnected distribution hub.
-
-### Construction Grid:
-- ViewBox: `0 0 48 48`
-- Primary Gradient: Linear from `#0284c7` (Cobalt Top) to `#0369a1` (Deep Blue Bottom).
-- Accent Pulse: Radiant cyan terminal point (`#38bdf8`) highlighting real-time GPS precision.
+### The Mark: "Route Highway 'R'" (Official Brand Identity)
+The RouteForce brand mark is directly rendered from the official production asset (`routeforce-logo.png`):
+1. **The Royal Blue Icon Squircle:** Vibrant, high-visibility blue foundation (`#0284c7` to `#0369a1`) engineered for quick identification on mobile home screens and supervisor dashboards.
+2. **The Stylized 'R' Glyph:** Clean, bold uppercase letter representing RouteForce.
+3. **The Dual-Lane Route Highway:** The diagonal stroke of the 'R' transforms into an ascending route highway curving upward and rightward into a crisp forward velocity arrow, symbolizing delivery speed, route momentum, and sales growth.
+4. **Primary Digital Assets:**
+   - App Logomark: `/routeforce-logo.png` (512x512 with transparent squircle antialiasing)
+   - Browser Favicons: `/favicon.png` (64x64, 32x32)
+   - PWA Mobile Icons: `/pwa-192.png`, `/pwa-512.png`
 
 ---
 
