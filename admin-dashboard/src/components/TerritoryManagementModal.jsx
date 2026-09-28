@@ -177,7 +177,8 @@ export default function TerritoryManagementModal({
           backgroundColor: '#ffffff',
           borderRadius: '16px',
           width: '100%',
-          maxWidth: '920px',
+          maxWidth: '1000px',
+          height: '88vh',
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
@@ -240,7 +241,7 @@ export default function TerritoryManagementModal({
         </div>
 
         {/* Modal Body */}
-        <div style={{ padding: '1.5rem 1.75rem', overflowY: 'auto', flex: 1 }}>
+        <div style={{ padding: '1.25rem 1.75rem', overflowY: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {error && (
             <div
               style={{
@@ -367,33 +368,130 @@ export default function TerritoryManagementModal({
             </div>
           </div>
 
-          {/* Territory Table */}
+          {/* Territory Table Scrollable Container */}
           <div
             style={{
               border: '1px solid #e2e8f0',
               borderRadius: '10px',
-              overflow: 'hidden',
+              overflowY: 'auto',
+              overflowX: 'auto',
+              flex: 1,
+              minHeight: '260px',
+              backgroundColor: '#ffffff',
+              boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.02)',
             }}
           >
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
-              <thead>
-                <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                  <th style={{ padding: '0.75rem 1rem', color: '#475569', fontWeight: '700', whiteSpace: 'nowrap' }}>
+            <table
+              style={{
+                width: '100%',
+                minWidth: '820px',
+                borderCollapse: 'separate',
+                borderSpacing: 0,
+                textAlign: 'left',
+                fontSize: '0.85rem',
+              }}
+            >
+              <thead
+                style={{
+                  position: 'sticky',
+                  top: 0,
+                  zIndex: 20,
+                  backgroundColor: '#f8fafc',
+                }}
+              >
+                <tr style={{ backgroundColor: '#f8fafc' }}>
+                  <th
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 20,
+                      padding: '0.8rem 1rem',
+                      color: '#475569',
+                      fontWeight: '700',
+                      whiteSpace: 'nowrap',
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '2px solid #e2e8f0',
+                    }}
+                  >
                     Territory Name
                   </th>
-                  <th style={{ padding: '0.75rem 1rem', color: '#475569', fontWeight: '700', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                  <th
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 20,
+                      padding: '0.8rem 1rem',
+                      color: '#475569',
+                      fontWeight: '700',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '2px solid #e2e8f0',
+                    }}
+                  >
                     Assigned Outlets
                   </th>
-                  <th style={{ padding: '0.75rem 1rem', color: '#475569', fontWeight: '700', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                  <th
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 20,
+                      padding: '0.8rem 1rem',
+                      color: '#475569',
+                      fontWeight: '700',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '2px solid #e2e8f0',
+                    }}
+                  >
                     Sales Reps
                   </th>
-                  <th style={{ padding: '0.75rem 1rem', color: '#475569', fontWeight: '700', whiteSpace: 'nowrap', textAlign: 'center' }}>
+                  <th
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 20,
+                      padding: '0.8rem 1rem',
+                      color: '#475569',
+                      fontWeight: '700',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'center',
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '2px solid #e2e8f0',
+                    }}
+                  >
                     Warehouses
                   </th>
-                  <th style={{ padding: '0.75rem 1rem', color: '#475569', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                  <th
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 20,
+                      padding: '0.8rem 1rem',
+                      color: '#475569',
+                      fontWeight: '700',
+                      whiteSpace: 'nowrap',
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '2px solid #e2e8f0',
+                    }}
+                  >
                     Created Date
                   </th>
-                  <th style={{ padding: '0.75rem 1rem', color: '#475569', fontWeight: '700', whiteSpace: 'nowrap', textAlign: 'right' }}>
+                  <th
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      zIndex: 20,
+                      padding: '0.8rem 1.25rem 0.8rem 1rem',
+                      color: '#475569',
+                      fontWeight: '700',
+                      whiteSpace: 'nowrap',
+                      textAlign: 'right',
+                      backgroundColor: '#f8fafc',
+                      borderBottom: '2px solid #e2e8f0',
+                    }}
+                  >
                     Actions
                   </th>
                 </tr>
@@ -440,7 +538,7 @@ export default function TerritoryManagementModal({
                         onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
                       >
                         {/* Name */}
-                        <td style={{ padding: '0.85rem 1rem', fontWeight: '600', color: '#0f172a', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '0.85rem 1rem', fontWeight: '600', color: '#0f172a', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                             <MapPin size={16} color="#0284c7" />
                             <span>{terr.name}</span>
@@ -448,7 +546,7 @@ export default function TerritoryManagementModal({
                         </td>
 
                         {/* Outlets */}
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
                           <span
                             style={{
                               display: 'inline-flex',
@@ -468,7 +566,7 @@ export default function TerritoryManagementModal({
                         </td>
 
                         {/* Sales Reps */}
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
                           <span
                             style={{
                               display: 'inline-flex',
@@ -488,7 +586,7 @@ export default function TerritoryManagementModal({
                         </td>
 
                         {/* Warehouses */}
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
                           <span
                             style={{
                               display: 'inline-flex',
@@ -508,13 +606,13 @@ export default function TerritoryManagementModal({
                         </td>
 
                         {/* Created At */}
-                        <td style={{ padding: '0.85rem 1rem', color: '#64748b', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '0.85rem 1rem', color: '#64748b', fontSize: '0.8rem', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
                           {createdStr}
                         </td>
 
                         {/* Actions */}
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', whiteSpace: 'nowrap' }}>
+                        <td style={{ padding: '0.85rem 1.25rem 0.85rem 1rem', textAlign: 'right', whiteSpace: 'nowrap', borderBottom: '1px solid #f1f5f9' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.45rem', whiteSpace: 'nowrap' }}>
                             <button
                               onClick={() => openEditModal(terr)}
                               title="Rename Territory"
