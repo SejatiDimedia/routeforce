@@ -30,6 +30,14 @@ func (m *MockStaffRepository) FindByID(ctx context.Context, id string) (*domain.
 	return nil, domain.ErrStaffNotFound
 }
 
+func (m *MockStaffRepository) FindAll(ctx context.Context) ([]*domain.Staff, error) {
+	return nil, nil
+}
+
+func (m *MockStaffRepository) FindByRole(ctx context.Context, role domain.StaffRole) ([]*domain.Staff, error) {
+	return nil, nil
+}
+
 func (m *MockStaffRepository) Save(ctx context.Context, staff *domain.Staff) error {
 	if m.SaveFunc != nil {
 		return m.SaveFunc(ctx, staff)

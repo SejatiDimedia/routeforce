@@ -128,6 +128,99 @@ func (r *StaffPostgresRepository) Save(ctx context.Context, staff *domain.Staff)
 	return nil
 }
 
+// FindAll returns all staff members.
+func (r *StaffPostgresRepository) FindAll(ctx context.Context) ([]*domain.Staff, error) {
+	query := `
+		SELECT id, territory_id, name, email, password_hash, role, created_at
+		FROM staff
+		ORDER BY name ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query all staff: %w", err)
+	}
+	defer rows.Close()
+
+	staffList := make([]*domain.Staff, 0)
+	for rows.Next() {
+		var (
+			s           domain.Staff
+			territoryID sql.NullString
+			roleStr     string
+			createdAt   time.Time
+		)
+
+		if err := rows.Scan(
+			&s.ID,
+			&territoryID,
+			&s.Name,
+			&s.Email,
+			&s.PasswordHash,
+			&roleStr,
+			&createdAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if territoryID.Valid {
+			s.TerritoryID = &territoryID.String
+		}
+		s.Role = domain.StaffRole(roleStr)
+		s.CreatedAt = createdAt
+
+		staffList = append(staffList, &s)
+	}
+
+	return staffList, nil
+}
+
+// FindByRole returns staff members filtered by role.
+func (r *StaffPostgresRepository) FindByRole(ctx context.Context, role domain.StaffRole) ([]*domain.Staff, error) {
+	query := `
+		SELECT id, territory_id, name, email, password_hash, role, created_at
+		FROM staff
+		WHERE role = $1
+		ORDER BY name ASC;
+	`
+	rows, err := r.db.QueryContext(ctx, query, string(role))
+	if err != nil {
+		return nil, fmt.Errorf("failed to query staff by role: %w", err)
+	}
+	defer rows.Close()
+
+	staffList := make([]*domain.Staff, 0)
+	for rows.Next() {
+		var (
+			s           domain.Staff
+			territoryID sql.NullString
+			roleStr     string
+			createdAt   time.Time
+		)
+
+		if err := rows.Scan(
+			&s.ID,
+			&territoryID,
+			&s.Name,
+			&s.Email,
+			&s.PasswordHash,
+			&roleStr,
+			&createdAt,
+		); err != nil {
+			return nil, err
+		}
+
+		if territoryID.Valid {
+			s.TerritoryID = &territoryID.String
+		}
+		s.Role = domain.StaffRole(roleStr)
+		s.CreatedAt = createdAt
+
+		staffList = append(staffList, &s)
+	}
+
+	return staffList, nil
+}
+
 // StorePostgresRepository implements domain.StoreRepository
 type StorePostgresRepository struct {
 	db *sql.DB

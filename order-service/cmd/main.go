@@ -95,6 +95,7 @@ func main() {
 	orderRepo := postgresadapter.NewOrderRepository(db)
 	staffRepo := postgresadapter.NewStaffPostgresRepository(db)
 	storeRepo := postgresadapter.NewStorePostgresRepository(db)
+	territoryRepo := postgresadapter.NewTerritoryPostgresRepository(db)
 	visitRepo := postgresadapter.NewVisitPostgresRepository(db)
 	productRepo := postgresadapter.NewProductPostgresRepository(db)
 	warehouseRepo := postgresadapter.NewWarehousePostgresRepository(db)
@@ -155,6 +156,8 @@ func main() {
 
 	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
 	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)
+	createStoreUseCase := application.NewCreateStoreUseCase(storeRepo, territoryRepo, staffRepo)
+	updateStoreUseCase := application.NewUpdateStoreUseCase(storeRepo, territoryRepo, staffRepo)
 	checkinVisitUseCase := application.NewCheckinVisitUseCase(visitRepo, storeRepo)
 	checkoutVisitUseCase := application.NewCheckoutVisitUseCase(visitRepo)
 	getVisitsUseCase := application.NewGetVisitsUseCase(visitRepo)
@@ -163,6 +166,7 @@ func main() {
 	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
+	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, storeRepo, territoryRepo, staffRepo)
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
 		WithApproveOrder(approveOrderUseCase)
@@ -231,10 +235,12 @@ func main() {
 	authMiddleware := httpadapter.AuthMiddleware(tokenService)
 	httpMux.Handle("/api/v1/staff/profile", authMiddleware(http.HandlerFunc(authHandler.HandleProfile)))
 
-	// 4. Protected Store Assignment (Supervisor & Owner only)
+	// 4. Protected Store Management (Supervisor & Owner only)
 	supervisorOwnerGuard := httpadapter.RequireRole(domain.RoleSupervisor, domain.RoleOwner)
-	httpMux.Handle("/api/v1/stores", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(authHandler.HandleAssignStore))))
-	httpMux.Handle("/api/v1/stores/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(authHandler.HandleAssignStore))))
+	httpMux.Handle("/api/v1/stores", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStores))))
+	httpMux.Handle("/api/v1/stores/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStores))))
+	httpMux.Handle("/api/v1/territories", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleTerritories))))
+	httpMux.Handle("/api/v1/staff", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStaff))))
 
 	// 5. Protected Routes Today (Sales Rep only)
 	salesRepGuard := httpadapter.RequireRole(domain.RoleSalesRep)

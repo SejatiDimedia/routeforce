@@ -525,7 +525,12 @@ export default function App() {
           )}
 
           {activeTab === 'stores' && (
-            <StoreDirectoryView stores={stores} />
+            <StoreDirectoryView
+              stores={stores}
+              token={token}
+              onRefresh={loadDashboardData}
+              showToast={showToast}
+            />
           )}
 
           {activeTab === 'warehouse' && (

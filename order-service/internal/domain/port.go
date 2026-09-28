@@ -40,6 +40,8 @@ type ProductPriceProvider interface {
 type StaffRepository interface {
 	FindByEmail(ctx context.Context, email string) (*Staff, error)
 	FindByID(ctx context.Context, id string) (*Staff, error)
+	FindAll(ctx context.Context) ([]*Staff, error)
+	FindByRole(ctx context.Context, role StaffRole) ([]*Staff, error)
 	Save(ctx context.Context, staff *Staff) error
 }
 

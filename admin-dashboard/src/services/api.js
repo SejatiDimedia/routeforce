@@ -135,6 +135,69 @@ export async function getStores(token) {
   return resp.json();
 }
 
+export async function getTerritories(token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/territories`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch territories');
+  }
+  return resp.json();
+}
+
+export async function getStaff(token, role = 'sales_rep') {
+  const query = role ? `?role=${encodeURIComponent(role)}` : '';
+  const resp = await fetch(`${API_BASE_URL}/api/v1/staff${query}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to fetch staff');
+  }
+  return resp.json();
+}
+
+export async function createStore(storeData, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/stores`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(storeData),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to create store');
+  }
+  return data;
+}
+
+export async function updateStore(storeId, updateData, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/stores/${encodeURIComponent(storeId)}`, {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(updateData),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to update store');
+  }
+  return data;
+}
+
 export async function collectPayment({ orderId, amount, method, idempotencyKey }, token) {
   const resp = await fetch(`${API_BASE_URL}/api/v1/payments/collect`, {
     method: 'POST',

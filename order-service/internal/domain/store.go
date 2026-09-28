@@ -85,3 +85,42 @@ func (s *Store) AssignSalesRep(staff *Staff) error {
 	s.AssignedSalesRepID = &staff.ID
 	return nil
 }
+
+// UnassignSalesRep clears the assigned sales rep from this store.
+func (s *Store) UnassignSalesRep() {
+	s.AssignedSalesRepID = nil
+}
+
+// UpdateDetails updates store name, address, coordinates, and credit limit.
+func (s *Store) UpdateDetails(name, address string, lat, lng, creditLimit float64) error {
+	if strings.TrimSpace(name) == "" {
+		return ErrEmptyStoreName
+	}
+	if strings.TrimSpace(address) == "" {
+		return ErrEmptyStoreAddress
+	}
+	if creditLimit < 0 {
+		return errors.New("credit limit cannot be negative")
+	}
+
+	s.Name = strings.TrimSpace(name)
+	s.Address = strings.TrimSpace(address)
+	s.Latitude = lat
+	s.Longitude = lng
+	s.CreditLimit = creditLimit
+	return nil
+}
+
+// ChangeTerritory updates the store's territory and clears any assigned sales rep if changed.
+func (s *Store) ChangeTerritory(territoryID string) error {
+	trimmed := strings.TrimSpace(territoryID)
+	if trimmed == "" {
+		return errors.New("store must belong to a territory")
+	}
+	if s.TerritoryID != trimmed {
+		s.TerritoryID = trimmed
+		s.AssignedSalesRepID = nil
+	}
+	return nil
+}
+
