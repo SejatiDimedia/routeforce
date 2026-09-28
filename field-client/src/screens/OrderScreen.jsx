@@ -113,25 +113,25 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
-        <Text style={styles.backBtnText}>Kembali ke Rute</Text>
+        <Text style={styles.backBtnText}>Back to Routes</Text>
       </TouchableOpacity>
 
       <View style={styles.header}>
-        <Text style={styles.title}>Buat Pesanan Toko</Text>
+        <Text style={styles.title}>New Store Order</Text>
         <Text style={styles.subtitle}>
-          Pesanan tersimpan offline di perangkat dan otomatis disinkronkan ke server saat online
+          Orders are saved offline on device and automatically synced to server when online
         </Text>
       </View>
 
       <View style={styles.metaCard}>
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Toko Pemesan:</Text>
-          <Text style={styles.metaValue}>{store?.name || 'Toko Belum Dipilih'}</Text>
+          <Text style={styles.metaLabel}>Ordering Store:</Text>
+          <Text style={styles.metaValue}>{store?.name || 'No Store Selected'}</Text>
         </View>
 
         {availableStores.length > 1 && !linkedVisit && (
           <View style={{ marginTop: 6 }}>
-            <Text style={styles.selectorLabel}>Ganti Toko:</Text>
+            <Text style={styles.selectorLabel}>Change Store:</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -153,13 +153,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
         )}
 
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>ID Referensi Pesanan:</Text>
+          <Text style={styles.metaLabel}>Order Reference ID:</Text>
           <Text style={styles.ulidText}>{orderULID}</Text>
         </View>
 
         {linkedVisit && (
           <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>ID Kunjungan Terhubung:</Text>
+            <Text style={styles.metaLabel}>Linked Visit ID:</Text>
             <Text style={styles.visitText}>{linkedVisit.id}</Text>
           </View>
         )}
@@ -168,7 +168,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           <View style={styles.repeatOrderNotice}>
             <CheckCircle2 size={14} color="#059669" />
             <Text style={styles.repeatOrderNoticeText}>
-              Pesanan Tambahan (Kunjungan toko hari ini sudah berstatus Selesai)
+              Additional Order (Today's store visit already completed)
             </Text>
           </View>
         )}
@@ -176,21 +176,21 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
 
       {/* Product Search & Header */}
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>Katalog Produk ({filteredProducts.length})</Text>
+        <Text style={styles.sectionTitle}>Product Catalog ({filteredProducts.length})</Text>
       </View>
 
       <View style={styles.searchBox}>
         <Search size={16} color="#64748b" />
         <TextInput
           style={styles.searchInput}
-          placeholder="Cari nama produk, SKU, atau kategori..."
+          placeholder="Search by product name, SKU, or category..."
           placeholderTextColor="#64748b"
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery ? (
           <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Text style={styles.clearSearchText}>Batal</Text>
+            <Text style={styles.clearSearchText}>Cancel</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -199,17 +199,17 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
       {products.length === 0 ? (
         <View style={styles.stateContainer}>
           <PackageOpen size={36} color="#64748b" />
-          <Text style={styles.stateTitle}>Katalog Produk Kosong</Text>
+          <Text style={styles.stateTitle}>Empty Product Catalog</Text>
           <Text style={styles.stateSubtitle}>
-            Belum ada master produk tersimpan di perangkat offline. Silakan buka menu Sinkronisasi.
+            No product catalog cached locally. Please go to Sync Center to download products.
           </Text>
         </View>
       ) : filteredProducts.length === 0 ? (
         <View style={styles.stateContainer}>
           <Search size={32} color="#64748b" />
-          <Text style={styles.stateTitle}>Produk Tidak Ditemukan</Text>
+          <Text style={styles.stateTitle}>Product Not Found</Text>
           <Text style={styles.stateSubtitle}>
-            Tidak ada produk yang cocok dengan kata kunci "{searchQuery}".
+            No products match "{searchQuery}".
           </Text>
         </View>
       ) : (
@@ -230,7 +230,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                     style={[styles.stepperBtn, qty === 0 && styles.stepperBtnDisabled]}
                     onPress={() => handleUpdateQty(prod.id, -1)}
                     disabled={qty === 0}
-                    accessibilityLabel={`Kurangi ${prod.name}`}
+                    accessibilityLabel={`Decrease ${prod.name}`}
                   >
                     <Minus size={18} color={qty === 0 ? '#94a3b8' : '#ffffff'} />
                   </TouchableOpacity>
@@ -240,7 +240,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                   <TouchableOpacity
                     style={styles.stepperBtn}
                     onPress={() => handleUpdateQty(prod.id, 1)}
-                    accessibilityLabel={`Tambah ${prod.name}`}
+                    accessibilityLabel={`Increase ${prod.name}`}
                   >
                     <Plus size={18} color="#ffffff" />
                   </TouchableOpacity>
@@ -254,11 +254,11 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
       {/* Order Summary & Notes */}
       <View style={styles.summaryCard}>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Total Kuantitas:</Text>
-          <Text style={styles.summaryVal}>{formatNumber(itemCount)} unit</Text>
+          <Text style={styles.summaryLabel}>Total Quantity:</Text>
+          <Text style={styles.summaryVal}>{formatNumber(itemCount)} units</Text>
         </View>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryTotalLabel}>Total Nilai Pesanan:</Text>
+          <Text style={styles.summaryTotalLabel}>Total Order Amount:</Text>
           <Text style={styles.summaryTotalVal}>{formatCurrency(totalAmount)}</Text>
         </View>
 
@@ -266,11 +266,11 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           <View style={styles.notesGroup}>
             <View style={styles.notesHeader}>
               <FileText size={14} color="#64748b" />
-              <Text style={styles.notesLabel}>Catatan Pesanan (Opsional):</Text>
+              <Text style={styles.notesLabel}>Order Notes (Optional):</Text>
             </View>
             <TextInput
               style={styles.notesInput}
-              placeholder="Contoh: Kirim pagi hari, titip kasir depan..."
+              placeholder="e.g. Deliver in morning, leave with cashier..."
               placeholderTextColor="#64748b"
               value={notes}
               onChangeText={setNotes}
@@ -283,7 +283,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
           <View style={styles.successContainer}>
             <View style={styles.successBanner}>
               <Check size={20} color="#059669" />
-              <Text style={styles.successText}>Pesanan Berhasil Disimpan Offline!</Text>
+              <Text style={styles.successText}>Order Saved Offline Successfully!</Text>
             </View>
             <View style={styles.postOrderActions}>
               {linkedVisit && !isVisitCompleted && (
@@ -292,13 +292,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                   onPress={handleCheckoutVisitFromOrder}
                 >
                   <CheckCircle2 size={16} color="#ffffff" />
-                  <Text style={styles.checkoutVisitBtnText}>Selesaikan Kunjungan Toko Ini</Text>
+                  <Text style={styles.checkoutVisitBtnText}>Complete This Store Visit</Text>
                 </TouchableOpacity>
               )}
               {isVisitCompleted && (
                 <View style={styles.visitCompletedBanner}>
                   <CheckCircle2 size={15} color="#059669" />
-                  <Text style={styles.visitCompletedText}>Kunjungan toko telah ditandai Selesai</Text>
+                  <Text style={styles.visitCompletedText}>Store visit marked as Completed</Text>
                 </View>
               )}
               <TouchableOpacity
@@ -306,13 +306,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                 onPress={() => onNavigateToPayment?.(store, lastSavedOrder || { id: orderULID, total_amount: totalAmount })}
               >
                 <Banknote size={16} color="#ffffff" />
-                <Text style={styles.collectNowBtnText}>Tagih Pembayaran Sekarang</Text>
+                <Text style={styles.collectNowBtnText}>Collect Payment Now</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.finishBtn}
                 onPress={() => onComplete?.()}
               >
-                <Text style={styles.finishBtnText}>Selesai & Lihat Antrean Sinkron</Text>
+                <Text style={styles.finishBtnText}>Done & View Sync Queue</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -323,7 +323,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
             onPress={handleSaveOrderOffline}
           >
             <ShoppingBag size={18} color="#ffffff" />
-            <Text style={styles.submitBtnText}>Simpan Pesanan ke Antrean</Text>
+            <Text style={styles.submitBtnText}>Save Order to Queue</Text>
           </TouchableOpacity>
         )}
       </View>

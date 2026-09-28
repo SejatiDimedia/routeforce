@@ -21,7 +21,7 @@ export default function LoginScreen({ onLoginSuccess }) {
     const activePassword = loginPassword || password;
 
     if (!activeEmail.trim() || !activePassword.trim()) {
-      setErrorMessage('Silakan masukkan email dan kata sandi Anda.');
+      setErrorMessage('Please enter your email and password.');
       return;
     }
 
@@ -41,7 +41,7 @@ export default function LoginScreen({ onLoginSuccess }) {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Email atau kata sandi tidak valid.');
+        throw new Error(data.error || 'Invalid email or password.');
       }
 
       const token = data.Token || data.token;
@@ -51,16 +51,16 @@ export default function LoginScreen({ onLoginSuccess }) {
         email: data.Email || data.email || activeEmail,
         role: data.Role || data.role || 'sales_rep',
         territory_id: data.TerritoryID || data.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-        territory_name: activeEmail.includes('west') ? 'Wilayah Bandung Barat' : 'Wilayah Bandung Timur',
+        territory_name: activeEmail.includes('west') ? 'West Bandung Territory' : 'East Bandung Territory',
       };
 
       if (!token) {
-        throw new Error('Server tidak mengembalikan token autentikasi.');
+        throw new Error('Server did not return an authentication token.');
       }
 
       onLoginSuccess(token, staff);
     } catch (err) {
-      setErrorMessage(err.message || 'Gagal terhubung ke server autentikasi.');
+      setErrorMessage(err.message || 'Failed to connect to authentication server.');
     } finally {
       setLoading(false);
     }
@@ -81,19 +81,19 @@ export default function LoginScreen({ onLoginSuccess }) {
         </View>
         <Text style={styles.brandTitle}>RouteForce SFA</Text>
         <Text style={styles.brandSubtitle}>
-          Portal Operasional Lapangan & Penjualan Sales
+          Field Operations & Order Taking Portal
         </Text>
         <View style={styles.offlinePill}>
           <Wifi size={13} color="#059669" />
-          <Text style={styles.offlinePillText}>Mendukung Mode Offline</Text>
+          <Text style={styles.offlinePillText}>Offline Mode Supported</Text>
         </View>
       </View>
 
       {/* Main Login Card */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Masuk ke Akun Sales</Text>
+        <Text style={styles.cardTitle}>Sign In to Sales Account</Text>
         <Text style={styles.cardDesc}>
-          Gunakan kredensial resmi distributor untuk mengakses jadwal rute kunjungan harian.
+          Use official distributor credentials to access your daily visit schedule.
         </Text>
 
         {errorMessage ? (
@@ -104,7 +104,7 @@ export default function LoginScreen({ onLoginSuccess }) {
 
         {/* Email Field */}
         <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Alamat Email / ID Sales</Text>
+          <Text style={styles.inputLabel}>Email Address / Sales ID</Text>
           <View style={styles.inputWrapper}>
             <User size={16} color="#64748b" style={styles.inputIcon} />
             <TextInput
@@ -124,7 +124,7 @@ export default function LoginScreen({ onLoginSuccess }) {
 
         {/* Password Field */}
         <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Kata Sandi</Text>
+          <Text style={styles.inputLabel}>Password</Text>
           <View style={styles.inputWrapper}>
             <Lock size={16} color="#64748b" style={styles.inputIcon} />
             <TextInput
@@ -150,10 +150,10 @@ export default function LoginScreen({ onLoginSuccess }) {
           {loading ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color="#ffffff" />
-              <Text style={styles.loginBtnText}>Memverifikasi Kredensial...</Text>
+              <Text style={styles.loginBtnText}>Verifying Credentials...</Text>
             </View>
           ) : (
-            <Text style={styles.loginBtnText}>Masuk & Buka Rute</Text>
+            <Text style={styles.loginBtnText}>Sign In & View Routes</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -162,7 +162,7 @@ export default function LoginScreen({ onLoginSuccess }) {
       <View style={styles.demoSection}>
         <View style={styles.demoHeader}>
           <Users size={15} color="#0284c7" />
-          <Text style={styles.demoTitle}>Akun Percobaan (1-Tap):</Text>
+          <Text style={styles.demoTitle}>Quick Demo Sign In (1-Tap):</Text>
         </View>
 
         <TouchableOpacity
@@ -175,10 +175,10 @@ export default function LoginScreen({ onLoginSuccess }) {
           </View>
           <View style={styles.demoInfo}>
             <Text style={styles.demoName}>Budi Sales</Text>
-            <Text style={styles.demoSub}>sales@routeforce.local • Bandung Timur</Text>
+            <Text style={styles.demoSub}>sales@routeforce.local • East Bandung</Text>
           </View>
           <View style={styles.demoBadge}>
-            <Text style={styles.demoBadgeText}>Pilih</Text>
+            <Text style={styles.demoBadgeText}>Select</Text>
           </View>
         </TouchableOpacity>
 
@@ -192,10 +192,10 @@ export default function LoginScreen({ onLoginSuccess }) {
           </View>
           <View style={styles.demoInfo}>
             <Text style={styles.demoName}>Agus Sales Barat</Text>
-            <Text style={styles.demoSub}>sales.west@routeforce.local • Bandung Barat</Text>
+            <Text style={styles.demoSub}>sales.west@routeforce.local • West Bandung</Text>
           </View>
           <View style={styles.demoBadge}>
-            <Text style={styles.demoBadgeText}>Pilih</Text>
+            <Text style={styles.demoBadgeText}>Select</Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -204,7 +204,7 @@ export default function LoginScreen({ onLoginSuccess }) {
       <View style={styles.footerNote}>
         <ShieldCheck size={16} color="#0284c7" />
         <Text style={styles.footerNoteText}>
-          Sesi login tersimpan di memori perangkat. Rute dan transaksi dapat diakses meski tanpa koneksi internet di lapangan.
+          Login sessions are saved on device. Route schedules and order taking remain accessible even without an internet connection in the field.
         </Text>
       </View>
     </ScrollView>

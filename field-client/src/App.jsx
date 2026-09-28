@@ -124,7 +124,7 @@ export default function App() {
               {staff?.name || 'Sales Rep'}
             </Text>
             <Text style={styles.staffTerritory} numberOfLines={1}>
-              {staff?.territory_name || 'Wilayah Bandung'}
+              {staff?.territory_name || 'Bandung Territory'}
             </Text>
           </View>
         </View>
@@ -156,7 +156,7 @@ export default function App() {
           <TouchableOpacity
             style={styles.logoutBtn}
             onPress={handleLogout}
-            title="Keluar / Ganti Akun"
+            title="Log Out / Switch Account"
           >
             <LogOut size={13} color="#fca5a5" />
           </TouchableOpacity>
@@ -211,7 +211,7 @@ export default function App() {
         >
           <Map size={20} color={activeTab === 'routes' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'routes' && styles.navTextActive]}>
-            Rute
+            Routes
           </Text>
         </TouchableOpacity>
 
@@ -231,7 +231,7 @@ export default function App() {
         >
           <ShoppingBag size={20} color={activeTab === 'order' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'order' && styles.navTextActive]}>
-            Order
+            Orders
           </Text>
         </TouchableOpacity>
 
@@ -241,7 +241,7 @@ export default function App() {
         >
           <Banknote size={20} color={activeTab === 'payment' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'payment' && styles.navTextActive]}>
-            Bayar
+            Payments
           </Text>
         </TouchableOpacity>
 
@@ -251,7 +251,7 @@ export default function App() {
         >
           <RefreshCw size={20} color={activeTab === 'sync' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'sync' && styles.navTextActive]}>
-            Sinkron
+            Sync
           </Text>
         </TouchableOpacity>
       </View>

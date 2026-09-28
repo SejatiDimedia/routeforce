@@ -97,8 +97,8 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
 
       // Refresh local view
       setVisits(db.getVisits());
-      const storeName = confirmModal.store?.name || 'Toko';
-      setToastMessage(`Kunjungan ${storeName} berhasil diselesaikan!`);
+      const storeName = confirmModal.store?.name || 'Store';
+      setToastMessage(`Visit at ${storeName} marked as completed!`);
       setTimeout(() => setToastMessage(null), 3200);
     } catch (err) {
       console.error('Failed to checkout visit:', err);
@@ -130,26 +130,26 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
       <ScrollView contentContainerStyle={styles.contentContainer}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Rute Kunjungan Hari Ini</Text>
+          <Text style={styles.title}>Today's Routes</Text>
           <Text style={styles.subtitle}>
-            {totalStores} toko dijadwalkan • {staff?.territory_name || 'Wilayah Bandung'}
+            {totalStores} store(s) scheduled today • {staff?.territory_name || 'Bandung Territory'}
           </Text>
         </View>
 
         {/* Route Progress Stats Ribbon */}
         <View style={styles.ribbonContainer}>
           <View style={styles.ribbonItem}>
-            <Text style={styles.ribbonLabel}>Target Toko</Text>
+            <Text style={styles.ribbonLabel}>Target Stores</Text>
             <Text style={styles.ribbonValue}>{formatNumber(totalStores)}</Text>
           </View>
           <View style={styles.ribbonDivider} />
           <View style={styles.ribbonItem}>
-            <Text style={[styles.ribbonLabel, { color: '#059669' }]}>Selesai</Text>
+            <Text style={[styles.ribbonLabel, { color: '#059669' }]}>Completed</Text>
             <Text style={[styles.ribbonValue, { color: '#059669' }]}>{formatNumber(completedCount)}</Text>
           </View>
           <View style={styles.ribbonDivider} />
           <View style={styles.ribbonItem}>
-            <Text style={[styles.ribbonLabel, { color: '#0284c7' }]}>Proses</Text>
+            <Text style={[styles.ribbonLabel, { color: '#0284c7' }]}>In Progress</Text>
             <Text style={[styles.ribbonValue, { color: '#0284c7' }]}>{formatNumber(inProgressCount)}</Text>
           </View>
           <View style={styles.ribbonDivider} />
@@ -163,21 +163,21 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
         {isLoadingRoutes && stores.length === 0 ? (
           <View style={styles.stateContainer}>
             <ActivityIndicator size="large" color="#0284c7" />
-            <Text style={styles.stateTitle}>Memuat Jadwal Rute...</Text>
-            <Text style={styles.stateSubtitle}>Mengambil daftar rute toko dari server dan cache lokal.</Text>
+            <Text style={styles.stateTitle}>Loading Visit Routes...</Text>
+            <Text style={styles.stateSubtitle}>Fetching store routes from server and local cache.</Text>
           </View>
         ) : stores.length === 0 ? (
           <View style={styles.stateContainer}>
             <View style={styles.stateIconCircle}>
               <MapPinOff size={32} color="#64748b" />
             </View>
-            <Text style={styles.stateTitle}>Belum Ada Jadwal Kunjungan</Text>
+            <Text style={styles.stateTitle}>No Scheduled Visits</Text>
             <Text style={styles.stateSubtitle}>
-              Tidak ada toko yang dijadwalkan untuk wilayah {staff?.territory_name || 'Anda'} hari ini.
+              No stores scheduled for your territory ({staff?.territory_name || 'Assigned'}) today.
             </Text>
             <TouchableOpacity style={styles.stateActionBtn} onPress={loadData}>
               <RefreshCw size={15} color="#ffffff" />
-              <Text style={styles.stateActionBtnText}>Muat Ulang Rute</Text>
+              <Text style={styles.stateActionBtnText}>Reload Routes</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -206,17 +206,17 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                     {isCompleted ? (
                       <View style={styles.statusCompleted}>
                         <CheckCircle size={14} color="#059669" />
-                        <Text style={styles.statusCompletedText}>Selesai</Text>
+                        <Text style={styles.statusCompletedText}>Completed</Text>
                       </View>
                     ) : isInProgress ? (
                       <View style={styles.statusInProgress}>
                         <Clock size={13} color="#0284c7" />
-                        <Text style={styles.statusInProgressText}>Sedang Kunjungan</Text>
+                        <Text style={styles.statusInProgressText}>In Progress</Text>
                       </View>
                     ) : (
                       <View style={styles.statusPending}>
                         <Clock size={13} color="#d97706" />
-                        <Text style={styles.statusPendingText}>Belum Dikunjungi</Text>
+                        <Text style={styles.statusPendingText}>Pending Visit</Text>
                       </View>
                     )}
                   </View>
@@ -233,7 +233,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
 
                   {/* Action Buttons Row */}
                   <View style={styles.actionRow}>
-                    {/* Button 1: Check-in / Selesai (Check-out) / Selesai (Done) */}
+                    {/* Button 1: Check-in / Complete (Check-out) / Completed (Done) */}
                     {!isCheckedIn ? (
                       <TouchableOpacity
                         style={[styles.btn, styles.btnCheckin]}
@@ -248,12 +248,12 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                         onPress={() => handleOpenCheckoutConfirm(store, visit)}
                       >
                         <CheckCircle2 size={14} color="#ffffff" />
-                        <Text style={[styles.btnText, styles.btnTextCheckout]}>Selesai</Text>
+                        <Text style={[styles.btnText, styles.btnTextCheckout]}>Complete</Text>
                       </TouchableOpacity>
                     ) : (
                       <View style={[styles.btn, styles.btnCompletedDone]}>
                         <CheckCircle size={14} color="#059669" />
-                        <Text style={[styles.btnText, styles.btnTextDone]}>Selesai</Text>
+                        <Text style={[styles.btnText, styles.btnTextDone]}>Completed</Text>
                       </View>
                     )}
 
@@ -266,13 +266,13 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                       <Text style={styles.btnOrderText}>Order</Text>
                     </TouchableOpacity>
 
-                    {/* Button 3: Tagih Pembayaran */}
+                    {/* Button 3: Collect Payment */}
                     <TouchableOpacity
                       style={[styles.btn, styles.btnCollect]}
                       onPress={() => onNavigateToPayment?.(store)}
                     >
                       <Banknote size={14} color="#059669" />
-                      <Text style={styles.btnCollectText}>Tagih</Text>
+                      <Text style={styles.btnCollectText}>Collect</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -300,10 +300,10 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
               <CheckCircle2 size={26} color="#059669" />
             </View>
 
-            <Text style={styles.modalTitle}>Selesaikan Kunjungan?</Text>
+            <Text style={styles.modalTitle}>Complete Visit?</Text>
             <Text style={styles.modalStoreName}>{confirmModal.store?.name}</Text>
             <Text style={styles.modalSubtitle}>
-              Mencatat waktu selesai kunjungan dan memperbarui status rute di peta admin menjadi Selesai.
+              Records visit end time and marks route status as Completed on the admin map.
             </Text>
 
             <View style={styles.modalActions}>
@@ -312,7 +312,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                 onPress={() => setConfirmModal({ isOpen: false, store: null, visit: null })}
                 disabled={actionLoading}
               >
-                <Text style={styles.modalCancelText}>Batal</Text>
+                <Text style={styles.modalCancelText}>Cancel</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -325,7 +325,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
                 ) : (
                   <>
                     <CheckCircle2 size={16} color="#ffffff" />
-                    <Text style={styles.modalConfirmText}>Ya, Selesaikan</Text>
+                    <Text style={styles.modalConfirmText}>Yes, Complete</Text>
                   </>
                 )}
               </TouchableOpacity>

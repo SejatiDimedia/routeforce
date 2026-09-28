@@ -44,8 +44,8 @@ export default function SyncCenterScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
-        <Text style={styles.title}>Pusat Sinkronisasi Data</Text>
-        <Text style={styles.subtitle}>Sinkronisasi transaksi offline dan penanganan status stok gudang</Text>
+        <Text style={styles.title}>Sync Center</Text>
+        <Text style={styles.subtitle}>Offline transaction synchronization and warehouse inventory status</Text>
       </View>
 
       {/* Network Mode Card */}
@@ -55,13 +55,13 @@ export default function SyncCenterScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               {isOnline ? <Wifi size={20} color="#059669" /> : <WifiOff size={20} color="#d97706" />}
               <Text style={styles.modeTitle}>
-                {isOnline ? 'Online (Terhubung ke Server)' : 'Mode Lapangan (Offline)'}
+                {isOnline ? 'Online (Connected to Server)' : 'Field Mode (Offline)'}
               </Text>
             </View>
             <Text style={styles.modeDesc}>
               {isOnline
-                ? 'Transaksi otomatis disinkronkan ke server pusat & memotong stok gudang secara real-time'
-                : 'Transaksi tersimpan aman di memori lokal perangkat ini dan akan dikirim saat online'}
+                ? 'Transactions automatically sync to the central server and reserve warehouse stock in real time'
+                : 'Transactions are safely stored in local device memory and sent when online'}
             </Text>
           </View>
 
@@ -70,7 +70,7 @@ export default function SyncCenterScreen() {
             onPress={handleToggleConnection}
           >
             <Text style={[styles.toggleBtnText, isOnline ? styles.toggleTextOffline : styles.toggleTextOnline]}>
-              {isOnline ? 'Simulasi Mode Offline' : 'Beralih ke Mode Online'}
+              {isOnline ? 'Simulate Offline Mode' : 'Switch to Online Mode'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -80,19 +80,19 @@ export default function SyncCenterScreen() {
       <View style={styles.statsCard}>
         <View style={styles.statBox}>
           <Text style={[styles.statNumber, { color: '#0284c7' }]}>{queue.length}</Text>
-          <Text style={styles.statLabel}>Antrean Tertunda</Text>
+          <Text style={styles.statLabel}>Pending Queue</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
           <Text style={[styles.statNumber, { color: '#dc2626' }]}>{conflicts.length}</Text>
-          <Text style={styles.statLabel}>Kendala Stok</Text>
+          <Text style={styles.statLabel}>Stock Conflicts</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
           <Text style={[styles.statNumber, { color: '#059669' }]}>
             {db.getOrders().filter((o) => o.status === 'synced').length}
           </Text>
-          <Text style={styles.statLabel}>Pesanan Sinkron</Text>
+          <Text style={styles.statLabel}>Synced Orders</Text>
         </View>
       </View>
 
@@ -103,7 +103,7 @@ export default function SyncCenterScreen() {
       >
         <RefreshCw size={17} color="#ffffff" />
         <Text style={styles.syncBtnText}>
-          {isSyncing ? 'Sedang Menyinkronkan...' : queue.length === 0 ? 'Semua Data Telah Sinkron' : `Kirim Antrean Sinkronisasi (${queue.length})`}
+          {isSyncing ? 'Syncing...' : queue.length === 0 ? 'All Data Up to Date' : `Push Sync Queue (${queue.length})`}
         </Text>
       </TouchableOpacity>
 
@@ -118,14 +118,14 @@ export default function SyncCenterScreen() {
           <View style={{ flex: 1 }}>
             <Text style={[styles.resultTitle, syncResult.success ? { color: '#059669' } : { color: '#dc2626' }]}>
               {syncResult.status === 207
-                ? 'Sinkronisasi Parsial'
+                ? 'Partial Sync'
                 : syncResult.success
-                ? 'Sinkronisasi Berhasil'
-                : 'Sinkronisasi Gagal'}
+                ? 'Sync Successful'
+                : 'Sync Failed'}
             </Text>
             <Text style={styles.resultDesc}>
               {syncResult.success
-                ? `Kunjungan: ${syncResult.syncedVisits || 0} | Pesanan: ${syncResult.syncedOrders || 0} | Kendala: ${syncResult.conflicts || 0}`
+                ? `Visits: ${syncResult.syncedVisits || 0} | Orders: ${syncResult.syncedOrders || 0} | Conflicts: ${syncResult.conflicts || 0}`
                 : syncResult.error || syncResult.reason}
             </Text>
           </View>
@@ -137,22 +137,22 @@ export default function SyncCenterScreen() {
         <View style={styles.conflictSection}>
           <View style={styles.sectionHeader}>
             <ShieldAlert size={18} color="#dc2626" />
-            <Text style={styles.sectionTitle}>Daftar Kendala Transaksi</Text>
+            <Text style={styles.sectionTitle}>Transaction Conflicts</Text>
           </View>
           <Text style={styles.conflictIntro}>
-            Transaksi berikut memerlukan peninjauan supervisor (misal: stok gudang tidak mencukupi saat proses sinkron):
+            The following transactions require supervisor review (e.g. insufficient warehouse stock during sync):
           </Text>
 
           {conflicts.map((c) => (
             <View key={c.id} style={styles.conflictCard}>
               <View style={styles.conflictHeader}>
-                <Text style={styles.conflictType}>Tipe: {c.entity_type.toUpperCase()}</Text>
+                <Text style={styles.conflictType}>Type: {c.entity_type.toUpperCase()}</Text>
                 <View style={styles.conflictBadge}>
-                  <Text style={styles.conflictBadgeText}>Perlu Review</Text>
+                  <Text style={styles.conflictBadgeText}>Needs Review</Text>
                 </View>
               </View>
-              <Text style={styles.conflictUlid}>ID Transaksi: {c.entity_id}</Text>
-              <Text style={styles.conflictReason}>Penyebab: {c.reason}</Text>
+              <Text style={styles.conflictUlid}>Transaction ID: {c.entity_id}</Text>
+              <Text style={styles.conflictReason}>Cause: {c.reason}</Text>
             </View>
           ))}
         </View>
@@ -162,13 +162,13 @@ export default function SyncCenterScreen() {
       <View style={styles.queueSection}>
         <View style={styles.sectionHeader}>
           <Database size={18} color="#0284c7" />
-          <Text style={styles.sectionTitle}>Antrean Data Offline Lokal</Text>
+          <Text style={styles.sectionTitle}>Local Offline Data Queue</Text>
         </View>
 
         {queue.length === 0 ? (
           <View style={styles.emptyCard}>
             <CheckCircle size={26} color="#059669" />
-            <Text style={styles.emptyText}>Tidak ada antrean tertunda. Seluruh data transaksi telah sinkron.</Text>
+            <Text style={styles.emptyText}>No pending items. All transaction data is synchronized.</Text>
           </View>
         ) : (
           <View style={styles.queueList}>
@@ -180,7 +180,7 @@ export default function SyncCenterScreen() {
                 </View>
                 <Text style={styles.queueUlid}>{item.entity_id}</Text>
                 <Text style={styles.queueTime}>
-                  Dibuat: {new Date(item.created_at).toLocaleTimeString('id-ID')}
+                  Created: {new Date(item.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </Text>
               </View>
             ))}
