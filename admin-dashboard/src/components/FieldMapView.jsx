@@ -143,15 +143,13 @@ export default function FieldMapView({ token, showToast }) {
         setTerritories(terrList);
         setSalesReps(repsList);
 
-        // Auto select first territory & rep if available
+        // Auto select first rep if available; keep territory as '' (Semua Wilayah) so all reps remain visible
         if (repsList.length > 0) {
           const firstRep = repsList[0];
           setSelectedSalesRepId(firstRep.id || firstRep.StaffID);
-          if (firstRep.territory_id || firstRep.TerritoryID) {
-            setSelectedTerritoryId(firstRep.territory_id || firstRep.TerritoryID);
-          }
+          setSelectedTerritoryId('');
         } else if (terrList.length > 0) {
-          setSelectedTerritoryId(terrList[0].id);
+          setSelectedTerritoryId('');
         }
       } catch (err) {
         console.error('Failed to load master filters:', err);
@@ -350,9 +348,12 @@ export default function FieldMapView({ token, showToast }) {
                 filteredReps.map((r) => {
                   const id = r.id || r.StaffID;
                   const name = r.name || r.Name;
+                  const terrId = r.territory_id || r.TerritoryID;
+                  const terr = territories.find((t) => (t.id || t.ID) === terrId);
+                  const terrSuffix = !selectedTerritoryId && terr ? ` (${terr.name || terr.Name})` : '';
                   return (
                     <option key={id} value={id}>
-                      {name}
+                      {name}{terrSuffix}
                     </option>
                   );
                 })
