@@ -140,6 +140,14 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
             <Text style={styles.visitText}>{linkedVisit.id}</Text>
           </View>
         )}
+        {linkedVisit && linkedVisit.checkout_at_client && (
+          <View style={styles.repeatOrderNotice}>
+            <CheckCircle2 size={13} color="#059669" />
+            <Text style={styles.repeatOrderNoticeText}>
+              Pesanan Tambahan (Kunjungan toko hari ini sudah selesai)
+            </Text>
+          </View>
+        )}
       </View>
 
       <Text style={styles.sectionTitle}>Product Catalog (Stored Locally)</Text>
@@ -569,5 +577,22 @@ const styles = StyleSheet.create({
     color: '#059669',
     fontSize: 12,
     fontWeight: '700',
+  },
+  repeatOrderNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    marginTop: 4,
+  },
+  repeatOrderNoticeText: {
+    color: '#059669',
+    fontSize: 11,
+    fontWeight: '600',
   },
 });
