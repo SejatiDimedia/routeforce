@@ -21,16 +21,10 @@ export default function OrderApprovalTable({
   stores = [],
   onApprove,
   approvingId,
-  onCollectPayment,
 }) {
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'pending' | 'confirmed' | 'high_value' | 'unpaid' | 'paid'
   const [expandedId, setExpandedId] = useState(null);
-
-  // Payment form states per order
-  const [paymentAmounts, setPaymentAmounts] = useState({});
-  const [paymentMethods, setPaymentMethods] = useState({});
-  const [payingOrderId, setPayingOrderId] = useState(null);
 
   const pendingCount = orders.filter((o) => o.status === 'pending').length;
   const unpaidCount = orders.filter((o) => o.payment_status === 'unpaid' || o.payment_status === 'partial').length;
@@ -59,20 +53,6 @@ export default function OrderApprovalTable({
 
   const toggleExpand = (id) => {
     setExpandedId(expandedId === id ? null : id);
-  };
-
-  const handlePaymentSubmit = async (ord) => {
-    if (!onCollectPayment) return;
-    const amount = Number(paymentAmounts[ord.id] || ord.total_amount || 0);
-    const method = paymentMethods[ord.id] || 'cash';
-    const idempotencyKey = `pay-${ord.id}-${Date.now()}`;
-
-    setPayingOrderId(ord.id);
-    try {
-      await onCollectPayment(ord.id, amount, method, idempotencyKey);
-    } finally {
-      setPayingOrderId(null);
-    }
   };
 
   return (
@@ -557,70 +537,17 @@ export default function OrderApprovalTable({
                               {isPaid ? (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontSize: '0.8rem', fontWeight: '600' }}>
                                   <CheckCircle2 size={16} />
-                                  <span>This order invoice has been PAID in full.</span>
+                                  <span>This order invoice has been PAID in full via Field Collection.</span>
                                 </div>
                               ) : (
-                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem' }}>
-                                  <div style={{ fontSize: '0.8rem', color: '#475569' }}>
-                                    Total Due: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.4rem' }}>
+                                  <div style={{ fontSize: '0.82rem', color: '#475569' }}>
+                                    Outstanding Balance: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
                                   </div>
-
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Amount (Rp):</span>
-                                    <input
-                                      type="number"
-                                      placeholder={String(ord.total_amount)}
-                                      value={paymentAmounts[ord.id] != null ? paymentAmounts[ord.id] : ord.total_amount}
-                                      onChange={(e) => setPaymentAmounts({ ...paymentAmounts, [ord.id]: e.target.value })}
-                                      style={{
-                                        width: '120px',
-                                        padding: '0.35rem 0.5rem',
-                                        fontSize: '0.8rem',
-                                        borderRadius: '6px',
-                                        border: '1px solid #cbd5e1',
-                                      }}
-                                    />
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', backgroundColor: '#f8fafc', padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid #e2e8f0', color: '#64748b', fontSize: '0.78rem' }}>
+                                    <Banknote size={14} color="#64748b" />
+                                    <span>Field Collection Only (Awaiting Sales Rep visit settlement via Field App)</span>
                                   </div>
-
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>Method:</span>
-                                    <select
-                                      value={paymentMethods[ord.id] || 'cash'}
-                                      onChange={(e) => setPaymentMethods({ ...paymentMethods, [ord.id]: e.target.value })}
-                                      style={{
-                                        padding: '0.35rem 0.5rem',
-                                        fontSize: '0.8rem',
-                                        borderRadius: '6px',
-                                        border: '1px solid #cbd5e1',
-                                        backgroundColor: '#ffffff',
-                                      }}
-                                    >
-                                      <option value="cash">Cash</option>
-                                      <option value="transfer">Bank Transfer</option>
-                                      <option value="qris">QRIS</option>
-                                    </select>
-                                  </div>
-
-                                  <button
-                                    onClick={() => handlePaymentSubmit(ord)}
-                                    disabled={payingOrderId === ord.id}
-                                    style={{
-                                      backgroundColor: '#0284c7',
-                                      color: '#ffffff',
-                                      border: 'none',
-                                      padding: '0.4rem 0.85rem',
-                                      borderRadius: '6px',
-                                      fontSize: '0.8rem',
-                                      fontWeight: '700',
-                                      cursor: payingOrderId === ord.id ? 'not-allowed' : 'pointer',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '0.35rem',
-                                    }}
-                                  >
-                                    <Banknote size={14} />
-                                    <span>{payingOrderId === ord.id ? 'Processing...' : 'Collect Payment'}</span>
-                                  </button>
                                 </div>
                               )}
                             </div>

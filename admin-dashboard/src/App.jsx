@@ -5,7 +5,7 @@ import OrderApprovalTable from './components/OrderApprovalTable.jsx';
 import ReportsView from './components/ReportsView.jsx';
 import StoreDirectoryView from './components/StoreDirectoryView.jsx';
 import WarehouseView from './components/WarehouseView.jsx';
-import { login, getTerritoryReports, getOrders, getStores, approveOrder, collectPayment } from './services/api.js';
+import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
 import { calculateKPISummary } from './services/dashboardLogic.js';
 import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, ArrowRight } from 'lucide-react';
 
@@ -121,21 +121,6 @@ export default function App() {
       setError(`Failed to approve order ${orderId}: ${err.message}`);
     } finally {
       setApprovingId(null);
-    }
-  };
-
-  const handleCollectPayment = async (orderId, amount, method, idempotencyKey) => {
-    setError('');
-    try {
-      const res = await collectPayment({ orderId, amount, method, idempotencyKey }, token);
-      if (res.is_duplicate) {
-        showToast(`Payment of Rp ${Number(amount).toLocaleString('id-ID')} was already recorded previously.`);
-      } else {
-        showToast(`Payment of Rp ${Number(amount).toLocaleString('id-ID')} recorded successfully! Status: ${res.order_payment_status || 'success'}`);
-      }
-      await loadDashboardData();
-    } catch (err) {
-      setError(`Failed to process payment for order ${orderId}: ${err.message}`);
     }
   };
 
@@ -532,7 +517,6 @@ export default function App() {
               stores={stores}
               onApprove={handleApproveOrder}
               approvingId={approvingId}
-              onCollectPayment={handleCollectPayment}
             />
           )}
 
