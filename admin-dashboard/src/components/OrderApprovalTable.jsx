@@ -14,7 +14,7 @@ import {
   ShieldCheck,
   RefreshCw,
 } from 'lucide-react';
-import { formatCurrency } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
 
 export default function OrderApprovalTable({
   orders = [],
@@ -96,7 +96,7 @@ export default function OrderApprovalTable({
               transition: 'all 0.15s ease',
             }}
           >
-            All ({orders.length})
+            All ({formatNumber(orders.length)})
           </button>
 
           <button
@@ -119,7 +119,7 @@ export default function OrderApprovalTable({
             }}
           >
             <Clock size={13} />
-            <span>Needs Approval ({pendingCount})</span>
+            <span>Needs Approval ({formatNumber(pendingCount)})</span>
           </button>
 
           <button
@@ -142,7 +142,7 @@ export default function OrderApprovalTable({
             }}
           >
             <CreditCard size={13} />
-            <span>Unpaid Invoices ({unpaidCount})</span>
+            <span>Unpaid Invoices ({formatNumber(unpaidCount)})</span>
           </button>
 
           <button
@@ -483,7 +483,7 @@ export default function OrderApprovalTable({
                                         {it.product_sku || 'Groceries'}
                                       </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'center', fontWeight: '700' }}>
-                                        {it.qty} units
+                                        {formatNumber(it.qty)} units
                                       </td>
                                       <td style={{ padding: '0.65rem 0', textAlign: 'right', color: '#64748b' }}>
                                         {formatCurrency(it.price_at_order || 0)}

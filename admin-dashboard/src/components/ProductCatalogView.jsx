@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Package, Plus, Edit3, Trash2, X, Search, AlertCircle, Save, CheckCircle, Tag } from 'lucide-react';
-import { formatCurrency } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
 import { getProducts, createProduct, updateProduct, deleteProduct } from '../services/api.js';
 
 export default function ProductCatalogView({ token = '', showToast = () => {} }) {
@@ -211,7 +211,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
         >
           <div style={{ fontSize: '0.75rem', fontWeight: '600', color: '#64748b' }}>TOTAL PRODUCTS</div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0f172a', marginTop: '0.25rem' }}>
-            {products.length} Items
+            {formatNumber(products.length)} Items
           </div>
         </div>
 
@@ -226,7 +226,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
         >
           <div style={{ fontSize: '0.75rem', fontWeight: '600', color: '#059669' }}>ACTIVE CATALOG</div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#059669', marginTop: '0.25rem' }}>
-            {activeCount} SKUs
+            {formatNumber(activeCount)} SKUs
           </div>
         </div>
 
@@ -241,7 +241,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
         >
           <div style={{ fontSize: '0.75rem', fontWeight: '600', color: '#64748b' }}>CATEGORIES</div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0284c7', marginTop: '0.25rem' }}>
-            {categories.length} Categories
+            {formatNumber(categories.length)} Categories
           </div>
         </div>
 
@@ -258,7 +258,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
             INACTIVE / DISCONTINUED
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: inactiveCount > 0 ? '#dc2626' : '#64748b', marginTop: '0.25rem' }}>
-            {inactiveCount} SKUs
+            {formatNumber(inactiveCount)} SKUs
           </div>
         </div>
       </div>
@@ -301,7 +301,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                   borderRadius: '9999px',
                 }}
               >
-                {filteredProducts.length} Items Found
+                {formatNumber(filteredProducts.length)} Items Found
               </span>
             </div>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
@@ -609,7 +609,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
             }}
           >
             <div>
-              Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filteredProducts.length)} of {filteredProducts.length} products
+              Showing {formatNumber((currentPage - 1) * pageSize + 1)} to {formatNumber(Math.min(currentPage * pageSize, filteredProducts.length))} of {formatNumber(filteredProducts.length)} products
             </div>
             <div style={{ display: 'flex', gap: '0.4rem' }}>
               <button
@@ -627,7 +627,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                 Previous
               </button>
               <span style={{ padding: '0.35rem 0.6rem', fontWeight: '600', color: '#0f172a' }}>
-                Page {currentPage} of {totalPages}
+                Page {formatNumber(currentPage)} of {formatNumber(totalPages)}
               </span>
               <button
                 onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}

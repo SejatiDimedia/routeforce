@@ -8,7 +8,7 @@ import WarehouseView from './components/WarehouseView.jsx';
 import ProductCatalogView from './components/ProductCatalogView.jsx';
 import FieldMapView from './components/FieldMapView.jsx';
 import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
-import { calculateKPISummary } from './services/dashboardLogic.js';
+import { calculateKPISummary, formatNumber } from './services/dashboardLogic.js';
 import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, ArrowRight, MapPin } from 'lucide-react';
 
 export default function App() {
@@ -445,7 +445,7 @@ export default function App() {
                   fontWeight: '800',
                 }}
               >
-                {pendingCount}
+                {formatNumber(pendingCount)}
               </span>
             )}
           </button>

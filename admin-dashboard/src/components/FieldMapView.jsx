@@ -16,6 +16,7 @@ import {
   Search,
 } from 'lucide-react';
 import { getRouteTracking, getStaff, getTerritoriesWithStats } from '../services/api.js';
+import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
 
 // Auto-adjust map view to encapsulate all store coordinates
 function MapBoundsController({ stores, selectedStoreId }) {
@@ -480,7 +481,7 @@ export default function FieldMapView({ token, showToast }) {
               Target Outlet
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', letterSpacing: '-0.02em', marginTop: '0.1rem' }}>
-              {summary.total_stores} <span style={{ fontSize: '0.8rem', fontWeight: '500', color: '#64748b' }}>Outlet</span>
+              {formatNumber(summary.total_stores)} <span style={{ fontSize: '0.8rem', fontWeight: '500', color: '#64748b' }}>Outlet</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
               Jadwal rute hari ini
@@ -521,7 +522,7 @@ export default function FieldMapView({ token, showToast }) {
               Selesai Dikunjungi
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', letterSpacing: '-0.02em', marginTop: '0.1rem' }}>
-              {summary.visited_stores} <span style={{ fontSize: '0.8rem', fontWeight: '500', color: '#64748b' }}>/ {summary.total_stores}</span>
+              {formatNumber(summary.visited_stores)} <span style={{ fontSize: '0.8rem', fontWeight: '500', color: '#64748b' }}>/ {formatNumber(summary.total_stores)}</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: '600' }}>
               {summary.compliance_rate_percent}% Terpenuhi
@@ -562,9 +563,9 @@ export default function FieldMapView({ token, showToast }) {
               Status Kunjungan
             </div>
             <div style={{ fontSize: '1.15rem', fontWeight: '800', color: '#0f172a', letterSpacing: '-0.02em', marginTop: '0.1rem' }}>
-              <span style={{ color: '#d97706' }}>{summary.in_progress_stores} Aktif</span>{' '}
+              <span style={{ color: '#d97706' }}>{formatNumber(summary.in_progress_stores)} Aktif</span>{' '}
               <span style={{ color: '#cbd5e1' }}>•</span>{' '}
-              <span style={{ color: '#64748b' }}>{summary.pending_stores} Antre</span>
+              <span style={{ color: '#64748b' }}>{formatNumber(summary.pending_stores)} Antre</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
               Sedang dikunjungi & tersisa
@@ -613,7 +614,7 @@ export default function FieldMapView({ token, showToast }) {
                 marginTop: '0.1rem',
               }}
             >
-              {summary.geofence_violations_count}{' '}
+              {formatNumber(summary.geofence_violations_count)}{' '}
               <span style={{ fontSize: '0.8rem', fontWeight: '500', color: summary.geofence_violations_count > 0 ? '#dc2626' : '#64748b' }}>
                 Pelanggaran
               </span>
@@ -626,7 +627,7 @@ export default function FieldMapView({ token, showToast }) {
               }}
             >
               {summary.geofence_violations_count > 0
-                ? `Check-in di luar radius > ${geofenceThreshold}m`
+                ? `Check-in di luar radius > ${formatNumber(geofenceThreshold)}m`
                 : '100% check-in valid dalam radius'}
             </div>
           </div>
@@ -665,7 +666,7 @@ export default function FieldMapView({ token, showToast }) {
               Estimasi Jarak Rute
             </div>
             <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#0f172a', letterSpacing: '-0.02em', marginTop: '0.1rem' }}>
-              {summary.total_estimated_km} <span style={{ fontSize: '0.8rem', fontWeight: '500', color: '#64748b' }}>km</span>
+              {formatNumber(summary.total_estimated_km, 1)} <span style={{ fontSize: '0.8rem', fontWeight: '500', color: '#64748b' }}>km</span>
             </div>
             <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
               Total estimasi jalur kunjungan
@@ -752,7 +753,7 @@ export default function FieldMapView({ token, showToast }) {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#ef4444', flexShrink: 0 }}></span>
-              <span style={{ color: '#334155' }}>Check-in Di Luar Radius ({`>`}{geofenceThreshold}m)</span>
+              <span style={{ color: '#334155' }}>Check-in Di Luar Radius ({`>`}{formatNumber(geofenceThreshold)}m)</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#f59e0b', flexShrink: 0 }}></span>
@@ -829,7 +830,7 @@ export default function FieldMapView({ token, showToast }) {
                             <div style={{ marginTop: '0.25rem', color: '#64748b' }}>
                               Selisih jarak:{' '}
                               <strong style={{ color: item.is_geofence_valid ? '#059669' : '#dc2626' }}>
-                                {item.distance_meters} meter
+                                {formatNumber(item.distance_meters)} meter
                               </strong>{' '}
                               dari lokasi toko.
                             </div>
@@ -918,7 +919,7 @@ export default function FieldMapView({ token, showToast }) {
                             </div>
                             <div>
                               Durasi:{' '}
-                              <strong>{item.duration_minutes || 0} menit</strong>
+                              <strong>{formatNumber(item.duration_minutes || 0)} menit</strong>
                             </div>
                             <div
                               style={{
@@ -927,7 +928,7 @@ export default function FieldMapView({ token, showToast }) {
                                 marginTop: '0.2rem',
                               }}
                             >
-                              Jarak Check-in: {item.distance_meters} meter ({item.is_geofence_valid ? 'Dalam Radius' : `Melebihi ${geofenceThreshold}m`})
+                              Jarak Check-in: {formatNumber(item.distance_meters)} meter ({item.is_geofence_valid ? 'Dalam Radius' : `Melebihi ${formatNumber(geofenceThreshold)}m`})
                             </div>
                           </div>
                         ) : item.status === 'in_progress' ? (
@@ -973,7 +974,7 @@ export default function FieldMapView({ token, showToast }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontWeight: '700', color: '#0f172a', fontSize: '0.92rem' }}>
-                Urutan Rute ({stores.length})
+                Urutan Rute ({formatNumber(stores.length)})
               </div>
               <span
                 style={{
@@ -1057,7 +1058,7 @@ export default function FieldMapView({ token, showToast }) {
                     statusBadgeBg = '#fef2f2';
                     statusBadgeText = '#dc2626';
                     statusBadgeBorder = '#fecaca';
-                    statusLabel = `Bocor ${item.distance_meters}m`;
+                    statusLabel = `Bocor ${formatNumber(item.distance_meters)}m`;
                   }
                 } else if (item.status === 'in_progress') {
                   statusBadgeBg = '#fef3c7';
@@ -1152,7 +1153,7 @@ export default function FieldMapView({ token, showToast }) {
                         }}
                       >
                         <span>
-                          {item.checkin_time ? new Date(item.checkin_time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} ({item.duration_minutes || 0}m)
+                          {item.checkin_time ? new Date(item.checkin_time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-'} ({formatNumber(item.duration_minutes || 0)}m)
                         </span>
                         <span
                           style={{
@@ -1160,7 +1161,7 @@ export default function FieldMapView({ token, showToast }) {
                             fontWeight: '700',
                           }}
                         >
-                          Δ {item.distance_meters}m
+                          Δ {formatNumber(item.distance_meters)}m
                         </span>
                       </div>
                     )}

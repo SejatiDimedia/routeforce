@@ -4,6 +4,7 @@ import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote } from 'lucide-rea
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
+import { formatCurrency, formatNumber } from '../lib/formatters.js';
 
 export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack, onComplete, onNavigateToPayment }) {
   const availableStores = db.getStores(staff?.id);
@@ -143,7 +144,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
               <View style={styles.productInfo}>
                 <Text style={styles.productName}>{prod.name}</Text>
                 <Text style={styles.productSku}>{prod.sku} • {prod.category}</Text>
-                <Text style={styles.productPrice}>Rp {Number(prod.base_price).toLocaleString('id-ID')}</Text>
+                <Text style={styles.productPrice}>{formatCurrency(prod.base_price)}</Text>
               </View>
 
               <View style={styles.stepper}>
@@ -154,7 +155,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                 >
                   <Minus size={14} color={qty === 0 ? '#94a3b8' : '#ffffff'} />
                 </TouchableOpacity>
-                <Text style={styles.stepperQty}>{qty}</Text>
+                <Text style={styles.stepperQty}>{formatNumber(qty)}</Text>
                 <TouchableOpacity
                   style={styles.stepperBtn}
                   onPress={() => handleUpdateQty(prod.id, 1)}
@@ -170,11 +171,11 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
       <View style={styles.summaryCard}>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryLabel}>Total Quantity:</Text>
-          <Text style={styles.summaryVal}>{itemCount} units</Text>
+          <Text style={styles.summaryVal}>{formatNumber(itemCount)} units</Text>
         </View>
         <View style={styles.summaryRow}>
           <Text style={styles.summaryTotalLabel}>Total Order Amount:</Text>
-          <Text style={styles.summaryTotalVal}>Rp {Number(totalAmount).toLocaleString('id-ID')}</Text>
+          <Text style={styles.summaryTotalVal}>{formatCurrency(totalAmount)}</Text>
         </View>
 
         {isSuccess ? (

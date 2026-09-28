@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, MapPin, Calendar, TrendingUp } from 'lucide-react';
-import { formatCurrency, aggregateTopProducts, formatPercentage } from '../services/dashboardLogic.js';
+import { formatCurrency, aggregateTopProducts, formatPercentage, formatNumber } from '../services/dashboardLogic.js';
 
 export default function ReportsView({ reports = [] }) {
   const topProducts = aggregateTopProducts(reports);
@@ -104,7 +104,7 @@ export default function ReportsView({ reports = [] }) {
                         <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Selected FMCG SKU</div>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: '700', color: '#0f172a' }}>
-                        {prod.total_qty.toLocaleString('id-ID')} units
+                        {formatNumber(prod.total_qty)} units
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: '800', color: '#059669' }}>
                         {formatCurrency(prod.revenue)}
@@ -233,7 +233,7 @@ export default function ReportsView({ reports = [] }) {
                             fontSize: '0.78rem',
                           }}
                         >
-                          {rep.total_orders} Orders
+                          {formatNumber(rep.total_orders)} Orders
                         </span>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right', fontWeight: '800', color: '#0f172a' }}>
@@ -252,7 +252,7 @@ export default function ReportsView({ reports = [] }) {
                             />
                           </div>
                           <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#475569', whiteSpace: 'nowrap' }}>
-                            {formatPercentage(cov.coverage_percentage)} ({cov.visited_stores}/{cov.total_stores})
+                            {formatPercentage(cov.coverage_percentage)} ({formatNumber(cov.visited_stores)}/{formatNumber(cov.total_stores)})
                           </span>
                         </div>
                       </td>

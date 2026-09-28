@@ -17,6 +17,7 @@ import {
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
+import { formatCurrency, formatNumber } from '../lib/formatters.js';
 
 export default function PaymentScreen({
   selectedStore,
@@ -144,7 +145,7 @@ export default function PaymentScreen({
     }
 
     if (orderRemaining > 0 && numAmount > orderRemaining) {
-      setError(`Payment amount (Rp ${numAmount.toLocaleString('id-ID')}) exceeds remaining balance (Rp ${orderRemaining.toLocaleString('id-ID')})`);
+      setError(`Payment amount (${formatCurrency(numAmount)}) exceeds remaining balance (${formatCurrency(orderRemaining)})`);
       return;
     }
 
@@ -354,7 +355,7 @@ export default function PaymentScreen({
             <View style={styles.receiptRow}>
               <Text style={styles.receiptLabel}>Amount Received</Text>
               <Text style={styles.receiptAmount}>
-                Rp {Number(successResult.amount).toLocaleString('id-ID')}
+                {formatCurrency(successResult.amount)}
               </Text>
             </View>
             <View style={styles.receiptRow}>
@@ -483,8 +484,8 @@ export default function PaymentScreen({
                         </View>
                         <Text style={styles.orderOptionMeta}>
                           {isPartial
-                            ? `Remaining: Rp ${Number(remaining).toLocaleString('id-ID')} (Total: Rp ${Number(ord.total_amount).toLocaleString('id-ID')})`
-                            : `Total Due: Rp ${Number(ord.total_amount).toLocaleString('id-ID')}`}
+                            ? `Remaining: ${formatCurrency(remaining)} (Total: ${formatCurrency(ord.total_amount)})`
+                            : `Total Due: ${formatCurrency(ord.total_amount)}`}
                         </Text>
                       </View>
                       {isSelected ? (
@@ -515,7 +516,7 @@ export default function PaymentScreen({
                           </View>
                         </View>
                         <Text style={styles.orderOptionMetaMuted}>
-                          Total Paid: Rp {Number(ord.total_amount).toLocaleString('id-ID')}
+                          Total Paid: {formatCurrency(ord.total_amount)}
                         </Text>
                       </View>
                     </View>
@@ -549,7 +550,7 @@ export default function PaymentScreen({
               <Text style={styles.sectionLabel}>Payment Amount Received (Rp)</Text>
               {orderRemaining > 0 && (
                 <Text style={styles.remainingHint}>
-                  Balance: Rp {Number(orderRemaining).toLocaleString('id-ID')}
+                  Balance: {formatCurrency(orderRemaining)}
                 </Text>
               )}
             </View>
@@ -561,6 +562,13 @@ export default function PaymentScreen({
               onChangeText={setAmount}
               placeholderTextColor="#94a3b8"
             />
+            {amount && !isNaN(Number(amount)) && Number(amount) > 0 ? (
+              <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Text style={{ fontSize: 12, color: '#0284c7', fontWeight: '700' }}>
+                  Nominal: {formatCurrency(amount)}
+                </Text>
+              </View>
+            ) : null}
 
             {/* Quick shortcuts based on remaining balance */}
             <View style={styles.quickAmounts}>

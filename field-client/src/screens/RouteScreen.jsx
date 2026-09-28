@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { MapPin, Navigation, ShoppingCart, CheckCircle, Clock, Banknote } from 'lucide-react';
 import { db } from '../lib/database.js';
+import { formatCurrency } from '../lib/formatters.js';
 
 export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOrder, onNavigateToPayment }) {
   const [stores, setStores] = useState([]);
@@ -78,7 +79,7 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
 
               <View style={styles.metaRow}>
                 <Text style={styles.metaText}>
-                  Credit Limit: <Text style={styles.metaHighlight}>Rp {Number(store.credit_limit).toLocaleString('id-ID')}</Text>
+                  Credit Limit: <Text style={styles.metaHighlight}>{formatCurrency(store.credit_limit)}</Text>
                 </Text>
                 <Text style={styles.metaText}>
                   GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}

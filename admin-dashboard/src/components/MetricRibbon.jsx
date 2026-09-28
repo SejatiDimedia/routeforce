@@ -1,6 +1,6 @@
 import React from 'react';
 import { DollarSign, Clock, Store, Warehouse } from 'lucide-react';
-import { formatCurrency, formatPercentage } from '../services/dashboardLogic.js';
+import { formatCurrency, formatPercentage, formatNumber } from '../services/dashboardLogic.js';
 
 export default function MetricRibbon({ summary, onFilterPending }) {
   const isPending = (summary?.pendingOrdersCount || 0) > 0;
@@ -88,7 +88,7 @@ export default function MetricRibbon({ summary, onFilterPending }) {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.1rem' }}>
             <span style={{ fontSize: '1.25rem', fontWeight: '800', color: isPending ? '#d97706' : '#0f172a', letterSpacing: '-0.02em' }}>
-              {summary?.pendingOrdersCount || 0} Orders
+              {formatNumber(summary?.pendingOrdersCount || 0)} Orders
             </span>
             {isPending && (
               <span
@@ -145,7 +145,7 @@ export default function MetricRibbon({ summary, onFilterPending }) {
               {formatPercentage(summary?.coveragePercentage || 0)}
             </span>
             <span style={{ fontSize: '0.72rem', color: '#64748b', whiteSpace: 'nowrap' }}>
-              ({summary?.visitedStores || 0}/{summary?.totalStores || 0} Stores)
+              ({formatNumber(summary?.visitedStores || 0)}/{formatNumber(summary?.totalStores || 0)} Stores)
             </span>
           </div>
         </div>

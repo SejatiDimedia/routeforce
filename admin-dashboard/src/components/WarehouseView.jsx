@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Warehouse, CheckCircle2, ShieldCheck, RefreshCw, Plus, Search, AlertTriangle, XCircle, ArrowUpRight, X, Save, AlertCircle } from 'lucide-react';
-import { formatCurrency } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
 import { getWarehouses, getWarehouseStocks, adjustWarehouseStock } from '../services/api.js';
 
 export default function WarehouseView({ token = '', showToast = () => {} }) {
@@ -279,7 +279,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
         >
           <div style={{ fontSize: '0.75rem', fontWeight: '600', color: '#64748b' }}>TOTAL SKUs TRACKED</div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#0f172a', marginTop: '0.25rem' }}>
-            {stocks.length} Items
+            {formatNumber(stocks.length)} Items
           </div>
         </div>
 
@@ -294,7 +294,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
         >
           <div style={{ fontSize: '0.75rem', fontWeight: '600', color: '#059669' }}>IN-STOCK ITEMS</div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: '#059669', marginTop: '0.25rem' }}>
-            {inStockCount} Items
+            {formatNumber(inStockCount)} Items
           </div>
         </div>
 
@@ -311,7 +311,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
             LOW STOCK (&lt;10 Units)
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: lowStockCount > 0 ? '#d97706' : '#64748b', marginTop: '0.25rem' }}>
-            {lowStockCount} Items
+            {formatNumber(lowStockCount)} Items
           </div>
         </div>
 
@@ -328,7 +328,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
             OUT OF STOCK
           </div>
           <div style={{ fontSize: '1.4rem', fontWeight: '800', color: outOfStockCount > 0 ? '#dc2626' : '#64748b', marginTop: '0.25rem' }}>
-            {outOfStockCount} Items
+            {formatNumber(outOfStockCount)} Items
           </div>
         </div>
       </div>
@@ -488,13 +488,13 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
                         <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Category: {item.category}</div>
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: '700', color: '#0f172a' }}>
-                        {item.current_stock}
+                        {formatNumber(item.current_stock)}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: '700', color: item.reserved_stock > 0 ? '#d97706' : '#64748b' }}>
-                        {item.reserved_stock}
+                        {formatNumber(item.reserved_stock)}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'center', fontWeight: '800', color: isOutOfStock ? '#dc2626' : (isLowStock ? '#d97706' : '#059669') }}>
-                        {item.available_stock}
+                        {formatNumber(item.available_stock)}
                       </td>
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'center' }}>
                         <span
@@ -742,7 +742,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
                   }}
                 />
                 <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-                  Resulting Physical Stock: <strong>{adjustingStock.current_stock + (adjustFormData.type === 'in' ? Math.abs(Number(adjustFormData.deltaQty) || 0) : (Number(adjustFormData.deltaQty) || 0))}</strong> units
+                  Resulting Physical Stock: <strong>{formatNumber(adjustingStock.current_stock + (adjustFormData.type === 'in' ? Math.abs(Number(adjustFormData.deltaQty) || 0) : (Number(adjustFormData.deltaQty) || 0)))}</strong> units
                 </div>
               </div>
 

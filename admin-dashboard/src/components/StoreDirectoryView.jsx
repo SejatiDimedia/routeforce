@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Store, MapPin, CheckCircle, Clock, Plus, Edit3, Trash2, X, Search, SlidersHorizontal, AlertCircle, Save } from 'lucide-react';
-import { formatCurrency } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
 import { getTerritories, getStaff, createStore, updateStore, deleteStore } from '../services/api.js';
 import TerritoryManagementModal from './TerritoryManagementModal.jsx';
 
@@ -283,7 +283,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                 borderRadius: '9999px',
               }}
             >
-              {filteredStores.length} Outlets
+              {formatNumber(filteredStores.length)} Outlets
             </span>
           </div>
           <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
@@ -650,7 +650,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
           }}
         >
           <div>
-            Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filteredStores.length)} of {filteredStores.length} stores
+            Showing {formatNumber((currentPage - 1) * pageSize + 1)} to {formatNumber(Math.min(currentPage * pageSize, filteredStores.length))} of {formatNumber(filteredStores.length)} stores
           </div>
           <div style={{ display: 'flex', gap: '0.4rem' }}>
             <button
@@ -668,7 +668,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
               Previous
             </button>
             <span style={{ padding: '0.35rem 0.6rem', fontWeight: '600', color: '#0f172a' }}>
-              Page {currentPage} of {totalPages}
+              Page {formatNumber(currentPage)} of {formatNumber(totalPages)}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
