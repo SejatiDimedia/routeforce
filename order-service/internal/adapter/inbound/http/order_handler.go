@@ -104,7 +104,7 @@ func (h *OrderHandler) handleCreateOrder(w http.ResponseWriter, r *http.Request,
 			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		case errors.Is(err, domain.ErrProductNotFound):
 			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-		case errors.Is(err, domain.ErrInsufficientStock):
+		case errors.Is(err, domain.ErrInsufficientStock), errors.Is(err, domain.ErrCreditRiskRejected):
 			respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		default:
 			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
