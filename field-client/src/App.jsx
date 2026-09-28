@@ -116,15 +116,15 @@ export default function App() {
         <View style={styles.staffContainer}>
           <View style={styles.avatarMini}>
             <Text style={styles.avatarMiniText}>
-              {(staff?.name || 'B')[0].toUpperCase()}
+              {(staff?.name || 'S')[0].toUpperCase()}
             </Text>
           </View>
           <View style={styles.staffInfo}>
             <Text style={styles.staffName} numberOfLines={1}>
-              {staff?.name || 'Budi Sales'}
+              {staff?.name || 'Sales Rep'}
             </Text>
             <Text style={styles.staffTerritory} numberOfLines={1}>
-              {staff?.territory_name || 'Bandung Timur'}
+              {staff?.territory_name || 'Wilayah Bandung'}
             </Text>
           </View>
         </View>
@@ -156,7 +156,7 @@ export default function App() {
           <TouchableOpacity
             style={styles.logoutBtn}
             onPress={handleLogout}
-            title="Logout / Switch Account"
+            title="Keluar / Ganti Akun"
           >
             <LogOut size={13} color="#fca5a5" />
           </TouchableOpacity>
@@ -211,7 +211,7 @@ export default function App() {
         >
           <Map size={20} color={activeTab === 'routes' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'routes' && styles.navTextActive]}>
-            Routes
+            Rute
           </Text>
         </TouchableOpacity>
 
@@ -231,7 +231,7 @@ export default function App() {
         >
           <ShoppingBag size={20} color={activeTab === 'order' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'order' && styles.navTextActive]}>
-            Orders
+            Order
           </Text>
         </TouchableOpacity>
 
@@ -241,7 +241,7 @@ export default function App() {
         >
           <Banknote size={20} color={activeTab === 'payment' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'payment' && styles.navTextActive]}>
-            Payments
+            Bayar
           </Text>
         </TouchableOpacity>
 
@@ -251,7 +251,7 @@ export default function App() {
         >
           <RefreshCw size={20} color={activeTab === 'sync' ? '#0284c7' : '#64748b'} />
           <Text style={[styles.navText, activeTab === 'sync' && styles.navTextActive]}>
-            Sync
+            Sinkron
           </Text>
         </TouchableOpacity>
       </View>

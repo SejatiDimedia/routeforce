@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { Navigation, Smartphone, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { Navigation, Smartphone, ArrowLeft, CheckCircle2, LocateFixed, MapPin, RefreshCw, AlertCircle } from 'lucide-react';
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
@@ -9,23 +9,57 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
   const availableStores = db.getStores(staff?.id);
   const [store, setStore] = useState(selectedStore || availableStores[0]);
   const [currentULID, setCurrentULID] = useState(generateULID());
-  const [gpsCoords, setGpsCoords] = useState({ lat: (selectedStore || availableStores[0])?.latitude || -6.8912, lng: (selectedStore || availableStores[0])?.longitude || 107.5982 });
+  const [gpsCoords, setGpsCoords] = useState({
+    lat: (selectedStore || availableStores[0])?.latitude || -6.8912,
+    lng: (selectedStore || availableStores[0])?.longitude || 107.5982,
+  });
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
+  const [gpsStatus, setGpsStatus] = useState('idle'); // 'detecting' | 'live' | 'fallback'
   const [isSuccess, setIsSuccess] = useState(false);
+
+  const detectDeviceGPS = useCallback((fallbackLat, fallbackLng) => {
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      setGpsStatus('detecting');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setGpsCoords({
+            lat: parseFloat(pos.coords.latitude.toFixed(6)),
+            lng: parseFloat(pos.coords.longitude.toFixed(6)),
+          });
+          setGpsAccuracy(Math.round(pos.coords.accuracy || 12));
+          setGpsStatus('live');
+        },
+        (err) => {
+          console.warn('Geolocation unavailable, fallback to store target:', err);
+          if (fallbackLat && fallbackLng) {
+            setGpsCoords({ lat: fallbackLat, lng: fallbackLng });
+          }
+          setGpsAccuracy(null);
+          setGpsStatus('fallback');
+        },
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 10000 }
+      );
+    } else {
+      setGpsStatus('fallback');
+    }
+  }, []);
 
   useEffect(() => {
     if (selectedStore) {
       setStore(selectedStore);
-      setGpsCoords({ lat: selectedStore.latitude, lng: selectedStore.longitude });
+      detectDeviceGPS(selectedStore.latitude, selectedStore.longitude);
     } else {
       const stores = db.getStores(staff?.id);
       if (stores.length > 0) {
         setStore(stores[0]);
-        setGpsCoords({ lat: stores[0].latitude, lng: stores[0].longitude });
+        detectDeviceGPS(stores[0].latitude, stores[0].longitude);
       }
     }
-  }, [selectedStore, staff?.id]);
+  }, [selectedStore, staff?.id, detectDeviceGPS]);
 
   const handlePerformCheckin = () => {
+    if (!store) return;
+
     // Auto-checkout any active visit at other stores before checking in to new store
     const activeVisit = db.getActiveVisit(staff?.id);
     if (activeVisit && activeVisit.store_id !== store.id) {
@@ -53,39 +87,70 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
     }, 1200);
   };
 
+  if (!store && availableStores.length === 0) {
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
+        <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <ArrowLeft size={16} color="#0284c7" />
+          <Text style={styles.backBtnText}>Kembali ke Rute</Text>
+        </TouchableOpacity>
+
+        <View style={styles.stateContainer}>
+          <AlertCircle size={36} color="#64748b" />
+          <Text style={styles.stateTitle}>Tidak Ada Toko Ditugaskan</Text>
+          <Text style={styles.stateSubtitle}>
+            Belum ada outlet dalam rute Anda. Silakan sinkronkan rute atau hubungi admin/supervisor.
+          </Text>
+          <TouchableOpacity style={styles.stateActionBtn} onPress={onBack}>
+            <Text style={styles.stateActionBtnText}>Kembali ke Menu Utama</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
-        <Text style={styles.backBtnText}>Back to Routes</Text>
+        <Text style={styles.backBtnText}>Kembali ke Rute</Text>
       </TouchableOpacity>
 
       <View style={styles.header}>
-        <Text style={styles.title}>Store Check-in (GPS)</Text>
-        <Text style={styles.subtitle}>Verify store visit presence via device geolocation coordinates</Text>
+        <Text style={styles.title}>Check-in Kunjungan (GPS)</Text>
+        <Text style={styles.subtitle}>
+          Verifikasi kehadiran kunjungan toko menggunakan koordinat GPS perangkat
+        </Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.label}>Destination Store</Text>
+        <Text style={styles.label}>Toko Tujuan</Text>
         <Text style={styles.storeName}>{store?.name}</Text>
         <Text style={styles.storeAddress}>{store?.address}</Text>
 
         {availableStores.length > 1 && (
-          <View style={styles.storeSelectorRow}>
-            {availableStores.map((s) => (
-              <TouchableOpacity
-                key={s.id}
-                style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
-                onPress={() => {
-                  setStore(s);
-                  setGpsCoords({ lat: s.latitude, lng: s.longitude });
-                }}
-              >
-                <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
-                  {s.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={{ marginTop: 12 }}>
+            <Text style={styles.selectorLabel}>Pilih Toko Lain di Rute Hari Ini:</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.storeSelectorScroll}
+            >
+              {availableStores.map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
+                  onPress={() => {
+                    setStore(s);
+                    detectDeviceGPS(s.latitude, s.longitude);
+                  }}
+                >
+                  <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
+                    {s.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         )}
 
@@ -93,7 +158,7 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
 
         <View style={styles.infoRow}>
           <View style={styles.infoCol}>
-            <Text style={styles.infoLabel}>Visit Reference ID (Saved Locally)</Text>
+            <Text style={styles.infoLabel}>ID Referensi Kunjungan</Text>
             <View style={styles.ulidBox}>
               <Smartphone size={15} color="#0284c7" />
               <Text style={styles.ulidText}>{currentULID}</Text>
@@ -103,17 +168,49 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
 
         <View style={styles.divider} />
 
+        {/* GPS Coordinates Comparison */}
+        <View style={styles.coordsHeaderRow}>
+          <Text style={styles.coordsSectionTitle}>Verifikasi Lokasi GPS</Text>
+          <TouchableOpacity
+            style={styles.refreshGpsBtn}
+            onPress={() => detectDeviceGPS(store?.latitude, store?.longitude)}
+            disabled={gpsStatus === 'detecting'}
+          >
+            {gpsStatus === 'detecting' ? (
+              <ActivityIndicator size="small" color="#0284c7" />
+            ) : (
+              <RefreshCw size={12} color="#0284c7" />
+            )}
+            <Text style={styles.refreshGpsText}>Perbarui GPS</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.coordsGrid}>
           <View style={styles.coordBox}>
-            <Text style={styles.infoLabel}>Store Target GPS</Text>
+            <View style={styles.coordBoxHeader}>
+              <MapPin size={13} color="#64748b" />
+              <Text style={styles.coordBoxLabel}>Target Toko</Text>
+            </View>
             <Text style={styles.coordText}>
-              {store?.latitude}, {store?.longitude}
+              {store?.latitude?.toFixed(4)}, {store?.longitude?.toFixed(4)}
             </Text>
+            <Text style={styles.coordSub}>Lokasi terdaftar</Text>
           </View>
+
           <View style={[styles.coordBox, styles.coordBoxDevice]}>
-            <Text style={[styles.infoLabel, { color: '#059669' }]}>Device Current GPS</Text>
+            <View style={styles.coordBoxHeader}>
+              <LocateFixed size={13} color="#059669" />
+              <Text style={[styles.coordBoxLabel, { color: '#059669' }]}>Posisi Sales</Text>
+            </View>
             <Text style={[styles.coordText, { color: '#059669' }]}>
-              {gpsCoords.lat}, {gpsCoords.lng}
+              {gpsCoords.lat?.toFixed(4)}, {gpsCoords.lng?.toFixed(4)}
+            </Text>
+            <Text style={[styles.coordSub, { color: '#047857' }]}>
+              {gpsStatus === 'live'
+                ? `GPS Aktif (±${gpsAccuracy}m)`
+                : gpsStatus === 'detecting'
+                ? 'Mendeteksi satelit...'
+                : 'Estimasi koordinat'}
             </Text>
           </View>
         </View>
@@ -123,16 +220,16 @@ export default function CheckinScreen({ selectedStore, staff, onBack, onComplete
         <View style={styles.successBanner}>
           <CheckCircle2 size={24} color="#059669" />
           <View style={{ flex: 1 }}>
-            <Text style={styles.successTitle}>Check-in Successfully Recorded!</Text>
+            <Text style={styles.successTitle}>Check-in Berhasil Dicatat!</Text>
             <Text style={styles.successDesc}>
-              Saved on device ({currentULID}). Ready to sync to server when online.
+              Tersimpan di perangkat ({currentULID}). Siap disinkronkan otomatis ke server.
             </Text>
           </View>
         </View>
       ) : (
         <TouchableOpacity style={styles.checkinBtn} onPress={handlePerformCheckin}>
           <Navigation size={18} color="#ffffff" />
-          <Text style={styles.checkinBtnText}>Confirm Check-in Now</Text>
+          <Text style={styles.checkinBtnText}>Konfirmasi Check-in Sekarang</Text>
         </TouchableOpacity>
       )}
     </ScrollView>
@@ -146,7 +243,7 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 36,
   },
   backBtn: {
     flexDirection: 'row',
@@ -156,8 +253,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    paddingVertical: 7,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
@@ -167,10 +264,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   header: {
-    marginBottom: 18,
+    marginBottom: 16,
   },
   title: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: '#0f172a',
     letterSpacing: -0.3,
@@ -179,6 +276,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748b',
     marginTop: 3,
+    lineHeight: 18,
   },
   card: {
     backgroundColor: '#ffffff',
@@ -209,6 +307,39 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748b',
     marginTop: 2,
+    lineHeight: 18,
+  },
+  selectorLabel: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  storeSelectorScroll: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  storePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  storePillActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#0284c7',
+  },
+  storePillText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  storePillTextActive: {
+    color: '#0284c7',
+    fontWeight: '700',
   },
   divider: {
     height: 1,
@@ -244,6 +375,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  coordsHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  coordsSectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  refreshGpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: '#f0f9ff',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+  },
+  refreshGpsText: {
+    fontSize: 11,
+    color: '#0284c7',
+    fontWeight: '600',
+  },
   coordsGrid: {
     flexDirection: 'row',
     gap: 10,
@@ -251,10 +409,21 @@ const styles = StyleSheet.create({
   coordBox: {
     flex: 1,
     backgroundColor: '#f8fafc',
-    padding: 10,
+    padding: 11,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+  },
+  coordBoxHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 4,
+  },
+  coordBoxLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
   },
   coordBoxDevice: {
     backgroundColor: '#ecfdf5',
@@ -263,8 +432,14 @@ const styles = StyleSheet.create({
   coordText: {
     fontSize: 12,
     color: '#0f172a',
-    fontWeight: '600',
+    fontWeight: '700',
     fontFamily: 'monospace',
+  },
+  coordSub: {
+    fontSize: 10.5,
+    color: '#64748b',
+    marginTop: 2,
+    fontWeight: '500',
   },
   checkinBtn: {
     backgroundColor: '#0284c7',
@@ -274,10 +449,10 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 13,
     borderRadius: 10,
-    shadowColor: '#0284c7',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   checkinBtnText: {
     color: '#ffffff',
@@ -304,32 +479,41 @@ const styles = StyleSheet.create({
     color: '#065f46',
     marginTop: 2,
   },
-  storeSelectorRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 10,
-    marginBottom: 4,
-  },
-  storePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+  stateContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    marginTop: 16,
   },
-  storePillActive: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#0284c7',
+  stateTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 12,
+    textAlign: 'center',
   },
-  storePillText: {
-    fontSize: 12,
+  stateSubtitle: {
+    fontSize: 13,
     color: '#64748b',
-    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 19,
+    maxWidth: 280,
   },
-  storePillTextActive: {
-    color: '#0284c7',
+  stateActionBtn: {
+    marginTop: 18,
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  stateActionBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
     fontWeight: '700',
   },
 });

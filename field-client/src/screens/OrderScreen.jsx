@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote, CheckCircle2 } from 'lucide-react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput } from 'react-native';
+import { ShoppingBag, Plus, Minus, Check, ArrowLeft, Banknote, CheckCircle2, Search, PackageOpen, FileText } from 'lucide-react';
 import { generateULID } from '../lib/ulid.js';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
@@ -10,6 +10,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
   const availableStores = db.getStores(staff?.id);
   const [store, setStore] = useState(selectedStore || availableStores[0]);
   const [products, setProducts] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState({});
   const [orderULID, setOrderULID] = useState(generateULID());
   const [notes, setNotes] = useState('');
@@ -59,8 +60,18 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
   const totalAmount = calculateTotal();
   const itemCount = Object.values(cart).reduce((a, b) => a + b, 0);
 
+  const filteredProducts = products.filter((p) => {
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      (p.name && p.name.toLowerCase().includes(q)) ||
+      (p.sku && p.sku.toLowerCase().includes(q)) ||
+      (p.category && p.category.toLowerCase().includes(q))
+    );
+  });
+
   const handleSaveOrderOffline = () => {
-    if (itemCount === 0) return;
+    if (itemCount === 0 || !store) return;
 
     const items = Object.entries(cart).map(([productId, qty]) => {
       const prod = products.find((p) => p.id === productId);
@@ -69,7 +80,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
         product_name: prod?.name || '',
         qty,
         price_at_order: prod?.base_price || 0,
-        notes,
+        notes: notes.trim() || undefined,
       };
     });
 
@@ -102,103 +113,177 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
-        <Text style={styles.backBtnText}>Back to Routes</Text>
+        <Text style={styles.backBtnText}>Kembali ke Rute</Text>
       </TouchableOpacity>
 
       <View style={styles.header}>
-        <Text style={styles.title}>Order Entry (Offline-First)</Text>
-        <Text style={styles.subtitle}>Orders are securely stored on device and queued for server sync</Text>
+        <Text style={styles.title}>Buat Pesanan Toko</Text>
+        <Text style={styles.subtitle}>
+          Pesanan tersimpan offline di perangkat dan otomatis disinkronkan ke server saat online
+        </Text>
       </View>
 
       <View style={styles.metaCard}>
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Ordering Store:</Text>
-          <Text style={styles.metaValue}>{store?.name}</Text>
+          <Text style={styles.metaLabel}>Toko Pemesan:</Text>
+          <Text style={styles.metaValue}>{store?.name || 'Toko Belum Dipilih'}</Text>
         </View>
+
         {availableStores.length > 1 && !linkedVisit && (
-          <View style={styles.storeSelectorRow}>
-            {availableStores.map((s) => (
-              <TouchableOpacity
-                key={s.id}
-                style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
-                onPress={() => setStore(s)}
-              >
-                <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
-                  {s.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <View style={{ marginTop: 6 }}>
+            <Text style={styles.selectorLabel}>Ganti Toko:</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.storeSelectorScroll}
+            >
+              {availableStores.map((s) => (
+                <TouchableOpacity
+                  key={s.id}
+                  style={[styles.storePill, store?.id === s.id && styles.storePillActive]}
+                  onPress={() => setStore(s)}
+                >
+                  <Text style={[styles.storePillText, store?.id === s.id && styles.storePillTextActive]}>
+                    {s.name}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
           </View>
         )}
+
         <View style={styles.metaRow}>
-          <Text style={styles.metaLabel}>Order Reference ID:</Text>
+          <Text style={styles.metaLabel}>ID Referensi Pesanan:</Text>
           <Text style={styles.ulidText}>{orderULID}</Text>
         </View>
+
         {linkedVisit && (
           <View style={styles.metaRow}>
-            <Text style={styles.metaLabel}>Linked Visit:</Text>
+            <Text style={styles.metaLabel}>ID Kunjungan Terhubung:</Text>
             <Text style={styles.visitText}>{linkedVisit.id}</Text>
           </View>
         )}
+
         {linkedVisit && linkedVisit.checkout_at_client && (
           <View style={styles.repeatOrderNotice}>
-            <CheckCircle2 size={13} color="#059669" />
+            <CheckCircle2 size={14} color="#059669" />
             <Text style={styles.repeatOrderNoticeText}>
-              Pesanan Tambahan (Kunjungan toko hari ini sudah selesai)
+              Pesanan Tambahan (Kunjungan toko hari ini sudah berstatus Selesai)
             </Text>
           </View>
         )}
       </View>
 
-      <Text style={styles.sectionTitle}>Product Catalog (Stored Locally)</Text>
-
-      <View style={styles.productList}>
-        {products.map((prod) => {
-          const qty = cart[prod.id] || 0;
-          return (
-            <View key={prod.id} style={styles.productCard}>
-              <View style={styles.productInfo}>
-                <Text style={styles.productName}>{prod.name}</Text>
-                <Text style={styles.productSku}>{prod.sku} • {prod.category}</Text>
-                <Text style={styles.productPrice}>{formatCurrency(prod.base_price)}</Text>
-              </View>
-
-              <View style={styles.stepper}>
-                <TouchableOpacity
-                  style={[styles.stepperBtn, qty === 0 && styles.stepperBtnDisabled]}
-                  onPress={() => handleUpdateQty(prod.id, -1)}
-                  disabled={qty === 0}
-                >
-                  <Minus size={14} color={qty === 0 ? '#94a3b8' : '#ffffff'} />
-                </TouchableOpacity>
-                <Text style={styles.stepperQty}>{formatNumber(qty)}</Text>
-                <TouchableOpacity
-                  style={styles.stepperBtn}
-                  onPress={() => handleUpdateQty(prod.id, 1)}
-                >
-                  <Plus size={14} color="#ffffff" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          );
-        })}
+      {/* Product Search & Header */}
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle}>Katalog Produk ({filteredProducts.length})</Text>
       </View>
 
+      <View style={styles.searchBox}>
+        <Search size={16} color="#64748b" />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Cari nama produk, SKU, atau kategori..."
+          placeholderTextColor="#64748b"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+        {searchQuery ? (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <Text style={styles.clearSearchText}>Batal</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {/* Product List or Empty State */}
+      {products.length === 0 ? (
+        <View style={styles.stateContainer}>
+          <PackageOpen size={36} color="#64748b" />
+          <Text style={styles.stateTitle}>Katalog Produk Kosong</Text>
+          <Text style={styles.stateSubtitle}>
+            Belum ada master produk tersimpan di perangkat offline. Silakan buka menu Sinkronisasi.
+          </Text>
+        </View>
+      ) : filteredProducts.length === 0 ? (
+        <View style={styles.stateContainer}>
+          <Search size={32} color="#64748b" />
+          <Text style={styles.stateTitle}>Produk Tidak Ditemukan</Text>
+          <Text style={styles.stateSubtitle}>
+            Tidak ada produk yang cocok dengan kata kunci "{searchQuery}".
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.productList}>
+          {filteredProducts.map((prod) => {
+            const qty = cart[prod.id] || 0;
+            return (
+              <View key={prod.id} style={styles.productCard}>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productName}>{prod.name}</Text>
+                  <Text style={styles.productSku}>{prod.sku} • {prod.category}</Text>
+                  <Text style={styles.productPrice}>{formatCurrency(prod.base_price)}</Text>
+                </View>
+
+                {/* Stepper with >= 44px touch targets */}
+                <View style={styles.stepper}>
+                  <TouchableOpacity
+                    style={[styles.stepperBtn, qty === 0 && styles.stepperBtnDisabled]}
+                    onPress={() => handleUpdateQty(prod.id, -1)}
+                    disabled={qty === 0}
+                    accessibilityLabel={`Kurangi ${prod.name}`}
+                  >
+                    <Minus size={18} color={qty === 0 ? '#94a3b8' : '#ffffff'} />
+                  </TouchableOpacity>
+
+                  <Text style={styles.stepperQty}>{formatNumber(qty)}</Text>
+
+                  <TouchableOpacity
+                    style={styles.stepperBtn}
+                    onPress={() => handleUpdateQty(prod.id, 1)}
+                    accessibilityLabel={`Tambah ${prod.name}`}
+                  >
+                    <Plus size={18} color="#ffffff" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {/* Order Summary & Notes */}
       <View style={styles.summaryCard}>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryLabel}>Total Quantity:</Text>
-          <Text style={styles.summaryVal}>{formatNumber(itemCount)} units</Text>
+          <Text style={styles.summaryLabel}>Total Kuantitas:</Text>
+          <Text style={styles.summaryVal}>{formatNumber(itemCount)} unit</Text>
         </View>
         <View style={styles.summaryRow}>
-          <Text style={styles.summaryTotalLabel}>Total Order Amount:</Text>
+          <Text style={styles.summaryTotalLabel}>Total Nilai Pesanan:</Text>
           <Text style={styles.summaryTotalVal}>{formatCurrency(totalAmount)}</Text>
         </View>
+
+        {!isSuccess && (
+          <View style={styles.notesGroup}>
+            <View style={styles.notesHeader}>
+              <FileText size={14} color="#64748b" />
+              <Text style={styles.notesLabel}>Catatan Pesanan (Opsional):</Text>
+            </View>
+            <TextInput
+              style={styles.notesInput}
+              placeholder="Contoh: Kirim pagi hari, titip kasir depan..."
+              placeholderTextColor="#64748b"
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+            />
+          </View>
+        )}
 
         {isSuccess ? (
           <View style={styles.successContainer}>
             <View style={styles.successBanner}>
               <Check size={20} color="#059669" />
-              <Text style={styles.successText}>Order Saved Offline Successfully!</Text>
+              <Text style={styles.successText}>Pesanan Berhasil Disimpan Offline!</Text>
             </View>
             <View style={styles.postOrderActions}>
               {linkedVisit && !isVisitCompleted && (
@@ -221,13 +306,13 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
                 onPress={() => onNavigateToPayment?.(store, lastSavedOrder || { id: orderULID, total_amount: totalAmount })}
               >
                 <Banknote size={16} color="#ffffff" />
-                <Text style={styles.collectNowBtnText}>Collect Payment Now</Text>
+                <Text style={styles.collectNowBtnText}>Tagih Pembayaran Sekarang</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.finishBtn}
                 onPress={() => onComplete?.()}
               >
-                <Text style={styles.finishBtnText}>Finish & View Sync Queue</Text>
+                <Text style={styles.finishBtnText}>Selesai & Lihat Antrean Sinkron</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -238,7 +323,7 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
             onPress={handleSaveOrderOffline}
           >
             <ShoppingBag size={18} color="#ffffff" />
-            <Text style={styles.submitBtnText}>Save Order to Sync Queue</Text>
+            <Text style={styles.submitBtnText}>Simpan Pesanan ke Antrean</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -253,7 +338,7 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 16,
-    paddingBottom: 32,
+    paddingBottom: 36,
   },
   backBtn: {
     flexDirection: 'row',
@@ -263,8 +348,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
+    paddingVertical: 7,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
@@ -286,10 +371,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748b',
     marginTop: 2,
+    lineHeight: 18,
   },
   metaCard: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     borderWidth: 1,
     borderColor: '#e2e8f0',
@@ -315,6 +401,38 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0f172a',
   },
+  selectorLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+    marginBottom: 4,
+  },
+  storeSelectorScroll: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  storePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  storePillActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#0284c7',
+  },
+  storePillText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  storePillTextActive: {
+    color: '#0284c7',
+    fontWeight: '700',
+  },
   ulidText: {
     fontSize: 12,
     fontFamily: 'monospace',
@@ -335,11 +453,52 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 4,
   },
+  repeatOrderNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginTop: 4,
+  },
+  repeatOrderNoticeText: {
+    fontSize: 11,
+    color: '#065f46',
+    fontWeight: '600',
+    flex: 1,
+  },
+  sectionHeaderRow: {
+    marginBottom: 8,
+  },
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: '#0f172a',
-    marginBottom: 12,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 14,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: '#0f172a',
+    padding: 0,
+  },
+  clearSearchText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
   },
   productList: {
     gap: 10,
@@ -361,6 +520,7 @@ const styles = StyleSheet.create({
   },
   productInfo: {
     flex: 1,
+    paddingRight: 12,
   },
   productName: {
     fontSize: 15,
@@ -368,7 +528,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   productSku: {
-    fontSize: 11,
+    fontSize: 11.5,
     color: '#64748b',
     marginTop: 2,
   },
@@ -378,34 +538,37 @@ const styles = StyleSheet.create({
     color: '#059669',
     marginTop: 4,
   },
+
+  // Stepper with >= 44px tap targets
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 8,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
     padding: 4,
-    gap: 8,
+    gap: 6,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
   stepperBtn: {
     backgroundColor: '#0284c7',
-    width: 28,
-    height: 28,
-    borderRadius: 6,
+    width: 44,
+    height: 44,
+    borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
   stepperBtnDisabled: {
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#cbd5e1',
   },
   stepperQty: {
     color: '#0f172a',
-    fontWeight: '700',
-    fontSize: 14,
-    minWidth: 20,
+    fontWeight: '800',
+    fontSize: 16,
+    minWidth: 28,
     textAlign: 'center',
   },
+
   summaryCard: {
     backgroundColor: '#ffffff',
     borderRadius: 14,
@@ -413,11 +576,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     marginBottom: 40,
-    gap: 10,
+    gap: 12,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
   summaryRow: {
     flexDirection: 'row',
@@ -443,106 +606,73 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
   },
+  notesGroup: {
+    marginTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 10,
+  },
+  notesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  notesLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  notesInput: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 13,
+    color: '#0f172a',
+    minHeight: 52,
+  },
   submitBtn: {
     backgroundColor: '#0284c7',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 13,
+    paddingVertical: 14,
     borderRadius: 10,
     marginTop: 6,
-    shadowColor: '#0284c7',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
   },
   submitBtnDisabled: {
-    backgroundColor: '#e2e8f0',
-    shadowOpacity: 0,
+    backgroundColor: '#cbd5e1',
   },
   submitBtnText: {
     color: '#ffffff',
-    fontSize: 14,
     fontWeight: '700',
+    fontSize: 15,
+  },
+  successContainer: {
+    gap: 12,
+    marginTop: 6,
   },
   successBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
     backgroundColor: '#ecfdf5',
     borderWidth: 1,
     borderColor: '#a7f3d0',
-    padding: 13,
-    borderRadius: 10,
+    borderRadius: 8,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   successText: {
     color: '#059669',
     fontWeight: '700',
-    fontSize: 14,
-  },
-  successContainer: {
-    gap: 12,
+    fontSize: 13,
+    flex: 1,
   },
   postOrderActions: {
     gap: 8,
-  },
-  collectNowBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#059669',
-    paddingVertical: 12,
-    borderRadius: 8,
-  },
-  collectNowBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  finishBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
-    paddingVertical: 11,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  finishBtnText: {
-    color: '#475569',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  storeSelectorRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 6,
-    marginBottom: 6,
-  },
-  storePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  storePillActive: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#0284c7',
-  },
-  storePillText: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  storePillTextActive: {
-    color: '#0284c7',
-    fontWeight: '700',
   },
   checkoutVisitBtn: {
     backgroundColor: '#059669',
@@ -552,10 +682,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 12,
     borderRadius: 8,
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
   },
   checkoutVisitBtnText: {
     color: '#ffffff',
@@ -565,34 +691,67 @@ const styles = StyleSheet.create({
   visitCompletedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 6,
     backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-    paddingVertical: 8,
-    borderRadius: 8,
+    padding: 8,
+    borderRadius: 6,
   },
   visitCompletedText: {
-    color: '#059669',
     fontSize: 12,
-    fontWeight: '700',
+    color: '#059669',
+    fontWeight: '600',
   },
-  repeatOrderNotice: {
+  collectNowBtn: {
+    backgroundColor: '#0284c7',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#ecfdf5',
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    marginTop: 4,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: 8,
   },
-  repeatOrderNoticeText: {
-    color: '#059669',
-    fontSize: 11,
+  collectNowBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  finishBtn: {
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    borderRadius: 8,
+  },
+  finishBtnText: {
+    color: '#475569',
+    fontSize: 13,
     fontWeight: '600',
+  },
+  stateContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginVertical: 12,
+  },
+  stateTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  stateSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
+    maxWidth: 280,
   },
 });

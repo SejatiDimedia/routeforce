@@ -296,14 +296,14 @@ export default function PaymentScreen({
       {/* Back button */}
       <TouchableOpacity style={styles.backBtn} onPress={onBack}>
         <ArrowLeft size={16} color="#0284c7" />
-        <Text style={styles.backBtnText}>Back to Routes</Text>
+        <Text style={styles.backBtnText}>Kembali ke Rute</Text>
       </TouchableOpacity>
 
       {/* Screen Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Payment Collection</Text>
+        <Text style={styles.title}>Penerimaan Pembayaran</Text>
         <Text style={styles.subtitle}>
-          Record store invoice settlements & official payment receipts
+          Pencatatan pelunasan faktur pesanan toko dan penerimaan bukti pembayaran
         </Text>
       </View>
 
@@ -313,19 +313,22 @@ export default function PaymentScreen({
           <Building size={20} color="#0284c7" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.storeName}>{store?.name || 'Partner Store'}</Text>
-          <Text style={styles.storeAddress}>{store?.address || 'Bandung Raya'}</Text>
+          <Text style={styles.storeName}>{store?.name || 'Toko Mitra'}</Text>
+          <Text style={styles.storeAddress}>{store?.address || 'Wilayah Bandung'}</Text>
         </View>
         <View style={styles.staffBadge}>
-          <ShieldCheck size={13} color="#059669" />
           <Text style={styles.staffBadgeText}>{staff?.name || 'Sales Rep'}</Text>
         </View>
       </View>
 
       {availableStores.length > 1 && !selectedOrder && (
         <View style={styles.storeSelectorWrap}>
-          <Text style={styles.storeSelectorLabel}>Select Assigned Store:</Text>
-          <View style={styles.storeSelectorRow}>
+          <Text style={styles.storeSelectorLabel}>Pilih Toko Lain:</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.storeSelectorScroll}
+          >
             {availableStores.map((s) => (
               <TouchableOpacity
                 key={s.id}
@@ -340,7 +343,7 @@ export default function PaymentScreen({
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </ScrollView>
         </View>
       )}
 
@@ -351,37 +354,37 @@ export default function PaymentScreen({
             <CheckCircle2 size={44} color="#059669" />
           </View>
           <Text style={styles.successTitle}>
-            {successResult.is_duplicate ? 'Payment Already Recorded' : 'Payment Successfully Collected!'}
+            {successResult.is_duplicate ? 'Pembayaran Sudah Tercatat Sebelumnya' : 'Pembayaran Berhasil Dicatat!'}
           </Text>
           <Text style={styles.successSubtitle}>
             {successResult.offline
-              ? 'Securely stored on device. Will automatically sync to server when connected to the internet.'
+              ? 'Tersimpan aman di perangkat. Akan otomatis disinkronkan ke server saat terhubung internet.'
               : successResult.is_duplicate
-              ? 'A transaction with this reference number has already been recorded. System prevents duplicate payments.'
-              : 'Invoice payment status has been officially updated in the RouteForce system.'}
+              ? 'Transaksi dengan nomor referensi ini sudah pernah dicatat. Sistem mencegah pencatatan ganda.'
+              : 'Status pembayaran faktur telah diperbarui secara resmi di server RouteForce.'}
           </Text>
 
           {/* Receipt Box */}
           <View style={styles.receiptBox}>
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Amount Received</Text>
+              <Text style={styles.receiptLabel}>Jumlah Diterima</Text>
               <Text style={styles.receiptAmount}>
                 {formatCurrency(successResult.amount)}
               </Text>
             </View>
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Payment Method</Text>
+              <Text style={styles.receiptLabel}>Metode Pembayaran</Text>
               <Text style={styles.receiptValue}>
                 {getMethodBadge(successResult.method).label}
               </Text>
             </View>
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Order Invoice No.</Text>
+              <Text style={styles.receiptLabel}>No. Faktur Pesanan</Text>
               <Text style={styles.receiptCode}>{selectedOrderId}</Text>
             </View>
             {successResult.order_payment_status && (
               <View style={styles.receiptRow}>
-                <Text style={styles.receiptLabel}>Invoice Payment Status</Text>
+                <Text style={styles.receiptLabel}>Status Pelunasan</Text>
                 <View
                   style={[
                     styles.statusPill,
@@ -398,24 +401,24 @@ export default function PaymentScreen({
                         : styles.statusPillTextPartial,
                     ]}
                   >
-                    {successResult.order_payment_status === 'paid' ? 'PAID' : 'PARTIAL'}
+                    {successResult.order_payment_status === 'paid' ? 'LUNAS' : 'SEBAGIAN'}
                   </Text>
                 </View>
               </View>
             )}
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Payment Reference No.</Text>
+              <Text style={styles.receiptLabel}>No. Referensi Transaksi</Text>
               <Text style={styles.receiptRefText}>{successResult.clientTransactionRef}</Text>
             </View>
             <View style={styles.receiptRow}>
-              <Text style={styles.receiptLabel}>Transaction Timestamp</Text>
+              <Text style={styles.receiptLabel}>Waktu Transaksi</Text>
               <Text style={styles.receiptDate}>{successResult.timestamp}</Text>
             </View>
           </View>
 
           <View style={styles.actionButtons}>
             <TouchableOpacity style={styles.primaryBtn} onPress={onBack}>
-              <Text style={styles.primaryBtnText}>Back to Routes</Text>
+              <Text style={styles.primaryBtnText}>Kembali ke Rute</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.secondaryBtn}
@@ -427,7 +430,7 @@ export default function PaymentScreen({
                 refreshOrders(store);
               }}
             >
-              <Text style={styles.secondaryBtnText}>Record Another Payment</Text>
+              <Text style={styles.secondaryBtnText}>Catat Pembayaran Lain</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -444,14 +447,14 @@ export default function PaymentScreen({
           {/* Section 1: Order / Invoice Selection (Filtered to UNPAID ONLY) */}
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionLabel}>Select Outstanding Invoices</Text>
+              <Text style={styles.sectionLabel}>Pilih Tagihan / Faktur Toko</Text>
               {paidOrders.length > 0 && (
                 <TouchableOpacity
                   onPress={() => setShowPaidList(!showPaidList)}
                   style={styles.togglePaidBtn}
                 >
                   <Text style={styles.togglePaidText}>
-                    {showPaidList ? 'Hide History' : `Paid History (${paidOrders.length})`}
+                    {showPaidList ? 'Tutup Riwayat' : `Riwayat Lunas (${paidOrders.length})`}
                   </Text>
                   {showPaidList ? <ChevronUp size={13} color="#0284c7" /> : <ChevronDown size={13} color="#0284c7" />}
                 </TouchableOpacity>
@@ -462,9 +465,9 @@ export default function PaymentScreen({
               <View style={styles.allPaidBanner}>
                 <CheckCircle2 size={26} color="#059669" />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.allPaidTitle}>All Store Invoices Are Settled!</Text>
+                  <Text style={styles.allPaidTitle}>Semua Tagihan Toko Lunas!</Text>
                   <Text style={styles.allPaidDesc}>
-                    No outstanding invoices require collection for {store?.name}.
+                    Tidak ada tagihan tertunda yang perlu ditagih untuk {store?.name}.
                   </Text>
                 </View>
               </View>
@@ -485,18 +488,18 @@ export default function PaymentScreen({
                           <Text style={styles.orderOptionCode}>{ord.id}</Text>
                           {isPartial ? (
                             <View style={styles.badgePartial}>
-                              <Text style={styles.badgePartialText}>Partial Payment</Text>
+                              <Text style={styles.badgePartialText}>Sebagian</Text>
                             </View>
                           ) : (
                             <View style={styles.badgeUnpaid}>
-                              <Text style={styles.badgeUnpaidText}>Unpaid</Text>
+                              <Text style={styles.badgeUnpaidText}>Belum Lunas</Text>
                             </View>
                           )}
                         </View>
                         <Text style={styles.orderOptionMeta}>
                           {isPartial
-                            ? `Remaining: ${formatCurrency(remaining)} (Total: ${formatCurrency(ord.total_amount)})`
-                            : `Total Due: ${formatCurrency(ord.total_amount)}`}
+                            ? `Sisa: ${formatCurrency(remaining)} (Total: ${formatCurrency(ord.total_amount)})`
+                            : `Total Tagihan: ${formatCurrency(ord.total_amount)}`}
                         </Text>
                       </View>
                       {isSelected ? (
@@ -515,7 +518,7 @@ export default function PaymentScreen({
             {/* Collapsible Paid Orders List for History/Verification */}
             {showPaidList && paidOrders.length > 0 && (
               <View style={styles.paidHistoryWrap}>
-                <Text style={styles.paidHistoryHeader}>Paid Invoices ({paidOrders.length}):</Text>
+                <Text style={styles.paidHistoryHeader}>Faktur Lunas ({paidOrders.length}):</Text>
                 <View style={styles.orderList}>
                   {paidOrders.map((ord) => (
                     <View key={ord.id} style={styles.orderOptionPaid}>
@@ -523,11 +526,11 @@ export default function PaymentScreen({
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <Text style={styles.orderOptionCodeMuted}>{ord.id}</Text>
                           <View style={styles.badgePaid}>
-                            <Text style={styles.badgePaidText}>✓ Paid</Text>
+                            <Text style={styles.badgePaidText}>✓ Lunas</Text>
                           </View>
                         </View>
                         <Text style={styles.orderOptionMetaMuted}>
-                          Total Paid: {formatCurrency(ord.total_amount)}
+                          Total Dibayar: {formatCurrency(ord.total_amount)}
                         </Text>
                       </View>
                     </View>
@@ -537,10 +540,10 @@ export default function PaymentScreen({
             )}
 
             <View style={{ marginTop: 10 }}>
-              <Text style={styles.inputSubLabel}>Or Enter Order Invoice ID Manually:</Text>
+              <Text style={styles.inputSubLabel}>Atau Masukkan ID Faktur Manual:</Text>
               <TextInput
                 style={styles.input}
-                placeholder="e.g. ord-202609-001"
+                placeholder="Contoh: ord-202609-001"
                 value={selectedOrderId}
                 onChangeText={(text) => {
                   setSelectedOrderId(text);
@@ -550,7 +553,7 @@ export default function PaymentScreen({
                     setAmount(remaining ? formatNumber(remaining) : '');
                   }
                 }}
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor="#64748b"
               />
             </View>
           </View>
@@ -558,10 +561,10 @@ export default function PaymentScreen({
           {/* Section 2: Payment Amount */}
           <View style={styles.section}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-              <Text style={styles.sectionLabel}>Payment Amount Received (Rp)</Text>
+              <Text style={styles.sectionLabel}>Nominal Pembayaran Diterima (Rp)</Text>
               {orderRemaining > 0 && (
                 <Text style={styles.remainingHint}>
-                  Balance: {formatCurrency(orderRemaining)}
+                  Sisa: {formatCurrency(orderRemaining)}
                 </Text>
               )}
             </View>
@@ -571,7 +574,7 @@ export default function PaymentScreen({
               placeholder="0"
               value={amount}
               onChangeText={handleAmountChange}
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#64748b"
             />
             {amount && parseFormattedNumber(amount) > 0 ? (
               <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -587,7 +590,7 @@ export default function PaymentScreen({
                 style={styles.quickPill}
                 onPress={() => handleQuickAmount('full')}
               >
-                <Text style={styles.quickPillText}>Full Payment</Text>
+                <Text style={styles.quickPillText}>Bayar Lunas</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.quickPill}
@@ -612,13 +615,13 @@ export default function PaymentScreen({
 
           {/* Section 3: Payment Method */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Payment Method</Text>
+            <Text style={styles.sectionLabel}>Metode Pembayaran</Text>
             <View style={styles.methodGrid}>
               {[
-                { key: 'cash', label: 'Cash', icon: Banknote },
+                { key: 'cash', label: 'Tunai', icon: Banknote },
                 { key: 'qris', label: 'QRIS', icon: QrCode },
-                { key: 'bank_transfer', label: 'Bank Transfer', icon: CreditCard },
-                { key: 'giro', label: 'Giro Cheque', icon: FileText },
+                { key: 'bank_transfer', label: 'Transfer Bank', icon: CreditCard },
+                { key: 'giro', label: 'Bilyet Giro', icon: FileText },
               ].map((m) => {
                 const isSelected = method === m.key;
                 const Icon = m.icon;
@@ -640,26 +643,26 @@ export default function PaymentScreen({
 
           {/* Section 4: Reference Number */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Payment Reference / Deposit Slip No. (Optional)</Text>
+            <Text style={styles.sectionLabel}>No. Referensi Pembayaran (Opsional, misal no. transfer / cek):</Text>
             <TextInput
               style={styles.input}
-              placeholder="e.g. Bank Transfer Ref or Giro Serial No."
+              placeholder="Contoh: Bukti transfer BCA #8921 atau No. Giro #GR-77"
               value={referenceNo}
               onChangeText={setReferenceNo}
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#64748b"
             />
           </View>
 
           {/* Section 5: Notes */}
           <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Field Officer Notes (Optional)</Text>
+            <Text style={styles.sectionLabel}>Catatan Pembayaran (Opsional):</Text>
             <TextInput
               style={[styles.input, { height: 60 }]}
-              placeholder="Collection notes or remarks..."
+              placeholder="Keterangan tambahan penerimaan pembayaran..."
               value={notes}
               onChangeText={setNotes}
               multiline
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#64748b"
             />
           </View>
 
@@ -673,8 +676,8 @@ export default function PaymentScreen({
               <ActivityIndicator color="#ffffff" />
             ) : (
               <>
-                <ShieldCheck size={18} color="#ffffff" />
-                <Text style={styles.submitBtnText}>Confirm Payment Collection</Text>
+                <CheckCircle2 size={18} color="#ffffff" />
+                <Text style={styles.submitBtnText}>Konfirmasi Penerimaan Pembayaran</Text>
               </>
             )}
           </TouchableOpacity>
@@ -876,7 +879,7 @@ const styles = StyleSheet.create({
   },
   orderOptionMetaMuted: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
   },
   badgePartial: {
@@ -1018,14 +1021,14 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 10,
     marginTop: 8,
-    shadowColor: '#0284c7',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   submitBtnDisabled: {
-    backgroundColor: '#94a3b8',
-    opacity: 0.6,
+    backgroundColor: '#cbd5e1',
+    opacity: 0.7,
   },
   submitBtnText: {
     color: '#ffffff',
@@ -1192,6 +1195,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  storeSelectorScroll: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
   },
   storePill: {
     paddingHorizontal: 12,

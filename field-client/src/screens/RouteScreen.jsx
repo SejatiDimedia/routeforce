@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
-import { MapPin, Navigation, ShoppingCart, CheckCircle, CheckCircle2, Clock, Banknote, X, Check } from 'lucide-react';
+import { MapPin, MapPinOff, Navigation, ShoppingCart, CheckCircle, CheckCircle2, Clock, Banknote, X, Check, RefreshCw } from 'lucide-react';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
 import { formatCurrency, formatNumber } from '../lib/formatters.js';
@@ -10,11 +10,16 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
   const [visits, setVisits] = useState([]);
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, store: null, visit: null });
   const [actionLoading, setActionLoading] = useState(false);
+  const [isLoadingRoutes, setIsLoadingRoutes] = useState(true);
   const [toastMessage, setToastMessage] = useState(null);
 
   const loadData = useCallback(() => {
-    setStores(db.getStores(staff?.id));
+    const localStores = db.getStores(staff?.id);
+    setStores(localStores);
     setVisits(db.getVisits());
+    if (localStores.length > 0) {
+      setIsLoadingRoutes(false);
+    }
   }, [staff?.id]);
 
   useEffect(() => {
@@ -38,6 +43,9 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
         })
         .catch((err) => {
           console.warn('Could not sync routes from server, using offline cache:', err);
+        })
+        .finally(() => {
+          setIsLoadingRoutes(false);
         });
 
       // Fetch today's visits from server to ensure checkin/checkout sync state
@@ -54,6 +62,8 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
         .catch((err) => {
           console.warn('Could not sync visits from server:', err);
         });
+    } else {
+      setIsLoadingRoutes(false);
     }
 
     // Subscribe to syncManager updates
@@ -120,16 +130,16 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
       <ScrollView contentContainerStyle={styles.contentContainer}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Today's Store Route</Text>
+          <Text style={styles.title}>Rute Kunjungan Hari Ini</Text>
           <Text style={styles.subtitle}>
-            {totalStores} store{totalStores !== 1 ? 's' : ''} scheduled for visit • {staff?.territory_name || 'Bandung Territory'}
+            {totalStores} toko dijadwalkan • {staff?.territory_name || 'Wilayah Bandung'}
           </Text>
         </View>
 
         {/* Route Progress Stats Ribbon */}
         <View style={styles.ribbonContainer}>
           <View style={styles.ribbonItem}>
-            <Text style={styles.ribbonLabel}>Target Outlet</Text>
+            <Text style={styles.ribbonLabel}>Target Toko</Text>
             <Text style={styles.ribbonValue}>{formatNumber(totalStores)}</Text>
           </View>
           <View style={styles.ribbonDivider} />
@@ -149,105 +159,127 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
           </View>
         </View>
 
-        {/* Store List */}
-        <View style={styles.list}>
-          {stores.map((store, index) => {
-            const visit = getStoreVisitStatus(store.id);
-            const isCheckedIn = !!visit;
-            const isCompleted = isCheckedIn && !!visit.checkout_at_client;
-            const isInProgress = isCheckedIn && !isCompleted;
+        {/* Store List / States */}
+        {isLoadingRoutes && stores.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <ActivityIndicator size="large" color="#0284c7" />
+            <Text style={styles.stateTitle}>Memuat Jadwal Rute...</Text>
+            <Text style={styles.stateSubtitle}>Mengambil daftar rute toko dari server dan cache lokal.</Text>
+          </View>
+        ) : stores.length === 0 ? (
+          <View style={styles.stateContainer}>
+            <View style={styles.stateIconCircle}>
+              <MapPinOff size={32} color="#64748b" />
+            </View>
+            <Text style={styles.stateTitle}>Belum Ada Jadwal Kunjungan</Text>
+            <Text style={styles.stateSubtitle}>
+              Tidak ada toko yang dijadwalkan untuk wilayah {staff?.territory_name || 'Anda'} hari ini.
+            </Text>
+            <TouchableOpacity style={styles.stateActionBtn} onPress={loadData}>
+              <RefreshCw size={15} color="#ffffff" />
+              <Text style={styles.stateActionBtnText}>Muat Ulang Rute</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.list}>
+            {stores.map((store, index) => {
+              const visit = getStoreVisitStatus(store.id);
+              const isCheckedIn = !!visit;
+              const isCompleted = isCheckedIn && !!visit.checkout_at_client;
+              const isInProgress = isCheckedIn && !isCompleted;
 
-            return (
-              <View key={store.id} style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <View style={styles.storeBadge}>
-                    <Text style={styles.badgeText}>#{index + 1}</Text>
+              return (
+                <View key={store.id} style={styles.card}>
+                  <View style={styles.cardHeader}>
+                    <View style={styles.storeBadge}>
+                      <Text style={styles.badgeText}>#{index + 1}</Text>
+                    </View>
+                    <View style={styles.storeInfo}>
+                      <Text style={styles.storeName}>{store.name}</Text>
+                      <View style={styles.addressRow}>
+                        <MapPin size={13} color="#0284c7" />
+                        <Text style={styles.storeAddress}>{store.address}</Text>
+                      </View>
+                    </View>
+
+                    {/* Visit Status Badge */}
+                    {isCompleted ? (
+                      <View style={styles.statusCompleted}>
+                        <CheckCircle size={14} color="#059669" />
+                        <Text style={styles.statusCompletedText}>Selesai</Text>
+                      </View>
+                    ) : isInProgress ? (
+                      <View style={styles.statusInProgress}>
+                        <Clock size={13} color="#0284c7" />
+                        <Text style={styles.statusInProgressText}>Sedang Kunjungan</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.statusPending}>
+                        <Clock size={13} color="#d97706" />
+                        <Text style={styles.statusPendingText}>Belum Dikunjungi</Text>
+                      </View>
+                    )}
                   </View>
-                  <View style={styles.storeInfo}>
-                    <Text style={styles.storeName}>{store.name}</Text>
-                    <View style={styles.addressRow}>
-                      <MapPin size={13} color="#0284c7" />
-                      <Text style={styles.storeAddress}>{store.address}</Text>
-                    </View>
+
+                  {/* Metadata Row */}
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaText}>
+                      Credit Limit: <Text style={styles.metaHighlight}>{formatCurrency(store.credit_limit)}</Text>
+                    </Text>
+                    <Text style={styles.metaText}>
+                      GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}
+                    </Text>
                   </View>
 
-                  {/* Visit Status Badge */}
-                  {isCompleted ? (
-                    <View style={styles.statusCompleted}>
-                      <CheckCircle size={14} color="#059669" />
-                      <Text style={styles.statusCompletedText}>Selesai</Text>
-                    </View>
-                  ) : isInProgress ? (
-                    <View style={styles.statusInProgress}>
-                      <Clock size={13} color="#0284c7" />
-                      <Text style={styles.statusInProgressText}>Sedang Kunjungan</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.statusPending}>
-                      <Clock size={13} color="#d97706" />
-                      <Text style={styles.statusPendingText}>Belum Dikunjungi</Text>
-                    </View>
-                  )}
-                </View>
+                  {/* Action Buttons Row */}
+                  <View style={styles.actionRow}>
+                    {/* Button 1: Check-in / Selesai (Check-out) / Selesai (Done) */}
+                    {!isCheckedIn ? (
+                      <TouchableOpacity
+                        style={[styles.btn, styles.btnCheckin]}
+                        onPress={() => onNavigateToCheckin(store)}
+                      >
+                        <Navigation size={14} color="#0284c7" />
+                        <Text style={[styles.btnText, styles.btnTextCheckin]}>Check-in</Text>
+                      </TouchableOpacity>
+                    ) : isInProgress ? (
+                      <TouchableOpacity
+                        style={[styles.btn, styles.btnCheckout]}
+                        onPress={() => handleOpenCheckoutConfirm(store, visit)}
+                      >
+                        <CheckCircle2 size={14} color="#ffffff" />
+                        <Text style={[styles.btnText, styles.btnTextCheckout]}>Selesai</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={[styles.btn, styles.btnCompletedDone]}>
+                        <CheckCircle size={14} color="#059669" />
+                        <Text style={[styles.btnText, styles.btnTextDone]}>Selesai</Text>
+                      </View>
+                    )}
 
-                {/* Metadata Row */}
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaText}>
-                    Credit Limit: <Text style={styles.metaHighlight}>{formatCurrency(store.credit_limit)}</Text>
-                  </Text>
-                  <Text style={styles.metaText}>
-                    GPS: {store.latitude.toFixed(4)}, {store.longitude.toFixed(4)}
-                  </Text>
-                </View>
-
-                {/* Action Buttons Row */}
-                <View style={styles.actionRow}>
-                  {/* Button 1: Check-in / Selesai (Check-out) / Selesai (Done) */}
-                  {!isCheckedIn ? (
+                    {/* Button 2: Order */}
                     <TouchableOpacity
-                      style={[styles.btn, styles.btnCheckin]}
-                      onPress={() => onNavigateToCheckin(store)}
+                      style={[styles.btn, styles.btnOrder]}
+                      onPress={() => onNavigateToOrder(store, visit)}
                     >
-                      <Navigation size={14} color="#0284c7" />
-                      <Text style={[styles.btnText, styles.btnTextCheckin]}>Check-in</Text>
+                      <ShoppingCart size={14} color="#ffffff" />
+                      <Text style={styles.btnOrderText}>Order</Text>
                     </TouchableOpacity>
-                  ) : isInProgress ? (
+
+                    {/* Button 3: Tagih Pembayaran */}
                     <TouchableOpacity
-                      style={[styles.btn, styles.btnCheckout]}
-                      onPress={() => handleOpenCheckoutConfirm(store, visit)}
+                      style={[styles.btn, styles.btnCollect]}
+                      onPress={() => onNavigateToPayment?.(store)}
                     >
-                      <CheckCircle2 size={14} color="#ffffff" />
-                      <Text style={[styles.btnText, styles.btnTextCheckout]}>Selesai</Text>
+                      <Banknote size={14} color="#059669" />
+                      <Text style={styles.btnCollectText}>Tagih</Text>
                     </TouchableOpacity>
-                  ) : (
-                    <View style={[styles.btn, styles.btnCompletedDone]}>
-                      <CheckCircle size={14} color="#059669" />
-                      <Text style={[styles.btnText, styles.btnTextDone]}>Selesai</Text>
-                    </View>
-                  )}
-
-                  {/* Button 2: Order */}
-                  <TouchableOpacity
-                    style={[styles.btn, styles.btnOrder]}
-                    onPress={() => onNavigateToOrder(store, visit)}
-                  >
-                    <ShoppingCart size={14} color="#ffffff" />
-                    <Text style={styles.btnOrderText}>Order</Text>
-                  </TouchableOpacity>
-
-                  {/* Button 3: Collect Payment */}
-                  <TouchableOpacity
-                    style={[styles.btn, styles.btnCollect]}
-                    onPress={() => onNavigateToPayment?.(store)}
-                  >
-                    <Banknote size={14} color="#059669" />
-                    <Text style={styles.btnCollectText}>Collect</Text>
-                  </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
 
       {/* Floating Success Toast */}
@@ -667,12 +699,62 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    shadowColor: '#059669',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   modalConfirmText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  // State Containers (Empty & Loading)
+  stateContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginVertical: 12,
+  },
+  stateIconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  stateTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+    textAlign: 'center',
+  },
+  stateSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 19,
+    maxWidth: 280,
+  },
+  stateActionBtn: {
+    marginTop: 18,
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stateActionBtnText: {
     color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',

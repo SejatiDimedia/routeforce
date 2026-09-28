@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
-import { TrendingUp, User, Lock, ArrowRight, ShieldCheck, Wifi, Sparkles, CheckCircle2 } from 'lucide-react';
+import { TrendingUp, User, Lock, ShieldCheck, Wifi, Users } from 'lucide-react';
 
 export default function LoginScreen({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
@@ -21,7 +21,7 @@ export default function LoginScreen({ onLoginSuccess }) {
     const activePassword = loginPassword || password;
 
     if (!activeEmail.trim() || !activePassword.trim()) {
-      setErrorMessage('Please enter your email and password.');
+      setErrorMessage('Silakan masukkan email dan kata sandi Anda.');
       return;
     }
 
@@ -41,7 +41,7 @@ export default function LoginScreen({ onLoginSuccess }) {
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Invalid email or password.');
+        throw new Error(data.error || 'Email atau kata sandi tidak valid.');
       }
 
       const token = data.Token || data.token;
@@ -51,16 +51,16 @@ export default function LoginScreen({ onLoginSuccess }) {
         email: data.Email || data.email || activeEmail,
         role: data.Role || data.role || 'sales_rep',
         territory_id: data.TerritoryID || data.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
-        territory_name: activeEmail.includes('west') ? 'West Bandung Territory' : 'East Bandung Territory',
+        territory_name: activeEmail.includes('west') ? 'Wilayah Bandung Barat' : 'Wilayah Bandung Timur',
       };
 
       if (!token) {
-        throw new Error('Server did not return an authentication token.');
+        throw new Error('Server tidak mengembalikan token autentikasi.');
       }
 
       onLoginSuccess(token, staff);
     } catch (err) {
-      setErrorMessage(err.message || 'Failed to connect to authentication server.');
+      setErrorMessage(err.message || 'Gagal terhubung ke server autentikasi.');
     } finally {
       setLoading(false);
     }
@@ -81,19 +81,19 @@ export default function LoginScreen({ onLoginSuccess }) {
         </View>
         <Text style={styles.brandTitle}>RouteForce SFA</Text>
         <Text style={styles.brandSubtitle}>
-          Field Operations & Order Taking Portal
+          Portal Operasional Lapangan & Penjualan Sales
         </Text>
         <View style={styles.offlinePill}>
           <Wifi size={13} color="#059669" />
-          <Text style={styles.offlinePillText}>Offline-First Enabled</Text>
+          <Text style={styles.offlinePillText}>Mendukung Mode Offline</Text>
         </View>
       </View>
 
       {/* Main Login Card */}
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Sign In to Sales Account</Text>
+        <Text style={styles.cardTitle}>Masuk ke Akun Sales</Text>
         <Text style={styles.cardDesc}>
-          Use official distributor credentials to access your daily visit routes.
+          Gunakan kredensial resmi distributor untuk mengakses jadwal rute kunjungan harian.
         </Text>
 
         {errorMessage ? (
@@ -104,13 +104,13 @@ export default function LoginScreen({ onLoginSuccess }) {
 
         {/* Email Field */}
         <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Email Address / Sales ID</Text>
+          <Text style={styles.inputLabel}>Alamat Email / ID Sales</Text>
           <View style={styles.inputWrapper}>
             <User size={16} color="#64748b" style={styles.inputIcon} />
             <TextInput
               style={styles.input}
               placeholder="sales@routeforce.local"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#64748b"
               value={email}
               onChangeText={(text) => {
                 setEmail(text);
@@ -124,13 +124,13 @@ export default function LoginScreen({ onLoginSuccess }) {
 
         {/* Password Field */}
         <View style={styles.inputGroup}>
-          <Text style={styles.inputLabel}>Password</Text>
+          <Text style={styles.inputLabel}>Kata Sandi</Text>
           <View style={styles.inputWrapper}>
             <Lock size={16} color="#64748b" style={styles.inputIcon} />
             <TextInput
               style={styles.input}
               placeholder="••••••••••••"
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor="#64748b"
               value={password}
               onChangeText={(text) => {
                 setPassword(text);
@@ -150,13 +150,10 @@ export default function LoginScreen({ onLoginSuccess }) {
           {loading ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color="#ffffff" />
-              <Text style={styles.loginBtnText}>Verifying Credentials...</Text>
+              <Text style={styles.loginBtnText}>Memverifikasi Kredensial...</Text>
             </View>
           ) : (
-            <View style={styles.loadingRow}>
-              <Text style={styles.loginBtnText}>Sign In & View Routes</Text>
-              <ArrowRight size={16} color="#ffffff" />
-            </View>
+            <Text style={styles.loginBtnText}>Masuk & Buka Rute</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -164,8 +161,8 @@ export default function LoginScreen({ onLoginSuccess }) {
       {/* Quick Demo Accounts */}
       <View style={styles.demoSection}>
         <View style={styles.demoHeader}>
-          <Sparkles size={15} color="#0284c7" />
-          <Text style={styles.demoTitle}>Quick Demo Sign In (1-Tap):</Text>
+          <Users size={15} color="#0284c7" />
+          <Text style={styles.demoTitle}>Akun Percobaan (1-Tap):</Text>
         </View>
 
         <TouchableOpacity
@@ -178,10 +175,10 @@ export default function LoginScreen({ onLoginSuccess }) {
           </View>
           <View style={styles.demoInfo}>
             <Text style={styles.demoName}>Budi Sales</Text>
-            <Text style={styles.demoSub}>sales@routeforce.local • East Bandung</Text>
+            <Text style={styles.demoSub}>sales@routeforce.local • Bandung Timur</Text>
           </View>
           <View style={styles.demoBadge}>
-            <Text style={styles.demoBadgeText}>Select</Text>
+            <Text style={styles.demoBadgeText}>Pilih</Text>
           </View>
         </TouchableOpacity>
 
@@ -195,10 +192,10 @@ export default function LoginScreen({ onLoginSuccess }) {
           </View>
           <View style={styles.demoInfo}>
             <Text style={styles.demoName}>Agus Sales Barat</Text>
-            <Text style={styles.demoSub}>sales.west@routeforce.local • West Bandung</Text>
+            <Text style={styles.demoSub}>sales.west@routeforce.local • Bandung Barat</Text>
           </View>
           <View style={styles.demoBadge}>
-            <Text style={styles.demoBadgeText}>Select</Text>
+            <Text style={styles.demoBadgeText}>Pilih</Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -207,7 +204,7 @@ export default function LoginScreen({ onLoginSuccess }) {
       <View style={styles.footerNote}>
         <ShieldCheck size={16} color="#0284c7" />
         <Text style={styles.footerNoteText}>
-          Login sessions are saved offline on device. You can access schedules and take customer orders even when completely offline in the field.
+          Sesi login tersimpan di memori perangkat. Rute dan transaksi dapat diakses meski tanpa koneksi internet di lapangan.
         </Text>
       </View>
     </ScrollView>
@@ -236,10 +233,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#0284c7',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0284c7',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
     marginBottom: 12,
   },
   brandTitle: {
@@ -262,7 +259,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#a7f3d0',
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 9999,
     marginTop: 10,
   },
@@ -280,9 +277,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
     marginBottom: 20,
   },
   cardTitle: {
@@ -333,7 +330,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    height: 42,
+    height: 44,
     fontSize: 13.5,
     color: '#0f172a',
     outlineStyle: 'none',
@@ -345,18 +342,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 6,
-    shadowColor: '#0284c7',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   loginBtnDisabled: {
-    backgroundColor: '#94a3b8',
+    backgroundColor: '#cbd5e1',
     shadowOpacity: 0,
   },
   loginBtnText: {
     color: '#ffffff',
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
   },
   loadingRow: {
@@ -395,11 +392,11 @@ const styles = StyleSheet.create({
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.03,
-    shadowRadius: 3,
+    shadowRadius: 2,
   },
   demoAvatar: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 8,
     backgroundColor: '#0284c7',
     alignItems: 'center',
@@ -420,7 +417,7 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   demoSub: {
-    fontSize: 11,
+    fontSize: 11.5,
     color: '#64748b',
     marginTop: 1,
   },
@@ -428,8 +425,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#eff6ff',
     borderWidth: 1,
     borderColor: '#bfdbfe',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 6,
   },
   demoBadgeText: {
@@ -451,8 +448,8 @@ const styles = StyleSheet.create({
   },
   footerNoteText: {
     flex: 1,
-    fontSize: 11,
+    fontSize: 11.5,
     color: '#166534',
-    lineHeight: 16,
+    lineHeight: 17,
   },
 });

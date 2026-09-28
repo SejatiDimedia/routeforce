@@ -142,7 +142,7 @@ class OfflineDatabase {
     if (!this._getItem('payments')) this._setItem('payments', []);
   }
 
-  // --- Master Data Queries ---
+  // Master data queries
   getStores(salesRepId = null) {
     const stores = this._getItem('stores') || [];
     if (!salesRepId) {
@@ -188,7 +188,7 @@ class OfflineDatabase {
     this._setItem('products', products);
   }
 
-  // --- Visit Operations ---
+  // Visit operations
   createVisit(visit) {
     const visits = this._getItem('visits') || [];
     const newVisit = {
@@ -290,7 +290,7 @@ class OfflineDatabase {
     return this._getItem('visits') || [];
   }
 
-  // --- Order Operations ---
+  // Order operations
   createOrder(order, items) {
     const orders = this._getItem('orders') || [];
     const orderItems = this._getItem('order_items') || [];
@@ -384,7 +384,7 @@ class OfflineDatabase {
     return merged;
   }
 
-  // --- Sync Queue Operations ---
+  // Sync queue operations
   enqueueSync(entityType, entityId, payload) {
     const queue = this._getItem('sync_queue') || [];
     queue.push({
@@ -468,7 +468,7 @@ class OfflineDatabase {
     return this._getItem('conflicts') || [];
   }
 
-  // --- Payment Operations ---
+  // Payment operations
   createPayment(payment) {
     const payments = this._getItem('payments') || [];
     const newPayment = {
