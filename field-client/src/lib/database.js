@@ -188,6 +188,23 @@ class OfflineDatabase {
     this._setItem('products', products);
   }
 
+  syncProducts(serverProducts) {
+    if (!Array.isArray(serverProducts)) return this.getProducts();
+    const formatted = serverProducts
+      .map((p) => ({
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        base_price: Number(p.base_price || 0),
+        category: p.category || 'General',
+        is_active: p.is_active !== undefined ? p.is_active : true,
+      }))
+      .filter((p) => p.is_active);
+
+    this._setItem('products', formatted);
+    return formatted;
+  }
+
   // Visit operations
   createVisit(visit) {
     const visits = this._getItem('visits') || [];

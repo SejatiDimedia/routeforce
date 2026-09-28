@@ -36,6 +36,25 @@ export default function SyncCenterScreen() {
 
   const handleSyncNow = async () => {
     setSyncResult(null);
+
+    // Sync latest product catalog from server
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rf_field_token') : null;
+    if (token && isOnline) {
+      try {
+        const prodRes = await fetch('/api/v1/products', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (prodRes.ok) {
+          const prods = await prodRes.json();
+          if (Array.isArray(prods) && prods.length > 0) {
+            db.syncProducts(prods);
+          }
+        }
+      } catch (e) {
+        console.warn('Could not refresh products in Sync Center:', e);
+      }
+    }
+
     const res = await syncManager.triggerSync();
     setSyncResult(res);
     loadData();

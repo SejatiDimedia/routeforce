@@ -62,6 +62,20 @@ export default function RouteScreen({ staff, onNavigateToCheckin, onNavigateToOr
         .catch((err) => {
           console.warn('Could not sync visits from server:', err);
         });
+
+      // Fetch active product catalog for offline order taking
+      fetch('/api/v1/products', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((serverProducts) => {
+          if (Array.isArray(serverProducts) && serverProducts.length > 0) {
+            db.syncProducts(serverProducts);
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not sync products from server:', err);
+        });
     } else {
       setIsLoadingRoutes(false);
     }

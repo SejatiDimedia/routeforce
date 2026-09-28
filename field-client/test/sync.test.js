@@ -227,4 +227,18 @@ test('Payment collection: automatically updates order payment status and exclude
   assert.equal(billable[0].id, order2Id);
 });
 
+test('Product catalog synchronization updates master products and filters inactive items', () => {
+  const mockServerProducts = [
+    { id: 'p1', sku: 'SKU-01', name: 'Product 1', base_price: 15000, category: 'Beverage', is_active: true },
+    { id: 'p2', sku: 'SKU-02', name: 'Product 2', base_price: 25000, category: 'Snack', is_active: true },
+    { id: 'p3', sku: 'SKU-03', name: 'Product 3 (Inactive)', base_price: 35000, category: 'Snack', is_active: false },
+  ];
+
+  const synced = db.syncProducts(mockServerProducts);
+  assert.equal(synced.length, 2, 'Only active products should be cached in field app');
+  assert.equal(synced[0].name, 'Product 1');
+  assert.equal(synced[1].name, 'Product 2');
+  assert.equal(db.getProducts().length, 2);
+});
+
 

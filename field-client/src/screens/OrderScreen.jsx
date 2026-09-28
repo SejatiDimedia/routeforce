@@ -19,7 +19,26 @@ export default function OrderScreen({ selectedStore, linkedVisit, staff, onBack,
   const [isVisitCompleted, setIsVisitCompleted] = useState(!!linkedVisit?.checkout_at_client);
 
   useEffect(() => {
+    // 1. Load locally cached catalog immediately
     setProducts(db.getProducts());
+
+    // 2. Fetch fresh catalog from server if online and token available
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rf_field_token') : null;
+    if (token) {
+      fetch('/api/v1/products', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((serverProducts) => {
+          if (Array.isArray(serverProducts) && serverProducts.length > 0) {
+            const synced = db.syncProducts(serverProducts);
+            setProducts(synced);
+          }
+        })
+        .catch((err) => {
+          console.warn('Could not sync products from server in OrderScreen:', err);
+        });
+    }
   }, []);
 
   useEffect(() => {
