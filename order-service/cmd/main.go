@@ -171,7 +171,8 @@ func main() {
 	// Conflict Repository & Sync Batch Use Case (Fase 6)
 	conflictRepo := postgresadapter.NewConflictRepository(db)
 	syncBatchUseCase := application.NewSyncBatchUseCase(visitRepo, orderRepo, storeRepo, productRepo, conflictRepo).
-		WithInventory(warehouseRepo, inventoryClient)
+		WithInventory(warehouseRepo, inventoryClient).
+		WithAI(aiClient)
 	syncHandler := httpadapter.NewSyncHandler(syncBatchUseCase)
 
 	// MongoDB Connection & Repositories (Fase 7 - Catalog & Reporting)

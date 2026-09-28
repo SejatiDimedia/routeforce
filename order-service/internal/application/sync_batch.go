@@ -76,6 +76,7 @@ type SyncBatchUseCase struct {
 	warehouseRepo   domain.WarehouseRepository
 	inventoryClient domain.InventoryServiceClient
 	conflictRepo    domain.ConflictRepository
+	aiClient        domain.CreditRiskEvaluator
 }
 
 func NewSyncBatchUseCase(
@@ -92,6 +93,11 @@ func NewSyncBatchUseCase(
 		priceProvider: priceProvider,
 		conflictRepo:  conflictRepo,
 	}
+}
+
+func (uc *SyncBatchUseCase) WithAI(aiClient domain.CreditRiskEvaluator) *SyncBatchUseCase {
+	uc.aiClient = aiClient
+	return uc
 }
 
 func (uc *SyncBatchUseCase) WithInventory(
@@ -323,6 +329,35 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 				ResolutionRequired: true,
 			})
 			continue
+		}
+
+		// In Phase 10: Evaluate store credit risk via Python AI Service (gRPC)
+		if uc.aiClient != nil && order.TotalAmount > 0 {
+			assessment, err := uc.aiClient.EvaluateCreditRisk(ctx, order.StoreID, order.TotalAmount)
+			if err == nil && assessment != nil {
+				if assessment.Decision == "FORCE_COD" {
+					conflictLog, _ := domain.NewSyncConflictLog(
+						uuid.New().String(),
+						"order",
+						o.LocalID,
+						input.DeviceID,
+						domain.ConflictType("credit_risk_rejected"),
+						domain.ResolutionManualReview,
+					)
+					if uc.conflictRepo != nil && conflictLog != nil {
+						_ = uc.conflictRepo.Save(ctx, conflictLog)
+					}
+					conflicts = append(conflicts, SyncConflictResult{
+						LocalID:            o.LocalID,
+						Reason:             "credit_risk_rejected: " + assessment.Reasoning,
+						ResolutionRequired: true,
+					})
+					continue
+				}
+				if assessment.Decision == "SUPERVISOR_APPROVAL_REQUIRED" {
+					order.Status = domain.OrderStatusPending
+				}
+			}
 		}
 
 		// Distributed Inventory Reservation
