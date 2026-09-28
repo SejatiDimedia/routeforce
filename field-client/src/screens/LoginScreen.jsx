@@ -8,7 +8,8 @@ import {
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
-import { TrendingUp, User, Lock, ShieldCheck, Wifi, Users } from 'lucide-react';
+import { User, Lock, ShieldCheck, Wifi, Users } from 'lucide-react';
+import BrandLogo from '../components/BrandLogo.jsx';
 
 export default function LoginScreen({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
@@ -76,13 +77,7 @@ export default function LoginScreen({ onLoginSuccess }) {
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       {/* Brand Header */}
       <View style={styles.header}>
-        <View style={styles.logoBadge}>
-          <TrendingUp size={28} color="#ffffff" strokeWidth={2.5} />
-        </View>
-        <Text style={styles.brandTitle}>RouteForce SFA</Text>
-        <Text style={styles.brandSubtitle}>
-          Field Operations & Order Taking Portal
-        </Text>
+        <BrandLogo size={52} subtitle="Field Operations &amp; Offline Order Taking" />
         <View style={styles.offlinePill}>
           <Wifi size={13} color="#059669" />
           <Text style={styles.offlinePillText}>Offline Mode Supported</Text>
@@ -225,31 +220,6 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     marginBottom: 24,
-  },
-  logoBadge: {
-    width: 56,
-    height: 56,
-    borderRadius: 14,
-    backgroundColor: '#0284c7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    marginBottom: 12,
-  },
-  brandTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0f172a',
-    letterSpacing: -0.5,
-  },
-  brandSubtitle: {
-    fontSize: 13,
-    color: '#64748b',
-    marginTop: 3,
-    textAlign: 'center',
   },
   offlinePill: {
     flexDirection: 'row',

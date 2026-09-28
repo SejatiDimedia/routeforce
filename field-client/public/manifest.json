@@ -1,0 +1,18 @@
+{
+  "name": "RouteForce Field: SFA & Order Taking",
+  "short_name": "RouteForce",
+  "description": "High-reliability Sales Force Automation and offline FMCG order taking for distribution field sales reps",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

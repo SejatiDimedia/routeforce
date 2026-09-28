@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar.jsx';
+import BrandLogo from './components/BrandLogo.jsx';
 import MetricRibbon from './components/MetricRibbon.jsx';
 import OrderApprovalTable from './components/OrderApprovalTable.jsx';
 import ReportsView from './components/ReportsView.jsx';
@@ -155,30 +156,7 @@ export default function App() {
           }}
         >
           <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-            <div
-              style={{
-                width: '54px',
-                height: '54px',
-                borderRadius: '12px',
-                backgroundColor: '#0284c7',
-                color: '#fff',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '1.5rem',
-                fontWeight: '800',
-                marginBottom: '1rem',
-                boxShadow: '0 2px 4px rgba(0, 0, 0, 0.08)',
-              }}
-            >
-              RF
-            </div>
-            <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', color: '#0f172a' }}>
-              RouteForce SFA
-            </h1>
-            <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-              Distribution Order Management & Approval Portal
-            </p>
+            <BrandLogo variant="vertical" size={56} subtitle="Distribution Order Management & Approval Console" />
           </div>
 
           {error && (
@@ -594,6 +572,30 @@ export default function App() {
             />
           )}
         </div>
+
+        {/* Enterprise Brand Footer */}
+        <footer
+          style={{
+            marginTop: '3.5rem',
+            paddingTop: '1.25rem',
+            borderTop: '1px solid #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '0.75rem',
+            color: '#64748b',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <strong style={{ color: '#334155' }}>RouteForce Console</strong> v1.0 Production Edition : High-Velocity FMCG Distribution SFA
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <span>Real-time GPS Tracking &bull; Offline Reconciliation</span>
+            <span>&copy; {new Date().getFullYear()} RouteForce Technologies</span>
+          </div>
+        </footer>
       </main>
     </div>
   );

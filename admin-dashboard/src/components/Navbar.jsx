@@ -1,6 +1,6 @@
 import React from 'react';
+import BrandLogo from './BrandLogo.jsx';
 import {
-  TrendingUp,
   RefreshCw,
   LogOut,
   MapPin,
@@ -34,40 +34,12 @@ export default function Navbar({
     >
       {/* Brand & Context */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              backgroundColor: '#0284c7',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#ffffff',
-              boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
-            }}
-          >
-            <TrendingUp size={18} strokeWidth={2.6} />
-          </div>
-          <span style={{ fontSize: '1.15rem', fontWeight: '800', letterSpacing: '-0.02em', color: '#ffffff' }}>
-            RouteForce
-          </span>
-          <span
-            style={{
-              fontSize: '0.65rem',
-              color: '#38bdf8',
-              backgroundColor: 'rgba(2, 132, 199, 0.18)',
-              padding: '0.15rem 0.5rem',
-              borderRadius: '4px',
-              fontWeight: '700',
-              letterSpacing: '0.04em',
-              textTransform: 'uppercase',
-            }}
-          >
-            Supervisor Portal
-          </span>
-        </div>
+        <BrandLogo
+          variant="horizontal"
+          size={32}
+          theme="dark"
+          subtitle="Supervisor Portal"
+        />
 
         <div style={{ height: '18px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.15)' }} />
 
