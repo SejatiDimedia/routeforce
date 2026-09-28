@@ -9,7 +9,7 @@ import ProductCatalogView from './components/ProductCatalogView.jsx';
 import FieldMapView from './components/FieldMapView.jsx';
 import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
 import { calculateKPISummary, formatNumber } from './services/dashboardLogic.js';
-import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, ArrowRight, MapPin } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -168,7 +168,7 @@ export default function App() {
                 fontSize: '1.5rem',
                 fontWeight: '800',
                 marginBottom: '1rem',
-                boxShadow: '0 4px 6px -1px rgba(2, 132, 199, 0.3)',
+                boxShadow: '0 2px 4px rgba(0, 0, 0, 0.08)',
               }}
             >
               RF
@@ -264,12 +264,10 @@ export default function App() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '0.4rem',
-                boxShadow: '0 2px 4px rgba(2, 132, 199, 0.3)',
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
               }}
             >
               {loginLoading ? 'Verifying...' : 'Sign In to Dashboard'}
-              <ArrowRight size={16} />
             </button>
 
             {/* Quick Demo Logins */}

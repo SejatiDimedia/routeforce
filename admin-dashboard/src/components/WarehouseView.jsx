@@ -20,7 +20,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
   const [adjustFormData, setAdjustFormData] = useState({
     deltaQty: 50,
     type: 'in', // 'in' or 'adjustment'
-    reason: 'Penerimaan Restock dari Supplier',
+    reason: 'Supplier Inbound Restock',
   });
   const [adjustLoading, setAdjustLoading] = useState(false);
   const [adjustError, setAdjustError] = useState('');
@@ -113,7 +113,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
     setAdjustFormData({
       deltaQty: 50,
       type: 'in',
-      reason: 'Penerimaan Restock dari Supplier',
+      reason: 'Supplier Inbound Restock',
     });
     setAdjustError('');
   };
@@ -385,7 +385,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
                 left: '0.75rem',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
+                color: '#64748b',
               }}
             />
             <input
@@ -463,13 +463,13 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={7} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={7} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748b' }}>
                     Loading warehouse stocks...
                   </td>
                 </tr>
               ) : filteredStocks.length === 0 ? (
                 <tr>
-                  <td colSpan={7} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={7} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748b' }}>
                     No items found in this warehouse matching criteria.
                   </td>
                 </tr>
@@ -607,7 +607,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
               </div>
               <button
                 onClick={() => setAdjustingStock(null)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
               >
                 <X size={18} />
               </button>
@@ -690,7 +690,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
                       onChange={() => setAdjustFormData({ ...adjustFormData, type: 'in' })}
                       style={{ display: 'none' }}
                     />
-                    <span>+ Restock (Masuk)</span>
+                    <span>+ Inbound Restock</span>
                   </label>
 
                   <label
@@ -717,7 +717,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
                       onChange={() => setAdjustFormData({ ...adjustFormData, type: 'adjustment' })}
                       style={{ display: 'none' }}
                     />
-                    <span>&plusmn; Koreksi Opname</span>
+                    <span>&plusmn; Stock Count Correction</span>
                   </label>
                 </div>
               </div>
@@ -753,7 +753,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Penerimaan PO #9921 dari Pabrik"
+                  placeholder="e.g. Purchase Order #9921 from Supplier"
                   value={adjustFormData.reason}
                   onChange={(e) => setAdjustFormData({ ...adjustFormData, reason: e.target.value })}
                   style={{

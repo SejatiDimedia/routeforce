@@ -169,7 +169,7 @@ export default function OrderApprovalTable({
         <div style={{ position: 'relative', width: '280px' }}>
           <Search
             size={15}
-            color="#94a3b8"
+            color="#64748b"
             style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }}
           />
           <input

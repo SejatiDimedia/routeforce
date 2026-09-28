@@ -351,7 +351,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                 left: '0.75rem',
                 top: '50%',
                 transform: 'translateY(-50%)',
-                color: '#94a3b8',
+                color: '#64748b',
               }}
             />
             <input
@@ -436,13 +436,13 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={6} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748b' }}>
                     Loading product catalog...
                   </td>
                 </tr>
               ) : paginatedProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#94a3b8' }}>
+                  <td colSpan={6} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748b' }}>
                     No products found matching your search and filter criteria.
                   </td>
                 </tr>
@@ -466,7 +466,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                     </td>
                     <td style={{ padding: '1rem 1.25rem' }}>
                       <div style={{ fontWeight: '700', color: '#0f172a' }}>{p.name}</div>
-                      <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontFamily: 'monospace' }}>
+                      <div style={{ fontSize: '0.72rem', color: '#64748b', fontFamily: 'monospace' }}>
                         ID: {p.id}
                       </div>
                     </td>
@@ -693,7 +693,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
               </div>
               <button
                 onClick={() => setIsCreateModalOpen(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
               >
                 <X size={18} />
               </button>
@@ -908,7 +908,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
               </div>
               <button
                 onClick={() => setEditingProduct(null)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
               >
                 <X size={18} />
               </button>
@@ -1118,7 +1118,7 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
               </div>
               <button
                 onClick={() => !deleteLoading && setDeletingProduct(null)}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '0.2rem' }}
+                style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '0.2rem' }}
               >
                 <X size={18} />
               </button>

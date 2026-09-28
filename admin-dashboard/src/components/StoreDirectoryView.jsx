@@ -359,7 +359,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
               left: '0.75rem',
               top: '50%',
               transform: 'translateY(-50%)',
-              color: '#94a3b8',
+              color: '#64748b',
             }}
           />
           <input
@@ -466,7 +466,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
           <tbody>
             {paginatedStores.length === 0 ? (
               <tr>
-                <td colSpan={7} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#94a3b8' }}>
+                <td colSpan={7} style={{ padding: '3rem 1rem', textAlign: 'center', color: '#64748b' }}>
                   No outlets found matching your search and filter criteria.
                 </td>
               </tr>
@@ -481,7 +481,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                           height: '34px',
                           borderRadius: '8px',
                           backgroundColor: st.is_active ? '#eff6ff' : '#f1f5f9',
-                          color: st.is_active ? '#0284c7' : '#94a3b8',
+                          color: st.is_active ? '#0284c7' : '#64748b',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -733,7 +733,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
               </div>
               <button
                 onClick={() => setIsCreateModalOpen(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
               >
                 <X size={18} />
               </button>
@@ -1012,7 +1012,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
               </div>
               <button
                 onClick={() => setEditingStore(null)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
               >
                 <X size={18} />
               </button>
@@ -1305,7 +1305,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
               </div>
               <button
                 onClick={() => !deleteLoading && setDeletingStore(null)}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '0.2rem' }}
+                style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', padding: '0.2rem' }}
               >
                 <X size={18} />
               </button>

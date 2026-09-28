@@ -90,7 +90,7 @@ export default function ReportsView({ reports = [] }) {
                             width: '26px',
                             height: '26px',
                             borderRadius: '50%',
-                            backgroundColor: idx === 0 ? '#f59e0b' : idx === 1 ? '#64748b' : '#94a3b8',
+                            backgroundColor: idx === 0 ? '#d97706' : idx === 1 ? '#475569' : '#64748b',
                             color: '#ffffff',
                             fontWeight: '700',
                             fontSize: '0.78rem',

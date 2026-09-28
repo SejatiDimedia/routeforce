@@ -227,7 +227,7 @@ export default function TerritoryManagementModal({
             style={{
               background: 'none',
               border: 'none',
-              color: '#94a3b8',
+              color: '#64748b',
               cursor: 'pointer',
               padding: '0.4rem',
               borderRadius: '6px',
@@ -344,7 +344,7 @@ export default function TerritoryManagementModal({
                   left: '0.75rem',
                   top: '50%',
                   transform: 'translateY(-50%)',
-                  color: '#94a3b8',
+                  color: '#64748b',
                 }}
               />
               <input
@@ -506,7 +506,7 @@ export default function TerritoryManagementModal({
                   </tr>
                 ) : filteredTerritories.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ padding: '2.5rem', textAlign: 'center', color: '#94a3b8' }}>
+                    <td colSpan={6} style={{ padding: '2.5rem', textAlign: 'center', color: '#64748b' }}>
                       No territories found matching "{searchQuery}"
                     </td>
                   </tr>
@@ -557,7 +557,7 @@ export default function TerritoryManagementModal({
                               fontSize: '0.75rem',
                               fontWeight: '700',
                               backgroundColor: storeCount > 0 ? '#eff6ff' : '#f1f5f9',
-                              color: storeCount > 0 ? '#0284c7' : '#94a3b8',
+                              color: storeCount > 0 ? '#0284c7' : '#64748b',
                             }}
                           >
                             <Store size={13} />
@@ -577,7 +577,7 @@ export default function TerritoryManagementModal({
                               fontSize: '0.75rem',
                               fontWeight: '700',
                               backgroundColor: repCount > 0 ? '#ecfdf5' : '#f1f5f9',
-                              color: repCount > 0 ? '#059669' : '#94a3b8',
+                              color: repCount > 0 ? '#059669' : '#64748b',
                             }}
                           >
                             <Users size={13} />
@@ -597,7 +597,7 @@ export default function TerritoryManagementModal({
                               fontSize: '0.75rem',
                               fontWeight: '700',
                               backgroundColor: whCount > 0 ? '#f5f3ff' : '#f1f5f9',
-                              color: whCount > 0 ? '#7c3aed' : '#94a3b8',
+                              color: whCount > 0 ? '#7c3aed' : '#64748b',
                             }}
                           >
                             <Warehouse size={13} />
@@ -650,7 +650,7 @@ export default function TerritoryManagementModal({
                                 gap: '0.3rem',
                                 padding: '0.35rem 0.65rem',
                                 backgroundColor: isInUse ? '#f8fafc' : '#fef2f2',
-                                color: isInUse ? '#94a3b8' : '#dc2626',
+                                color: isInUse ? '#64748b' : '#dc2626',
                                 border: `1px solid ${isInUse ? '#e2e8f0' : '#fecaca'}`,
                                 borderRadius: '6px',
                                 fontSize: '0.78rem',
@@ -733,7 +733,7 @@ export default function TerritoryManagementModal({
               </div>
               <button
                 onClick={() => setEditingTerritory(null)}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
               >
                 <X size={18} />
               </button>
