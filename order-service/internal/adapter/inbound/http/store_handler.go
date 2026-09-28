@@ -14,6 +14,7 @@ type StoreHandler struct {
 	createStoreUseCase *application.CreateStoreUseCase
 	updateStoreUseCase *application.UpdateStoreUseCase
 	assignStoreUseCase *application.AssignStoreUseCase
+	deleteStoreUseCase *application.DeleteStoreUseCase
 	storeRepo          domain.StoreRepository
 	territoryRepo      domain.TerritoryRepository
 	staffRepo          domain.StaffRepository
@@ -23,6 +24,7 @@ func NewStoreHandler(
 	createStoreUseCase *application.CreateStoreUseCase,
 	updateStoreUseCase *application.UpdateStoreUseCase,
 	assignStoreUseCase *application.AssignStoreUseCase,
+	deleteStoreUseCase *application.DeleteStoreUseCase,
 	storeRepo domain.StoreRepository,
 	territoryRepo domain.TerritoryRepository,
 	staffRepo domain.StaffRepository,
@@ -31,6 +33,7 @@ func NewStoreHandler(
 		createStoreUseCase: createStoreUseCase,
 		updateStoreUseCase: updateStoreUseCase,
 		assignStoreUseCase: assignStoreUseCase,
+		deleteStoreUseCase: deleteStoreUseCase,
 		storeRepo:          storeRepo,
 		territoryRepo:      territoryRepo,
 		staffRepo:          staffRepo,
@@ -197,6 +200,22 @@ func (h *StoreHandler) HandleStores(w http.ResponseWriter, r *http.Request) {
 		}
 
 		respondJSON(w, http.StatusOK, updatedStore)
+		return
+
+	case http.MethodDelete:
+		out, err := h.deleteStoreUseCase.Execute(r.Context(), application.DeleteStoreInput{
+			StoreID: storeID,
+		})
+		if err != nil {
+			if errors.Is(err, domain.ErrStoreNotFound) {
+				respondJSON(w, http.StatusNotFound, map[string]string{"error": "store not found"})
+				return
+			}
+			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+
+		respondJSON(w, http.StatusOK, out)
 		return
 
 	default:

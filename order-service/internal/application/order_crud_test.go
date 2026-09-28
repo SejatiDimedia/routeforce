@@ -123,6 +123,11 @@ func (m *mockProductRepository) GetPrice(ctx context.Context, productID string) 
 	return p.BasePrice, nil
 }
 
+func (m *mockProductRepository) Delete(ctx context.Context, id string) (string, error) {
+	delete(m.products, id)
+	return "deleted", nil
+}
+
 func TestGetOrder_Success(t *testing.T) {
 	// Arrange
 	orderRepo := newMockOrderRepository()

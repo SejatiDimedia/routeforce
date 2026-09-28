@@ -58,6 +58,11 @@ func (m *MockProductRepoForStock) Save(ctx context.Context, product *domain.Prod
 	return nil
 }
 
+func (m *MockProductRepoForStock) Delete(ctx context.Context, id string) (string, error) {
+	delete(m.products, id)
+	return "deleted", nil
+}
+
 type MockWarehouseRepoForStock struct {
 	warehouses    []*domain.Warehouse
 	stocks        map[string]*domain.WarehouseStockItem

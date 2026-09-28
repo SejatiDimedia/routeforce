@@ -42,6 +42,10 @@ func (m *MockStoreRepository) Save(ctx context.Context, store *domain.Store) err
 	return nil
 }
 
+func (m *MockStoreRepository) Delete(ctx context.Context, id string) (string, error) {
+	return "deleted", nil
+}
+
 // Test 1: Happy Path - Assign Sales Rep to Store in Same Territory
 func TestAssignStore_Success(t *testing.T) {
 	// Arrange

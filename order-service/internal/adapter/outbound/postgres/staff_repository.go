@@ -232,7 +232,7 @@ func NewStorePostgresRepository(db *sql.DB) *StorePostgresRepository {
 
 func (r *StorePostgresRepository) FindByID(ctx context.Context, id string) (*domain.Store, error) {
 	query := `
-		SELECT id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, created_at
+		SELECT id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, is_active, created_at
 		FROM store
 		WHERE id = $1;
 	`
@@ -254,6 +254,7 @@ func (r *StorePostgresRepository) FindByID(ctx context.Context, id string) (*dom
 		&lat,
 		&lng,
 		&store.CreditLimit,
+		&store.IsActive,
 		&createdAt,
 	)
 	if err != nil {
@@ -279,9 +280,9 @@ func (r *StorePostgresRepository) FindByID(ctx context.Context, id string) (*dom
 
 func (r *StorePostgresRepository) FindBySalesRepID(ctx context.Context, salesRepID string) ([]*domain.Store, error) {
 	query := `
-		SELECT id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, created_at
+		SELECT id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, is_active, created_at
 		FROM store
-		WHERE assigned_sales_rep_id = $1
+		WHERE assigned_sales_rep_id = $1 AND is_active = TRUE
 		ORDER BY name ASC;
 	`
 
@@ -310,6 +311,7 @@ func (r *StorePostgresRepository) FindBySalesRepID(ctx context.Context, salesRep
 			&lat,
 			&lng,
 			&store.CreditLimit,
+			&store.IsActive,
 			&createdAt,
 		); err != nil {
 			return nil, err
@@ -345,6 +347,7 @@ func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store,
 			s.latitude,
 			s.longitude,
 			s.credit_limit,
+			s.is_active,
 			s.created_at,
 			EXISTS (
 				SELECT 1 FROM visit v 
@@ -393,6 +396,7 @@ func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store,
 			&lat,
 			&lng,
 			&store.CreditLimit,
+			&store.IsActive,
 			&createdAt,
 			&visitedToday,
 			&lastVisitedAt,
@@ -429,8 +433,8 @@ func (r *StorePostgresRepository) FindAll(ctx context.Context) ([]*domain.Store,
 
 func (r *StorePostgresRepository) Save(ctx context.Context, store *domain.Store) error {
 	query := `
-		INSERT INTO store (id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO store (id, territory_id, assigned_sales_rep_id, name, address, latitude, longitude, credit_limit, is_active, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (id) DO UPDATE SET
 			territory_id = EXCLUDED.territory_id,
 			assigned_sales_rep_id = EXCLUDED.assigned_sales_rep_id,
@@ -438,7 +442,8 @@ func (r *StorePostgresRepository) Save(ctx context.Context, store *domain.Store)
 			address = EXCLUDED.address,
 			latitude = EXCLUDED.latitude,
 			longitude = EXCLUDED.longitude,
-			credit_limit = EXCLUDED.credit_limit;
+			credit_limit = EXCLUDED.credit_limit,
+			is_active = EXCLUDED.is_active;
 	`
 
 	_, err := r.db.ExecContext(
@@ -452,12 +457,56 @@ func (r *StorePostgresRepository) Save(ctx context.Context, store *domain.Store)
 		store.Latitude,
 		store.Longitude,
 		store.CreditLimit,
+		store.IsActive,
 		store.CreatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to save store: %w", err)
 	}
 	return nil
+}
+
+// Delete deletes a store if it has no associated visits or orders.
+// If it has historical visits or orders, it safely archives the store (is_active = false).
+func (r *StorePostgresRepository) Delete(ctx context.Context, id string) (string, error) {
+	// 1. Check if store exists
+	_, err := r.FindByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+
+	// 2. Check orders and visits
+	var orderCount int
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM "order" WHERE store_id = $1`, id).Scan(&orderCount)
+	if err != nil {
+		return "", fmt.Errorf("failed to check store orders: %w", err)
+	}
+
+	var visitCount int
+	err = r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM visit WHERE store_id = $1`, id).Scan(&visitCount)
+	if err != nil {
+		return "", fmt.Errorf("failed to check store visits: %w", err)
+	}
+
+	if orderCount > 0 || visitCount > 0 {
+		_, err = r.db.ExecContext(ctx, `UPDATE store SET is_active = FALSE WHERE id = $1`, id)
+		if err != nil {
+			return "", fmt.Errorf("failed to archive store: %w", err)
+		}
+		return "archived", nil
+	}
+
+	// No orders or visits: hard delete
+	res, err := r.db.ExecContext(ctx, `DELETE FROM store WHERE id = $1`, id)
+	if err != nil {
+		return "", fmt.Errorf("failed to delete store: %w", err)
+	}
+	rowsAffected, _ := res.RowsAffected()
+	if rowsAffected == 0 {
+		return "", domain.ErrStoreNotFound
+	}
+
+	return "deleted", nil
 }
 
 // TerritoryPostgresRepository implements domain.TerritoryRepository

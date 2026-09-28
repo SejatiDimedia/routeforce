@@ -96,6 +96,11 @@ func (m *mockStoreRepository) Save(ctx context.Context, store *domain.Store) err
 	return nil
 }
 
+func (m *mockStoreRepository) Delete(ctx context.Context, id string) (string, error) {
+	delete(m.stores, id)
+	return "deleted", nil
+}
+
 func TestCheckinVisit_Success_WithClientULID(t *testing.T) {
 	testStore := &domain.Store{
 		ID:          "store-uuid-001",

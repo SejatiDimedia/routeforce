@@ -293,6 +293,9 @@ func (m *MockStoreRepoForOrder) FindAll(ctx context.Context) ([]*domain.Store, e
 func (m *MockStoreRepoForOrder) Save(ctx context.Context, store *domain.Store) error {
 	return nil
 }
+func (m *MockStoreRepoForOrder) Delete(ctx context.Context, id string) (string, error) {
+	return "deleted", nil
+}
 
 type MockWarehouseRepoForOrder struct {
 	warehouseID string

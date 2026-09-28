@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Package, Plus, Edit3, X, Search, AlertCircle, Save, CheckCircle, Tag } from 'lucide-react';
+import { Package, Plus, Edit3, Trash2, X, Search, AlertCircle, Save, CheckCircle, Tag } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
-import { getProducts, createProduct, updateProduct } from '../services/api.js';
+import { getProducts, createProduct, updateProduct, deleteProduct } from '../services/api.js';
 
 export default function ProductCatalogView({ token = '', showToast = () => {} }) {
   const [products, setProducts] = useState([]);
@@ -20,6 +20,11 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
   const [editingProduct, setEditingProduct] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState('');
+
+  // Delete modal state
+  const [deletingProduct, setDeletingProduct] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Form states
   const [formData, setFormData] = useState({
@@ -41,6 +46,22 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
       setError(err.message || 'Failed to fetch products');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingProduct) return;
+    setDeleteLoading(true);
+    setDeleteError('');
+    try {
+      const res = await deleteProduct(deletingProduct.id, token);
+      showToast(res.message || 'Product action completed successfully');
+      setDeletingProduct(null);
+      loadProducts();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete/archive product');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -527,6 +548,40 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                         <Edit3 size={13} />
                         <span>Edit</span>
                       </button>
+
+                      <button
+                        onClick={() => {
+                          setDeletingProduct(p);
+                          setDeleteError('');
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          padding: '0.4rem 0.65rem',
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #fecaca',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: '600',
+                          color: '#dc2626',
+                          cursor: 'pointer',
+                          marginLeft: '0.4rem',
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = '#fef2f2';
+                          e.currentTarget.style.borderColor = '#dc2626';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = '#ffffff';
+                          e.currentTarget.style.borderColor = '#fecaca';
+                        }}
+                        title="Delete or Archive Product"
+                      >
+                        <Trash2 size={13} />
+                        <span>Delete</span>
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -1002,6 +1057,148 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingProduct && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '1rem',
+          }}
+          onClick={() => !deleteLoading && setDeletingProduct(null)}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              width: '100%',
+              maxWidth: '460px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+              overflow: 'hidden',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                padding: '1.25rem 1.5rem',
+                borderBottom: '1px solid #fee2e2',
+                backgroundColor: '#fef2f2',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#991b1b', fontWeight: '700' }}>
+                <Trash2 size={18} />
+                <span>Delete / Archive Product</span>
+              </div>
+              <button
+                onClick={() => !deleteLoading && setDeletingProduct(null)}
+                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '0.2rem' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '1.5rem' }}>
+              {deleteError && (
+                <div
+                  style={{
+                    padding: '0.75rem',
+                    backgroundColor: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '6px',
+                    color: '#dc2626',
+                    fontSize: '0.8rem',
+                    marginBottom: '1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <AlertCircle size={15} />
+                  <span>{deleteError}</span>
+                </div>
+              )}
+
+              <p style={{ margin: '0 0 0.85rem', fontSize: '0.9rem', color: '#1e293b' }}>
+                Are you sure you want to delete SKU <strong>{deletingProduct.sku}</strong> ({deletingProduct.name})?
+              </p>
+
+              <div
+                style={{
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '0.85rem',
+                  fontSize: '0.78rem',
+                  color: '#475569',
+                  lineHeight: 1.5,
+                }}
+              >
+                <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '0.25rem' }}>
+                  ℹ️ Data Protection Policy:
+                </div>
+                • If this product has never had sales or stock history, it will be <strong>permanently deleted</strong>.<br />
+                • If it has historical transactions, it will be safely <strong>archived/deactivated</strong> so order invoices and accounting records remain valid.
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
+                <button
+                  type="button"
+                  disabled={deleteLoading}
+                  onClick={() => setDeletingProduct(null)}
+                  style={{
+                    padding: '0.6rem 1rem',
+                    backgroundColor: '#f1f5f9',
+                    color: '#475569',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    fontSize: '0.82rem',
+                    fontWeight: '600',
+                    cursor: deleteLoading ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteLoading}
+                  onClick={handleConfirmDelete}
+                  style={{
+                    padding: '0.6rem 1.25rem',
+                    backgroundColor: '#dc2626',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    fontSize: '0.82rem',
+                    fontWeight: '700',
+                    cursor: deleteLoading ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    boxShadow: '0 2px 4px rgba(220, 38, 38, 0.25)',
+                  }}
+                >
+                  {deleteLoading ? 'Processing...' : 'Confirm Delete / Archive'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

@@ -23,6 +23,7 @@ type Store struct {
 	Latitude           float64    `json:"latitude"`
 	Longitude          float64    `json:"longitude"`
 	CreditLimit        float64    `json:"credit_limit"`
+	IsActive           bool       `json:"is_active"`
 	VisitedToday       bool       `json:"visited_today"`
 	LastVisitedAt      *time.Time `json:"last_visited_at,omitempty"`
 	CreatedAt          time.Time  `json:"created_at"`
@@ -65,8 +66,19 @@ func NewStore(
 		Latitude:           lat,
 		Longitude:          lng,
 		CreditLimit:        creditLimit,
+		IsActive:           true,
 		CreatedAt:          time.Now().UTC(),
 	}, nil
+}
+
+// Deactivate marks the store as inactive/archived.
+func (s *Store) Deactivate() {
+	s.IsActive = false
+}
+
+// Activate marks the store as active.
+func (s *Store) Activate() {
+	s.IsActive = true
 }
 
 // AssignSalesRep assigns a sales rep to this store, enforcing the domain rule that

@@ -158,23 +158,25 @@ func main() {
 	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)
 	createStoreUseCase := application.NewCreateStoreUseCase(storeRepo, territoryRepo, staffRepo)
 	updateStoreUseCase := application.NewUpdateStoreUseCase(storeRepo, territoryRepo, staffRepo)
+	deleteStoreUseCase := application.NewDeleteStoreUseCase(storeRepo)
 	checkinVisitUseCase := application.NewCheckinVisitUseCase(visitRepo, storeRepo)
 	checkoutVisitUseCase := application.NewCheckoutVisitUseCase(visitRepo)
 	getVisitsUseCase := application.NewGetVisitsUseCase(visitRepo)
 
 	createProductUseCase := application.NewCreateProductUseCase(productRepo, warehouseRepo)
 	updateProductUseCase := application.NewUpdateProductUseCase(productRepo)
+	deleteProductUseCase := application.NewDeleteProductUseCase(productRepo)
 	manageStockUseCase := application.NewManageStockUseCase(warehouseRepo, productRepo)
 
 	// Inbound Adapters
 	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
-	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, storeRepo, territoryRepo, staffRepo)
+	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, deleteStoreUseCase, storeRepo, territoryRepo, staffRepo)
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
 		WithApproveOrder(approveOrderUseCase)
-	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, productRepo)
+	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, deleteProductUseCase, productRepo)
 	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
 
 	// Conflict Repository & Sync Batch Use Case (Fase 6)

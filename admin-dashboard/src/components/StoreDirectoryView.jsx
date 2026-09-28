@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Store, MapPin, CheckCircle, Clock, Plus, Edit3, X, Search, SlidersHorizontal, AlertCircle, Save } from 'lucide-react';
+import { Store, MapPin, CheckCircle, Clock, Plus, Edit3, Trash2, X, Search, SlidersHorizontal, AlertCircle, Save } from 'lucide-react';
 import { formatCurrency } from '../services/dashboardLogic.js';
-import { getTerritories, getStaff, createStore, updateStore } from '../services/api.js';
+import { getTerritories, getStaff, createStore, updateStore, deleteStore } from '../services/api.js';
 
 export default function StoreDirectoryView({ stores = [], token = '', onRefresh = () => {}, showToast = () => {} }) {
   // Master data for dropdowns
@@ -12,6 +12,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
   const [searchQuery, setSearchQuery] = useState('');
   const [territoryFilter, setTerritoryFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [activeFilter, setActiveFilter] = useState(''); // '' | 'active' | 'archived'
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
 
@@ -20,6 +21,11 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
   const [editingStore, setEditingStore] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState('');
+
+  // Delete modal state
+  const [deletingStore, setDeletingStore] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Form states
   const [formData, setFormData] = useState({
@@ -68,6 +74,10 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
       const terrId = st.territory_id || st.TerritoryID || '';
       const repId = st.assigned_sales_rep_id || st.AssignedSalesRepID || null;
 
+      const isActive = st.is_active != null
+        ? Boolean(st.is_active)
+        : (st.IsActive != null ? Boolean(st.IsActive) : true);
+
       return {
         id: st.id || st.ID,
         name: st.name || st.Name,
@@ -81,6 +91,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
         longitude: st.longitude != null ? Number(st.longitude) : 107.6191,
         coords: st.latitude && st.longitude ? `${st.latitude}, ${st.longitude}` : (st.coords || '-'),
         status: isVisited ? 'visited' : 'scheduled',
+        is_active: isActive,
         lastVisitedAt: st.last_visited_at || st.LastVisitedAt || null,
       };
     });
@@ -93,9 +104,10 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
       const matchQuery = !query || st.name.toLowerCase().includes(query) || st.address.toLowerCase().includes(query) || st.salesRep.toLowerCase().includes(query);
       const matchTerritory = !territoryFilter || st.territoryId === territoryFilter;
       const matchStatus = !statusFilter || st.status === statusFilter;
-      return matchQuery && matchTerritory && matchStatus;
+      const matchActive = !activeFilter || (activeFilter === 'active' ? st.is_active : !st.is_active);
+      return matchQuery && matchTerritory && matchStatus && matchActive;
     });
-  }, [normalizedStores, searchQuery, territoryFilter, statusFilter]);
+  }, [normalizedStores, searchQuery, territoryFilter, statusFilter, activeFilter]);
 
   // Pagination slice
   const totalPages = Math.ceil(filteredStores.length / pageSize) || 1;
@@ -103,6 +115,23 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
     const start = (currentPage - 1) * pageSize;
     return filteredStores.slice(start, start + pageSize);
   }, [filteredStores, currentPage, pageSize]);
+
+  // Delete Store Handler
+  const handleConfirmDelete = async () => {
+    if (!deletingStore) return;
+    setDeleteLoading(true);
+    setDeleteError('');
+    try {
+      const res = await deleteStore(deletingStore.id, token);
+      showToast(res.message || 'Outlet action processed successfully');
+      setDeletingStore(null);
+      onRefresh();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete/archive outlet');
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
@@ -375,6 +404,27 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
           <option value="visited">Visited Today</option>
           <option value="scheduled">Scheduled</option>
         </select>
+
+        <select
+          value={activeFilter}
+          onChange={(e) => {
+            setActiveFilter(e.target.value);
+            setCurrentPage(1);
+          }}
+          style={{
+            padding: '0.5rem 0.75rem',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            fontSize: '0.82rem',
+            color: '#334155',
+            backgroundColor: '#ffffff',
+            outline: 'none',
+          }}
+        >
+          <option value="">All Outlets (Active & Archived)</option>
+          <option value="active">Active Only</option>
+          <option value="archived">Archived Only</option>
+        </select>
       </div>
 
       {/* Table */}
@@ -408,8 +458,8 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                           width: '34px',
                           height: '34px',
                           borderRadius: '8px',
-                          backgroundColor: '#eff6ff',
-                          color: '#0284c7',
+                          backgroundColor: st.is_active ? '#eff6ff' : '#f1f5f9',
+                          color: st.is_active ? '#0284c7' : '#94a3b8',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -419,7 +469,26 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                         <Store size={18} />
                       </div>
                       <div>
-                        <div style={{ fontWeight: '700', color: '#0f172a' }}>{st.name}</div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <span style={{ fontWeight: '700', color: st.is_active ? '#0f172a' : '#64748b' }}>
+                            {st.name}
+                          </span>
+                          {!st.is_active && (
+                            <span
+                              style={{
+                                fontSize: '0.68rem',
+                                backgroundColor: '#f1f5f9',
+                                color: '#64748b',
+                                padding: '0.1rem 0.45rem',
+                                borderRadius: '4px',
+                                border: '1px solid #cbd5e1',
+                                fontWeight: '700',
+                              }}
+                            >
+                              Archived
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{st.address}</div>
                       </div>
                     </div>
@@ -498,6 +567,40 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                     >
                       <Edit3 size={13} />
                       <span>Edit & Credit</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setDeletingStore(st);
+                        setDeleteError('');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.4rem 0.65rem',
+                        backgroundColor: '#ffffff',
+                        border: '1px solid #fecaca',
+                        borderRadius: '6px',
+                        fontSize: '0.78rem',
+                        fontWeight: '600',
+                        color: '#dc2626',
+                        cursor: 'pointer',
+                        marginLeft: '0.4rem',
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.backgroundColor = '#fef2f2';
+                        e.currentTarget.style.borderColor = '#dc2626';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.backgroundColor = '#ffffff';
+                        e.currentTarget.style.borderColor = '#fecaca';
+                      }}
+                      title="Delete or Archive Outlet"
+                    >
+                      <Trash2 size={13} />
+                      <span>Delete</span>
                     </button>
                   </td>
                 </tr>
@@ -1119,6 +1222,148 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingStore && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.6)',
+            backdropFilter: 'blur(3px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '1rem',
+          }}
+          onClick={() => !deleteLoading && setDeletingStore(null)}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '12px',
+              width: '100%',
+              maxWidth: '460px',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
+              overflow: 'hidden',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                padding: '1.25rem 1.5rem',
+                borderBottom: '1px solid #fee2e2',
+                backgroundColor: '#fef2f2',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#991b1b', fontWeight: '700' }}>
+                <Trash2 size={18} />
+                <span>Delete / Archive Outlet</span>
+              </div>
+              <button
+                onClick={() => !deleteLoading && setDeletingStore(null)}
+                style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '0.2rem' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div style={{ padding: '1.5rem' }}>
+              {deleteError && (
+                <div
+                  style={{
+                    padding: '0.75rem',
+                    backgroundColor: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '6px',
+                    color: '#dc2626',
+                    fontSize: '0.8rem',
+                    marginBottom: '1rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <AlertCircle size={15} />
+                  <span>{deleteError}</span>
+                </div>
+              )}
+
+              <p style={{ margin: '0 0 0.85rem', fontSize: '0.9rem', color: '#1e293b' }}>
+                Are you sure you want to delete outlet <strong>{deletingStore.name}</strong> ({deletingStore.territory})?
+              </p>
+
+              <div
+                style={{
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '0.85rem',
+                  fontSize: '0.78rem',
+                  color: '#475569',
+                  lineHeight: 1.5,
+                }}
+              >
+                <div style={{ fontWeight: '700', color: '#0f172a', marginBottom: '0.25rem' }}>
+                  ℹ️ Data Protection Policy:
+                </div>
+                • If this outlet has never had visits or orders, it will be <strong>permanently deleted</strong>.<br />
+                • If it has historical visits or orders, it will be safely <strong>archived/deactivated</strong> so past transactions and route logs remain intact.
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1.5rem' }}>
+                <button
+                  type="button"
+                  disabled={deleteLoading}
+                  onClick={() => setDeletingStore(null)}
+                  style={{
+                    padding: '0.6rem 1rem',
+                    backgroundColor: '#f1f5f9',
+                    color: '#475569',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '6px',
+                    fontSize: '0.82rem',
+                    fontWeight: '600',
+                    cursor: deleteLoading ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteLoading}
+                  onClick={handleConfirmDelete}
+                  style={{
+                    padding: '0.6rem 1.25rem',
+                    backgroundColor: '#dc2626',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    fontSize: '0.82rem',
+                    fontWeight: '700',
+                    cursor: deleteLoading ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    boxShadow: '0 2px 4px rgba(220, 38, 38, 0.25)',
+                  }}
+                >
+                  {deleteLoading ? 'Processing...' : 'Confirm Delete / Archive'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

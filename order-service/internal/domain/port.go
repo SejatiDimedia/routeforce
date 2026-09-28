@@ -30,6 +30,7 @@ type ProductRepository interface {
 	FindAllActive(ctx context.Context) ([]*Product, error)
 	FindAll(ctx context.Context) ([]*Product, error)
 	Save(ctx context.Context, product *Product) error
+	Delete(ctx context.Context, id string) (string, error)
 }
 
 // ProductPriceProvider defines the outbound port to retrieve the current base price of a product.
@@ -52,6 +53,7 @@ type StoreRepository interface {
 	FindBySalesRepID(ctx context.Context, salesRepID string) ([]*Store, error)
 	FindAll(ctx context.Context) ([]*Store, error)
 	Save(ctx context.Context, store *Store) error
+	Delete(ctx context.Context, id string) (string, error)
 }
 
 // TerritoryRepository defines the outbound port for territory data access.

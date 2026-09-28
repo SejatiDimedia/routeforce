@@ -198,6 +198,21 @@ export async function updateStore(storeId, updateData, token) {
   return data;
 }
 
+export async function deleteStore(storeId, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/stores/${encodeURIComponent(storeId)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to delete store');
+  }
+  return data;
+}
+
 export async function getProducts(token, all = false) {
   const query = all ? '?all=true' : '';
   const resp = await fetch(`${API_BASE_URL}/api/v1/products${query}`, {
@@ -243,6 +258,21 @@ export async function updateProduct(productId, updateData, token) {
   const data = await resp.json();
   if (!resp.ok) {
     throw new Error(data.error || 'Failed to update product');
+  }
+  return data;
+}
+
+export async function deleteProduct(productId, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/products/${encodeURIComponent(productId)}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to delete product');
   }
   return data;
 }

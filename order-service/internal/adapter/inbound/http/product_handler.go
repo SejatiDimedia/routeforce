@@ -15,6 +15,7 @@ type ProductHandler struct {
 	listProductsUseCase  *application.ListProductsUseCase
 	createProductUseCase *application.CreateProductUseCase
 	updateProductUseCase *application.UpdateProductUseCase
+	deleteProductUseCase *application.DeleteProductUseCase
 	productRepo          domain.ProductRepository
 }
 
@@ -23,12 +24,14 @@ func NewProductHandler(
 	listProductsUseCase *application.ListProductsUseCase,
 	createProductUseCase *application.CreateProductUseCase,
 	updateProductUseCase *application.UpdateProductUseCase,
+	deleteProductUseCase *application.DeleteProductUseCase,
 	productRepo domain.ProductRepository,
 ) *ProductHandler {
 	return &ProductHandler{
 		listProductsUseCase:  listProductsUseCase,
 		createProductUseCase: createProductUseCase,
 		updateProductUseCase: updateProductUseCase,
+		deleteProductUseCase: deleteProductUseCase,
 		productRepo:          productRepo,
 	}
 }
@@ -154,6 +157,22 @@ func (h *ProductHandler) HandleProducts(w http.ResponseWriter, r *http.Request) 
 		}
 
 		respondJSON(w, http.StatusOK, updated)
+		return
+
+	case http.MethodDelete:
+		out, err := h.deleteProductUseCase.Execute(r.Context(), application.DeleteProductInput{
+			ProductID: productID,
+		})
+		if err != nil {
+			if errors.Is(err, domain.ErrProductNotFound) {
+				respondJSON(w, http.StatusNotFound, map[string]string{"error": "product not found"})
+				return
+			}
+			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+
+		respondJSON(w, http.StatusOK, out)
 		return
 
 	default:
