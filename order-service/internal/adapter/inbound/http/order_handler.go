@@ -1,11 +1,10 @@
 package http
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
-	"strings"
 	"time"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
@@ -57,29 +56,16 @@ func (h *OrderHandler) WithApproveOrder(approveOrderUseCase *application.Approve
 	return h
 }
 
-// HandleOrders handles POST /api/v1/orders (Create) and GET /api/v1/orders (List)
-func (h *OrderHandler) HandleOrders(w http.ResponseWriter, r *http.Request) {
-	claims, ok := GetClaims(r.Context())
+// CreateOrder handles POST /api/v1/orders
+func (h *OrderHandler) CreateOrder(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	switch r.Method {
-	case http.MethodPost:
-		h.handleCreateOrder(w, r, claims)
-	case http.MethodGet:
-		h.handleListOrders(w, r, claims)
-	default:
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-	}
-}
-
-func (h *OrderHandler) handleCreateOrder(w http.ResponseWriter, r *http.Request, claims *domain.TokenClaims) {
 	var req CreateOrderRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
 	}
 
 	salesRepID := claims.StaffID
@@ -88,7 +74,7 @@ func (h *OrderHandler) handleCreateOrder(w http.ResponseWriter, r *http.Request,
 		initialStatus = string(domain.OrderStatusPending)
 	}
 
-	output, err := h.createOrderUseCase.Execute(r.Context(), application.CreateOrderInput{
+	output, err := h.createOrderUseCase.Execute(c.UserContext(), application.CreateOrderInput{
 		OrderID:         req.ID,
 		StoreID:         req.StoreID,
 		SalesRepID:      &salesRepID,
@@ -101,114 +87,88 @@ func (h *OrderHandler) handleCreateOrder(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrEmptyStoreID), errors.Is(err, domain.ErrInvalidChannel), errors.Is(err, domain.ErrEmptyItems), errors.Is(err, domain.ErrInvalidQuantity):
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrProductNotFound):
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrInsufficientStock), errors.Is(err, domain.ErrCreditRiskRejected):
-			respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
 		default:
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		return
 	}
 
-	respondJSON(w, http.StatusCreated, output)
+	return c.Status(fiber.StatusCreated).JSON(output)
 }
 
-func (h *OrderHandler) handleListOrders(w http.ResponseWriter, r *http.Request, claims *domain.TokenClaims) {
+// ListOrders handles GET /api/v1/orders
+func (h *OrderHandler) ListOrders(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
+	if !ok || claims == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
 	filter := application.ListOrdersFilter{}
 
-	query := r.URL.Query()
-	if storeID := query.Get("store_id"); storeID != "" {
+	if storeID := c.Query("store_id"); storeID != "" {
 		filter.StoreID = &storeID
 	}
-	if status := query.Get("status"); status != "" {
+	if status := c.Query("status"); status != "" {
 		filter.Status = &status
 	}
 
 	// Sales Reps can only list their own orders. Supervisors/Owners can list all or filter by rep.
 	if claims.Role == domain.RoleSalesRep {
 		filter.SalesRepID = &claims.StaffID
-	} else if reqRep := query.Get("sales_rep_id"); reqRep != "" {
+	} else if reqRep := c.Query("sales_rep_id"); reqRep != "" {
 		filter.SalesRepID = &reqRep
 	}
 
-	orders, err := h.listOrdersUseCase.Execute(r.Context(), filter)
+	orders, err := h.listOrdersUseCase.Execute(c.UserContext(), filter)
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	respondJSON(w, http.StatusOK, orders)
+	return c.Status(fiber.StatusOK).JSON(orders)
 }
 
-// HandleOrderRoute handles /api/v1/orders/{id} and /api/v1/orders/{id}/cancel
-func (h *OrderHandler) HandleOrderRoute(w http.ResponseWriter, r *http.Request) {
-	claims, ok := GetClaims(r.Context())
+// GetOrderByID handles GET /api/v1/orders/:id
+func (h *OrderHandler) GetOrderByID(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	path := strings.TrimPrefix(r.URL.Path, "/api/v1/orders/")
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-
-	if len(parts) == 2 && parts[1] == "cancel" {
-		// POST /api/v1/orders/{id}/cancel
-		h.handleCancel(w, r, parts[0], claims)
-		return
-	}
-
-	if len(parts) == 2 && parts[1] == "approve" {
-		// POST /api/v1/orders/{id}/approve
-		h.handleApprove(w, r, parts[0], claims)
-		return
-	}
-
-	if len(parts) == 1 && parts[0] != "" {
-		orderID := parts[0]
-		switch r.Method {
-		case http.MethodGet:
-			h.handleGetByID(w, r, orderID, claims)
-		case http.MethodPut:
-			h.handleUpdate(w, r, orderID, claims)
-		default:
-			respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		}
-		return
-	}
-
-	respondJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-}
-
-func (h *OrderHandler) handleGetByID(w http.ResponseWriter, r *http.Request, orderID string, claims *domain.TokenClaims) {
-	order, err := h.getOrderUseCase.Execute(r.Context(), orderID)
+	orderID := c.Params("id")
+	order, err := h.getOrderUseCase.Execute(c.UserContext(), orderID)
 	if err != nil {
 		if errors.Is(err, domain.ErrOrderNotFound) {
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			return
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		}
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	// Sales Reps can only view their own orders
 	if claims.Role == domain.RoleSalesRep && order.SalesRepID != nil && *order.SalesRepID != claims.StaffID {
-		respondJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: cannot view other sales rep's order"})
-		return
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot view other sales rep's order"})
 	}
 
-	respondJSON(w, http.StatusOK, order)
+	return c.Status(fiber.StatusOK).JSON(order)
 }
 
-func (h *OrderHandler) handleUpdate(w http.ResponseWriter, r *http.Request, orderID string, claims *domain.TokenClaims) {
-	var req UpdateOrderRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-		return
+// UpdateOrder handles PUT /api/v1/orders/:id
+func (h *OrderHandler) UpdateOrder(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
+	if !ok || claims == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	output, err := h.updateOrderUseCase.Execute(r.Context(), application.UpdateOrderInput{
+	orderID := c.Params("id")
+	var req UpdateOrderRequestBody
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
+	}
+
+	output, err := h.updateOrderUseCase.Execute(c.UserContext(), application.UpdateOrderInput{
 		OrderID:    orderID,
 		SalesRepID: claims.StaffID,
 		Items:      req.Items,
@@ -216,30 +176,31 @@ func (h *OrderHandler) handleUpdate(w http.ResponseWriter, r *http.Request, orde
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrOrderNotFound):
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrUnauthorizedOrderAccess):
-			respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrOrderCannotBeModified):
-			respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrEmptyItems), errors.Is(err, domain.ErrInvalidQuantity):
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		default:
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		return
 	}
 
-	respondJSON(w, http.StatusOK, output)
+	return c.Status(fiber.StatusOK).JSON(output)
 }
 
-func (h *OrderHandler) handleCancel(w http.ResponseWriter, r *http.Request, orderID string, claims *domain.TokenClaims) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
+// CancelOrder handles POST /api/v1/orders/:id/cancel
+func (h *OrderHandler) CancelOrder(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
+	if !ok || claims == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
+	orderID := c.Params("id")
 	isSuper := claims.Role == domain.RoleSupervisor || claims.Role == domain.RoleOwner
-	err := h.cancelOrderUseCase.Execute(r.Context(), application.CancelOrderInput{
+	err := h.cancelOrderUseCase.Execute(c.UserContext(), application.CancelOrderInput{
 		OrderID:             orderID,
 		SalesRepID:          claims.StaffID,
 		IsSupervisorOrOwner: isSuper,
@@ -247,58 +208,56 @@ func (h *OrderHandler) handleCancel(w http.ResponseWriter, r *http.Request, orde
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrOrderNotFound):
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrUnauthorizedOrderAccess):
-			respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrOrderCannotBeCancelled):
-			respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
 		default:
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]string{
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"message":  "order cancelled successfully",
 		"order_id": orderID,
 		"status":   string(domain.OrderStatusCancelled),
 	})
 }
 
-func (h *OrderHandler) handleApprove(w http.ResponseWriter, r *http.Request, orderID string, claims *domain.TokenClaims) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
+// ApproveOrder handles POST /api/v1/orders/:id/approve
+func (h *OrderHandler) ApproveOrder(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
+	if !ok || claims == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
 	// Only Supervisor or Owner can approve orders
 	if claims.Role != domain.RoleSupervisor && claims.Role != domain.RoleOwner {
-		respondJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: only supervisor or owner can approve orders"})
-		return
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: only supervisor or owner can approve orders"})
 	}
 
 	if h.approveOrderUseCase == nil {
-		respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "approve order not configured"})
-		return
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "approve order not configured"})
 	}
 
-	output, err := h.approveOrderUseCase.Execute(r.Context(), application.ApproveOrderInput{
+	orderID := c.Params("id")
+	output, err := h.approveOrderUseCase.Execute(c.UserContext(), application.ApproveOrderInput{
 		OrderID:    orderID,
 		ApproverID: claims.StaffID,
 	})
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrOrderNotFound):
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrOrderCannotBeModified):
-			respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "order cannot be approved: only pending orders can be approved"})
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": "order cannot be approved: only pending orders can be approved"})
 		default:
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		return
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"message":  "order approved successfully",
 		"order_id": output.ID,
 		"status":   output.Status,
