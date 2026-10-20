@@ -132,7 +132,7 @@ func main() {
 	listProductsUseCase := application.NewListProductsUseCase(productRepo)
 
 	// Connect to Inventory Service via gRPC
-	inventoryAddr := getEnv("INVENTORY_GRPC_ADDR", "localhost:50052")
+	inventoryAddr := getEnv("INVENTORY_GRPC_ADDR", "127.0.0.1:50052")
 	inventoryClient, err := inventoryadapter.NewInventoryGrpcClient(inventoryAddr)
 	if err != nil {
 		log.Printf("[OrderService] Warning: failed to connect to inventory-service at %s: %v", inventoryAddr, err)
@@ -144,7 +144,8 @@ func main() {
 	}
 
 	// Connect to AI Service via gRPC
-	aiAddr := getEnv("AI_GRPC_ADDR", "localhost:50053")
+
+	aiAddr := getEnv("AI_GRPC_ADDR", "127.0.0.1:50053")
 	aiClient, err := aiadapter.NewAiGrpcClient(aiAddr)
 	if err != nil {
 		log.Printf("[OrderService] Warning: failed to connect to ai-service at %s: %v", aiAddr, err)
