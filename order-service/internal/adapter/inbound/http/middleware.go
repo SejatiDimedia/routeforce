@@ -1,102 +1,91 @@
 package http
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
 	"strings"
+
+	"github.com/gofiber/fiber/v2"
+	"go.opentelemetry.io/otel/trace"
 
 	"routeforce/order-service/internal/domain"
 )
 
-type contextKey string
+const claimsContextKey = "routeforce_auth_claims"
 
-const claimsContextKey contextKey = "routeforce_auth_claims"
-
-// GetClaims retrieves TokenClaims from request context.
-func GetClaims(ctx context.Context) (*domain.TokenClaims, bool) {
-	claims, ok := ctx.Value(claimsContextKey).(*domain.TokenClaims)
+// GetClaims mengambil TokenClaims dari Fiber Context Locals.
+func GetClaims(c *fiber.Ctx) (*domain.TokenClaims, bool) {
+	claims, ok := c.Locals(claimsContextKey).(*domain.TokenClaims)
 	return claims, ok
 }
 
-// AuthMiddleware validates the JWT Bearer token and stores claims in context.
-func AuthMiddleware(tokenProvider domain.TokenProvider) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			authHeader := r.Header.Get("Authorization")
-			if authHeader == "" {
-				respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing authorization header"})
-				return
-			}
-
-			parts := strings.SplitN(authHeader, " ", 2)
-			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-				respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid authorization format, expected Bearer <token>"})
-				return
-			}
-
-			tokenStr := strings.TrimSpace(parts[1])
-			claims, err := tokenProvider.ValidateToken(tokenStr)
-			if err != nil {
-				respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired token"})
-				return
-			}
-
-			ctx := context.WithValue(r.Context(), claimsContextKey, claims)
-			next.ServeHTTP(w, r.WithContext(ctx))
-		})
-	}
-}
-
-// RequireRole enforces Role-Based Access Control (RBAC). Returns 403 Forbidden if staff role is not allowed.
-func RequireRole(allowedRoles ...domain.StaffRole) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			claims, ok := GetClaims(r.Context())
-			if !ok || claims == nil {
-				respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-				return
-			}
-
-			isAllowed := false
-			for _, role := range allowedRoles {
-				if claims.Role == role {
-					isAllowed = true
-					break
-				}
-			}
-
-			if !isAllowed {
-				respondJSON(w, http.StatusForbidden, map[string]string{
-					"error": "forbidden: insufficient permissions for this resource",
-				})
-				return
-			}
-
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
-func respondJSON(w http.ResponseWriter, statusCode int, data interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-	_ = json.NewEncoder(w).Encode(data)
-}
-
-// CORSMiddleware enables Cross-Origin Resource Sharing for browser web clients.
-func CORSMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Content-Length, Accept-Encoding, Authorization, X-Requested-With, Idempotency-Key")
-
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusOK)
-			return
+// AuthMiddleware memvalidasi JWT Bearer token dan menyimpannya di c.Locals.
+func AuthMiddleware(tokenProvider domain.TokenProvider) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		authHeader := c.Get("Authorization")
+		if authHeader == "" {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "missing authorization header",
+			})
 		}
 
-		next.ServeHTTP(w, r)
-	})
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "invalid authorization format, expected Bearer <token>",
+			})
+		}
+
+		tokenStr := strings.TrimSpace(parts[1])
+		claims, err := tokenProvider.ValidateToken(tokenStr)
+		if err != nil {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "invalid or expired token",
+			})
+		}
+
+		// Simpan claims di context Fiber untuk dibaca oleh RequireRole atau handler
+		c.Locals(claimsContextKey, claims)
+		return c.Next()
+	}
 }
 
+// RequireRole memeriksa Role-Based Access Control (RBAC). Return 403 Forbidden jika role tidak sesuai.
+func RequireRole(allowedRoles ...domain.StaffRole) fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		claims, ok := GetClaims(c)
+		if !ok || claims == nil {
+			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+				"error": "unauthorized",
+			})
+		}
+
+		isAllowed := false
+		for _, role := range allowedRoles {
+			if claims.Role == role {
+				isAllowed = true
+				break
+			}
+		}
+
+		if !isAllowed {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{
+				"error": "forbidden: insufficient permissions for this resource",
+			})
+		}
+
+		return c.Next()
+	}
+}
+
+// TraceIDMiddleware menyematkan header respons X-Trace-Id dari OpenTelemetry span aktif.
+func TraceIDMiddleware() fiber.Handler {
+	return func(c *fiber.Ctx) error {
+		err := c.Next()
+
+		span := trace.SpanFromContext(c.UserContext())
+		if span.SpanContext().IsValid() {
+			c.Set("X-Trace-Id", span.SpanContext().TraceID().String())
+		}
+
+		return err
+	}
+}

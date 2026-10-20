@@ -3,14 +3,50 @@ import assert from 'node:assert/strict';
 import {
   calculateKPISummary,
   formatCurrency,
+  formatNumber,
+  formatNominal,
+  parseFormattedNumber,
+  formatPercentage,
   filterHighValueOrders,
   aggregateTopProducts,
+  calculateGeofenceCompliance,
 } from '../src/services/dashboardLogic.js';
+
+test('formatNumber correctly formats nominal numbers with dots', () => {
+  assert.equal(formatNumber(1000), '1.000');
+  assert.equal(formatNumber(25000000), '25.000.000');
+  assert.equal(formatNumber(0), '0');
+  assert.equal(formatNumber(null), '0');
+  assert.equal(formatNumber('5000'), '5.000');
+  assert.equal(formatNumber(54.1, 1), '54,1');
+});
+
+test('formatNominal formats with or without currency prefix', () => {
+  assert.equal(formatNominal(1000), '1.000');
+  assert.equal(formatNominal(1000, true), 'Rp 1.000');
+  assert.equal(formatNominal(250000), '250.000');
+});
+
+test('parseFormattedNumber correctly converts formatted strings to numbers', () => {
+  assert.equal(parseFormattedNumber('1.000'), 1000);
+  assert.equal(parseFormattedNumber('Rp 25.000.000'), 25000000);
+  assert.equal(parseFormattedNumber('50.000'), 50000);
+  assert.equal(parseFormattedNumber(1250), 1250);
+});
 
 test('formatCurrency correctly formats IDR numbers', () => {
   assert.equal(formatCurrency(0), 'Rp 0');
+  assert.equal(formatCurrency(1000), 'Rp 1.000');
   assert.equal(formatCurrency(1672000), 'Rp 1.672.000');
   assert.equal(formatCurrency(38000), 'Rp 38.000');
+});
+
+test('formatPercentage formats floating point and whole percentages neatly', () => {
+  assert.equal(formatPercentage(0.9900990099009901), '0.99%');
+  assert.equal(formatPercentage(22.330097087378643), '22.3%');
+  assert.equal(formatPercentage(60), '60%');
+  assert.equal(formatPercentage(0), '0%');
+  assert.equal(formatPercentage(null), '0%');
 });
 
 test('calculateKPISummary computes total revenue, orders, and coverage across territories', () => {
@@ -94,4 +130,20 @@ test('aggregateTopProducts aggregates products from multiple territory reports a
   assert.equal(top[0].revenue, 1140000);
   assert.equal(top[1].product_id, 'p-2');
   assert.equal(top[1].revenue, 375000);
+});
+
+test('calculateGeofenceCompliance audits store check-in violations and accuracy', () => {
+  const stores = [
+    { store_id: 's-1', status: 'completed', distance_meters: 15.2, is_geofence_valid: true },
+    { store_id: 's-2', status: 'completed', distance_meters: 85.0, is_geofence_valid: true },
+    { store_id: 's-3', status: 'completed', distance_meters: 350.0, is_geofence_valid: false }, // violation
+    { store_id: 's-4', status: 'pending', distance_meters: 0, is_geofence_valid: true }, // not visited yet
+  ];
+
+  const result = calculateGeofenceCompliance(stores, 100);
+
+  assert.equal(result.totalVisited, 3);
+  assert.equal(result.violations, 1);
+  assert.equal(result.validCount, 2);
+  assert.equal(result.complianceRate, 67); // 2/3 = 66.6% => 67%
 });

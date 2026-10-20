@@ -14,6 +14,7 @@ import (
 
 	_ "github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
 
@@ -24,9 +25,34 @@ import (
 	postgresadapter "routeforce/inventory-service/internal/adapter/outbound/postgres"
 	redisadapter "routeforce/inventory-service/internal/adapter/outbound/redis"
 	"routeforce/inventory-service/internal/application"
+	"routeforce/inventory-service/pkg/telemetry"
 )
 
 func main() {
+	// 0. Initialize OpenTelemetry Distributed Tracing
+	otelEndpoint := getEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	otelEnabled := getEnv("OTEL_ENABLED", "true") == "true"
+	serviceName := getEnv("OTEL_SERVICE_NAME", "inventory-service")
+	appEnv := getEnv("APP_ENV", "development")
+
+	shutdownTracer, err := telemetry.InitTracer(context.Background(), telemetry.Config{
+		ServiceName: serviceName,
+		Endpoint:    otelEndpoint,
+		Environment: appEnv,
+		Enabled:     otelEnabled,
+	})
+	if err != nil {
+		log.Printf("[inventory-service] Telemetry init error: %v", err)
+	} else {
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			if err := shutdownTracer(shutdownCtx); err != nil {
+				log.Printf("[inventory-service] Telemetry shutdown error: %v", err)
+			}
+		}()
+	}
+
 	dbURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/routeforce?sslmode=disable")
 	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
 	grpcPort := getEnv("GRPC_PORT", "50052")
@@ -71,7 +97,9 @@ func main() {
 	getStockUC := application.NewGetStockUseCase(stockRepo)
 
 	// 4. Inbound gRPC Server
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(
+		grpc.StatsHandler(otelgrpc.NewServerHandler()),
+	)
 	inventoryGrpcServer := grpcadapter.NewInventoryGrpcServer(reserveUC, confirmUC, releaseUC, getStockUC)
 	inventoryv1.RegisterInventoryServiceServer(grpcServer, inventoryGrpcServer)
 	reflection.Register(grpcServer)

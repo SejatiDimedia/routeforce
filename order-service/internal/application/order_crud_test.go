@@ -102,6 +102,14 @@ func (m *mockProductRepository) FindAllActive(ctx context.Context) ([]*domain.Pr
 	return active, nil
 }
 
+func (m *mockProductRepository) FindAll(ctx context.Context) ([]*domain.Product, error) {
+	var list []*domain.Product
+	for _, p := range m.products {
+		list = append(list, p)
+	}
+	return list, nil
+}
+
 func (m *mockProductRepository) Save(ctx context.Context, product *domain.Product) error {
 	m.products[product.ID] = product
 	return nil
@@ -113,6 +121,11 @@ func (m *mockProductRepository) GetPrice(ctx context.Context, productID string) 
 		return 0, domain.ErrProductNotFound
 	}
 	return p.BasePrice, nil
+}
+
+func (m *mockProductRepository) Delete(ctx context.Context, id string) (string, error) {
+	delete(m.products, id)
+	return "deleted", nil
 }
 
 func TestGetOrder_Success(t *testing.T) {

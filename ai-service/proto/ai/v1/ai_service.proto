@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package ai.v1;
+
+option go_package = "routeforce/gen/proto/ai/v1;aiv1";
+
+service AIService {
+  rpc EvaluateCreditRisk (EvaluateCreditRiskRequest) returns (EvaluateCreditRiskResponse);
+}
+
+enum RiskTier {
+  RISK_TIER_UNSPECIFIED = 0;
+  LOW = 1;
+  MEDIUM = 2;
+  HIGH = 3;
+}
+
+enum CreditDecision {
+  CREDIT_DECISION_UNSPECIFIED = 0;
+  APPROVE = 1;
+  SUPERVISOR_APPROVAL_REQUIRED = 2;
+  FORCE_COD = 3;
+}
+
+message EvaluateCreditRiskRequest {
+  string store_id = 1;
+  double order_amount = 2;
+}
+
+message EvaluateCreditRiskResponse {
+  string store_id = 1;
+  double risk_score = 2;
+  RiskTier risk_tier = 3;
+  CreditDecision decision = 4;
+  double credit_limit = 5;
+  double current_balance = 6;
+  double remaining_credit = 7;
+  int32 overdue_invoices_count = 8;
+  double max_days_past_due = 9;
+  string reasoning = 10;
+  string evaluated_at = 11;
+}

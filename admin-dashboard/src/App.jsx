@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar.jsx';
-import KPISummary from './components/KPISummary.jsx';
-import TerritoryComparison from './components/TerritoryComparison.jsx';
-import TopProductsWidget from './components/TopProductsWidget.jsx';
+import BrandLogo from './components/BrandLogo.jsx';
+import MetricRibbon from './components/MetricRibbon.jsx';
 import OrderApprovalTable from './components/OrderApprovalTable.jsx';
-import { login, getTerritoryReports, getOrders, approveOrder } from './services/api.js';
-import { calculateKPISummary } from './services/dashboardLogic.js';
-import { Lock, Shield, ArrowRight, AlertCircle, CheckCircle2 } from 'lucide-react';
+import ReportsView from './components/ReportsView.jsx';
+import StoreDirectoryView from './components/StoreDirectoryView.jsx';
+import WarehouseView from './components/WarehouseView.jsx';
+import ProductCatalogView from './components/ProductCatalogView.jsx';
+import FieldMapView from './components/FieldMapView.jsx';
+import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
+import { calculateKPISummary, formatNumber } from './services/dashboardLogic.js';
+import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -19,7 +23,7 @@ export default function App() {
   });
 
   const [period, setPeriod] = useState('2026-09');
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'orders'
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'reports' | 'stores' | 'warehouse'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -28,6 +32,7 @@ export default function App() {
   // Data states
   const [reports, setReports] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [stores, setStores] = useState([]);
 
   // Login form state
   const [email, setEmail] = useState('supervisor@routeforce.local');
@@ -49,9 +54,9 @@ export default function App() {
       setStaff(res.staff);
       localStorage.setItem('rf_admin_token', res.token);
       localStorage.setItem('rf_admin_staff', JSON.stringify(res.staff));
-      showToast(`Selamat datang, ${res.staff?.name || 'Staff'}!`);
+      showToast(`Welcome, ${res.staff?.name || 'Staff'}!`);
     } catch (err) {
-      setError(err.message || 'Login gagal. Periksa email & password.');
+      setError(err.message || 'Login failed. Please check your email & password.');
     } finally {
       setLoginLoading(false);
     }
@@ -71,7 +76,7 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [reportsData, ordersData] = await Promise.all([
+      const [reportsData, ordersData, storesData] = await Promise.all([
         getTerritoryReports(period, token).catch((e) => {
           console.warn('Reports load failed:', e);
           return { reports: [] };
@@ -80,12 +85,17 @@ export default function App() {
           console.warn('Orders load failed:', e);
           return [];
         }),
+        getStores(token).catch((e) => {
+          console.warn('Stores load failed:', e);
+          return [];
+        }),
       ]);
 
       setReports(reportsData.reports || []);
       setOrders(Array.isArray(ordersData) ? ordersData : []);
+      setStores(Array.isArray(storesData) ? storesData : []);
     } catch (err) {
-      setError('Gagal memuat data dashboard: ' + err.message);
+      setError('Failed to load dashboard data: ' + err.message);
     } finally {
       setLoading(false);
     }
@@ -97,81 +107,73 @@ export default function App() {
     }
   }, [token, loadDashboardData]);
 
+  const handleManualSync = async () => {
+    setLoading(true);
+    await loadDashboardData();
+    showToast('Server transactional data synchronization updated successfully!');
+  };
+
   const handleApproveOrder = async (orderId) => {
     setApprovingId(orderId);
     setError('');
     try {
       await approveOrder(orderId, token);
-      showToast(`Order ${orderId} berhasil di-approve (Status: Confirmed)!`);
-      // Reload both orders and reports so analytics reflect confirmed status
+      showToast(`Order ${orderId} approved successfully (Status: Confirmed)!`);
       await loadDashboardData();
     } catch (err) {
-      setError(`Gagal approve order ${orderId}: ${err.message}`);
+      setError(`Failed to approve order ${orderId}: ${err.message}`);
     } finally {
       setApprovingId(null);
     }
   };
 
   const summary = calculateKPISummary(reports, orders);
+  const pendingCount = orders.filter((o) => o.status === 'pending').length;
 
-  // If not logged in, render Supervisor/Owner Login screen
+  // Unauthenticated screen
   if (!token) {
     return (
-      <div style={{
-        minHeight: '100vh',
-        backgroundColor: '#0f172a',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1.5rem',
-        fontFamily: 'Inter, system-ui, sans-serif',
-      }}>
-        <div style={{
-          backgroundColor: '#1e293b',
-          border: '1px solid #334155',
-          borderRadius: '12px',
-          padding: '2.5rem',
-          width: '100%',
-          maxWidth: '440px',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)',
-        }}>
+      <div
+        style={{
+          minHeight: '100vh',
+          backgroundColor: '#f8fafc',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem',
+          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            border: '1px solid #e2e8f0',
+            padding: '2.5rem',
+            width: '100%',
+            maxWidth: '440px',
+            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.05)',
+          }}
+        >
           <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
-            <div style={{
-              width: '52px',
-              height: '52px',
-              borderRadius: '12px',
-              backgroundColor: '#2563eb',
-              color: '#fff',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '1.5rem',
-              fontWeight: '700',
-              marginBottom: '1rem',
-            }}>
-              RF
-            </div>
-            <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '700', color: '#f8fafc' }}>
-              RouteForce Admin
-            </h1>
-            <p style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', color: '#94a3b8' }}>
-              Portal Manajemen & Laporan Wilayah (Desktop)
-            </p>
+            <BrandLogo variant="vertical" size={56} subtitle="Distribution Order Management & Approval Console" />
           </div>
 
           {error && (
-            <div style={{
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              color: '#f87171',
-              borderRadius: '8px',
-              padding: '0.75rem 1rem',
-              fontSize: '0.85rem',
-              marginBottom: '1.5rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}>
+            <div
+              style={{
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#dc2626',
+                borderRadius: '8px',
+                padding: '0.75rem 1rem',
+                fontSize: '0.85rem',
+                marginBottom: '1.25rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+              }}
+            >
               <AlertCircle size={16} />
               {error}
             </div>
@@ -179,8 +181,8 @@ export default function App() {
 
           <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.35rem' }}>
-                Email Akun
+              <label style={{ display: 'block', fontSize: '0.8rem', color: '#475569', fontWeight: '600', marginBottom: '0.35rem' }}>
+                Account Email
               </label>
               <input
                 type="email"
@@ -190,18 +192,19 @@ export default function App() {
                 style={{
                   width: '100%',
                   padding: '0.65rem 0.85rem',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '6px',
-                  color: '#f8fafc',
+                  color: '#0f172a',
                   fontSize: '0.9rem',
                   boxSizing: 'border-box',
+                  outline: 'none',
                 }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.35rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: '#475569', fontWeight: '600', marginBottom: '0.35rem' }}>
                 Password
               </label>
               <input
@@ -212,12 +215,13 @@ export default function App() {
                 style={{
                   width: '100%',
                   padding: '0.65rem 0.85rem',
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #334155',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '6px',
-                  color: '#f8fafc',
+                  color: '#0f172a',
                   fontSize: '0.9rem',
                   boxSizing: 'border-box',
+                  outline: 'none',
                 }}
               />
             </div>
@@ -227,28 +231,27 @@ export default function App() {
               disabled={loginLoading}
               style={{
                 marginTop: '0.5rem',
-                backgroundColor: '#2563eb',
+                backgroundColor: '#0284c7',
                 color: '#fff',
                 border: 'none',
                 padding: '0.75rem',
-                borderRadius: '6px',
+                borderRadius: '8px',
                 fontSize: '0.9rem',
-                fontWeight: '600',
+                fontWeight: '700',
                 cursor: loginLoading ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '0.4rem',
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)',
               }}
             >
-              {loginLoading ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
-              <ArrowRight size={16} />
+              {loginLoading ? 'Verifying...' : 'Sign In to Dashboard'}
             </button>
 
             {/* Quick Demo Logins */}
-            <div style={{ marginTop: '1.25rem', borderTop: '1px solid #334155', paddingTop: '1rem', textAlign: 'center' }}>
+            <div style={{ marginTop: '1.25rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem', textAlign: 'center' }}>
               <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.5rem' }}>
-                Atau pilih role demo cepat:
+                Or select quick demo role:
               </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button
@@ -259,16 +262,17 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#1e293b',
-                    color: '#38bdf8',
-                    border: '1px solid #334155',
-                    padding: '0.4rem',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
+                    backgroundColor: '#eff6ff',
+                    color: '#0284c7',
+                    border: '1px solid #bfdbfe',
+                    padding: '0.45rem',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: '700',
                     cursor: 'pointer',
                   }}
                 >
-                  Supervisor
+                  Area Supervisor
                 </button>
                 <button
                   type="button"
@@ -278,16 +282,17 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#1e293b',
-                    color: '#a855f7',
-                    border: '1px solid #334155',
-                    padding: '0.4rem',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
+                    backgroundColor: '#f8fafc',
+                    color: '#475569',
+                    border: '1px solid #e2e8f0',
+                    padding: '0.45rem',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: '700',
                     cursor: 'pointer',
                   }}
                 >
-                  Owner Distributor
+                  Distributor Owner
                 </button>
               </div>
             </div>
@@ -298,87 +303,299 @@ export default function App() {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: '#0b1120',
-      color: '#f8fafc',
-      fontFamily: 'Inter, system-ui, sans-serif',
-    }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: '#f8fafc',
+        color: '#0f172a',
+        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+      }}
+    >
+      {/* 1. Enterprise Top Navigation Bar */}
       <Navbar
         staff={staff}
         period={period}
         onPeriodChange={setPeriod}
-        onRefresh={loadDashboardData}
+        onRefresh={handleManualSync}
         onLogout={handleLogout}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
         loading={loading}
       />
 
       {/* Toast Alert */}
       {toast && (
-        <div style={{
-          position: 'fixed',
-          bottom: '2rem',
-          right: '2rem',
-          backgroundColor: '#10b981',
-          color: '#fff',
-          padding: '0.75rem 1.25rem',
-          borderRadius: '8px',
-          boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.4)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          zIndex: 100,
-          fontSize: '0.9rem',
-          fontWeight: '500',
-        }}>
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '2rem',
+            right: '2rem',
+            backgroundColor: '#059669',
+            color: '#fff',
+            padding: '0.75rem 1.25rem',
+            borderRadius: '8px',
+            boxShadow: '0 10px 20px -3px rgba(0, 0, 0, 0.15)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            zIndex: 100,
+            fontSize: '0.88rem',
+            fontWeight: '600',
+          }}
+        >
           <CheckCircle2 size={18} />
           {toast}
         </div>
       )}
 
-      <main style={{ maxWidth: '1400px', margin: '0 auto', padding: '1.75rem' }}>
+      {/* Main Workspace */}
+      <main
+        style={{
+          maxWidth: '1720px',
+          width: '100%',
+          boxSizing: 'border-box',
+          margin: '0 auto',
+          padding: '1.75rem 2rem 3rem',
+        }}
+      >
         {error && (
-          <div style={{
-            backgroundColor: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid rgba(239, 68, 68, 0.2)',
-            color: '#f87171',
-            borderRadius: '8px',
-            padding: '0.75rem 1rem',
-            fontSize: '0.85rem',
-            marginBottom: '1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}>
+          <div
+            style={{
+              backgroundColor: '#fef2f2',
+              border: '1px solid #fecaca',
+              color: '#dc2626',
+              borderRadius: '8px',
+              padding: '0.75rem 1rem',
+              fontSize: '0.85rem',
+              marginBottom: '1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+            }}
+          >
             <AlertCircle size={16} />
             {error}
           </div>
         )}
 
-        {/* Top KPI Cards */}
-        <KPISummary
+        {/* 2. Operational KPI Metric Ribbon */}
+        <MetricRibbon
           summary={summary}
           onFilterPending={() => setActiveTab('orders')}
         />
 
-        {/* Tab 1: Overview & Territory Analytics */}
-        {activeTab === 'overview' && (
-          <>
-            <TerritoryComparison reports={reports} />
-            <TopProductsWidget reports={reports} />
-          </>
-        )}
+        {/* 3. Primary Section Navigation Tabs */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            borderBottom: '1px solid #e2e8f0',
+            marginBottom: '1.5rem',
+          }}
+        >
+          <button
+            onClick={() => setActiveTab('orders')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'orders' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'orders' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <ShoppingBag size={17} />
+            <span>Order Approvals</span>
+            {pendingCount > 0 && (
+              <span
+                style={{
+                  backgroundColor: activeTab === 'orders' ? '#eff6ff' : '#f1f5f9',
+                  color: '#0284c7',
+                  fontSize: '0.7rem',
+                  padding: '0.1rem 0.45rem',
+                  borderRadius: '9999px',
+                  fontWeight: '800',
+                }}
+              >
+                {formatNumber(pendingCount)}
+              </span>
+            )}
+          </button>
 
-        {/* Tab 2: Orders & Approval Table */}
-        {activeTab === 'orders' && (
-          <OrderApprovalTable
-            orders={orders}
-            onApprove={handleApproveOrder}
-            approvingId={approvingId}
-          />
-        )}
+          <button
+            onClick={() => setActiveTab('reports')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'reports' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'reports' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <BarChart2 size={17} />
+            <span>Territory & Product Reports</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('stores')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'stores' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'stores' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <Store size={17} />
+            <span>Outlets & Field Routes</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('products')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'products' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'products' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <Package size={17} />
+            <span>Product Catalog</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('warehouse')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'warehouse' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'warehouse' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <Warehouse size={17} />
+            <span>Warehouse & Stock</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('fieldmap')}
+            style={{
+              padding: '0.65rem 1rem',
+              background: 'none',
+              border: 'none',
+              borderBottom: activeTab === 'fieldmap' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'fieldmap' ? '#0284c7' : '#64748b',
+              fontWeight: '700',
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+            }}
+          >
+            <MapPin size={17} />
+            <span>Field Map & Routes</span>
+          </button>
+        </div>
+
+        {/* 4. Tab Content Views */}
+        <div>
+          {activeTab === 'orders' && (
+            <OrderApprovalTable
+              orders={orders}
+              stores={stores}
+              onApprove={handleApproveOrder}
+              approvingId={approvingId}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsView reports={reports} />
+          )}
+
+          {activeTab === 'stores' && (
+            <StoreDirectoryView
+              stores={stores}
+              token={token}
+              onRefresh={loadDashboardData}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'products' && (
+            <ProductCatalogView
+              token={token}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'warehouse' && (
+            <WarehouseView
+              token={token}
+              showToast={showToast}
+            />
+          )}
+
+          {activeTab === 'fieldmap' && (
+            <FieldMapView
+              token={token}
+              showToast={showToast}
+            />
+          )}
+        </div>
+
+        {/* Enterprise Brand Footer */}
+        <footer
+          style={{
+            marginTop: '3.5rem',
+            paddingTop: '1.25rem',
+            borderTop: '1px solid #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontSize: '0.75rem',
+            color: '#64748b',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+          }}
+        >
+          <div>
+            <strong style={{ color: '#334155' }}>RouteForce Console</strong> v1.0 Production Edition : High-Velocity FMCG Distribution SFA
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <span>Real-time GPS Tracking &bull; Offline Reconciliation</span>
+            <span>&copy; {new Date().getFullYear()} RouteForce Technologies</span>
+          </div>
+        </footer>
       </main>
     </div>
   );

@@ -79,6 +79,7 @@ Perusahaan distribusi FMCG dengan puluhan-ratusan sales rep di lapangan sering m
 8. **Reporting/Analytics Dashboard** — agregat laporan penjualan per wilayah/rep di MongoDB, terpisah dari database transaksional; diakses lewat dashboard React web terpisah (bukan bagian dari app mobile/RN)
 9. **Auth & RBAC** — login dengan role (sales_rep, warehouse_staff, supervisor, owner)
 10. **Observability** — tracing request lintas service pakai OpenTelemetry
+11. **AI Store Credit Risk Engine** — evaluasi otomatis kelayakan kredit toko via microservice Python gRPC untuk mencegah piutang macet (Bad Debt) dan mendeteksi risiko gagal bayar sebelum pesanan disetujui.
 
 ---
 
@@ -557,6 +558,7 @@ Pakai `testcontainers-go` untuk spin up Postgres/Redis asli dalam container saat
 | `phase-7/mongodb-catalog-and-reporting` | Product catalog fleksibel, laporan per wilayah |
 | `phase-8/payment-collection` | Pencatatan pembayaran, idempotency |
 | `phase-9/observability-and-stress-test` | OpenTelemetry tracing + seeding/load test |
+| `phase-10/ai-credit-risk-engine` | Python AI service + gRPC contract + ML/heuristic credit risk scoring |
 
 ### 10.3 Standar Commit — Conventional Commits
 
@@ -626,13 +628,27 @@ chore: update docker-compose untuk tambah healthcheck
 **Scope:** OpenTelemetry tracing lintas service, seeding 1000+ data, load test dengan k6, analisa hasil (latency, konsistensi stok saat concurrent sync).
 **Goal review:** Paham cara baca trace untuk debug latency, dan bisa interpretasi hasil load test.
 
+### Fase 10 — AI Store Credit Risk Engine (Python gRPC Microservice & Polyglot Architecture)
+**Scope:**
+- Microservice baru `ai-service/` dibangun dengan **Python 3** (menggunakan library `grpcio`, `grpcio-tools`, dan data analytics/heuristik).
+- Pembuatan kontrak gRPC Protocol Buffers: `proto/ai/v1/ai_service.proto` dengan method `EvaluateCreditRisk(EvaluateCreditRiskRequest) returns (EvaluateCreditRiskResponse)`.
+- Logika Risk Scoring di Python: Menganalisa parameter toko di PostgreSQL:
+  1. Rasio penggunaan kredit (`used_credit / credit_limit`).
+  2. Riwayat keterlambatan bayar (`average_overdue_days` dari tabel `payment` dan `order`).
+  3. Frekuensi order & keaktifan toko.
+  4. Menghasilkan skor risiko (0–100), tingkatan risiko (`LOW`, `MEDIUM`, `HIGH`), dan keputusan otomatis (`APPROVE`, `SUPERVISOR_APPROVAL_REQUIRED`, `FORCE_COD`).
+- Implementasi Outbound gRPC Client di `order-service` (Go): Sebelum order bertempo disetujui, `order-service` memanggil `ai-service` via gRPC di port `50053`.
+- Integrasi Distributed Tracing (OpenTelemetry): Menghubungkan trace context Go ↔ Python sehingga grafik di Jaeger UI menampilkan alur transaksi lengkap melintasi 3 microservice polyglot (`order-service` Go → `ai-service` Python → `inventory-service` Go).
+- Penambahan service `ai-service` ke `docker-compose.yml`.
+**Goal review:** Memahami arsitektur *Polyglot Microservices*, cara Go dan Python berkomunikasi melalui kontrak biner gRPC yang ketat, dan bagaimana AI/Machine Learning dimanfaatkan secara konkret untuk memitigasi risiko kredit macet (*Bad Debt*) pada industri distribusi FMCG.
+
 ---
 
 ## 12. Definition of Done (Project Level)
 
 Project dianggap selesai sebagai portfolio kalau:
-- Semua 11 fase (0–9, termasuk 6b) merged ke `develop` dan `main`
+- Semua 12 fase (0–10, termasuk 6b) merged ke `develop` dan `main`
 - README lengkap dengan diagram arsitektur & cara menjalankan (`docker-compose up`)
-- Bisa didemokan end-to-end: sales rep checkin offline (mobile & web build) → buat order offline → sync → reservasi stok gudang → notifikasi ke admin gudang → laporan muncul di dashboard web terpisah
-- Test coverage untuk use case kritikal (order, reservation, collection) minimal AAA positive+negative case
+- Bisa didemokan end-to-end: sales rep checkin offline (mobile & web build) → buat order offline → sync → evaluasi risiko kredit oleh AI Python via gRPC → reservasi stok gudang via gRPC → notifikasi ke admin gudang via RabbitMQ → laporan muncul di dashboard web terpisah
+- Test coverage untuk use case kritikal (order, reservation, collection, AI risk evaluation) minimal AAA positive+negative case
 - Kamu bisa menjelaskan setiap keputusan arsitektur tanpa perlu baca ulang kode

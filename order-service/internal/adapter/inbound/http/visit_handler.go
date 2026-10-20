@@ -1,11 +1,11 @@
 package http
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
 	"time"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
@@ -25,8 +25,8 @@ type CheckoutRequestBody struct {
 
 // VisitHandler handles HTTP requests related to visits and check-ins.
 type VisitHandler struct {
-	checkinUseCase  *application.CheckinVisitUseCase
-	checkoutUseCase *application.CheckoutVisitUseCase
+	checkinUseCase   *application.CheckinVisitUseCase
+	checkoutUseCase  *application.CheckoutVisitUseCase
 	getVisitsUseCase *application.GetVisitsUseCase
 }
 
@@ -43,26 +43,19 @@ func NewVisitHandler(
 	}
 }
 
-// HandleCheckin handles POST /api/v1/visits/checkin
-func (h *VisitHandler) HandleCheckin(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+// Checkin handles POST /api/v1/visits/checkin
+func (h *VisitHandler) Checkin(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
 	var req CheckinRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
 	}
 
-	output, err := h.checkinUseCase.Execute(r.Context(), application.CheckinVisitInput{
+	output, err := h.checkinUseCase.Execute(c.UserContext(), application.CheckinVisitInput{
 		VisitID:         req.ID,
 		StoreID:         req.StoreID,
 		SalesRepID:      claims.StaffID,
@@ -73,85 +66,51 @@ func (h *VisitHandler) HandleCheckin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrInvalidCoordinates), errors.Is(err, domain.ErrEmptyVisitStoreID), errors.Is(err, domain.ErrInvalidCheckinTime):
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		case strings.Contains(err.Error(), "store not found"):
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		default:
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		return
 	}
 
-	respondJSON(w, http.StatusCreated, output)
+	return c.Status(fiber.StatusCreated).JSON(output)
 }
 
-// HandleGetTodayVisits handles GET /api/v1/visits/today
-func (h *VisitHandler) HandleGetTodayVisits(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+// GetTodayVisits handles GET /api/v1/visits/today
+func (h *VisitHandler) GetTodayVisits(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	visits, err := h.getVisitsUseCase.GetTodayVisits(r.Context(), claims.StaffID)
+	visits, err := h.getVisitsUseCase.GetTodayVisits(c.UserContext(), claims.StaffID)
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	respondJSON(w, http.StatusOK, visits)
+	return c.Status(fiber.StatusOK).JSON(visits)
 }
 
-// HandleVisitRoute handles parameterized sub-routes under /api/v1/visits/{id} and /api/v1/visits/{id}/checkout
-func (h *VisitHandler) HandleVisitRoute(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/v1/visits/")
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-
-	if len(parts) == 2 && parts[1] == "checkout" {
-		// POST /api/v1/visits/{id}/checkout
-		h.handleCheckout(w, r, parts[0])
-		return
-	}
-
-	if len(parts) == 1 && parts[0] != "" {
-		// GET /api/v1/visits/{id}
-		h.handleGetByID(w, r, parts[0])
-		return
-	}
-
-	respondJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-}
-
-func (h *VisitHandler) handleCheckout(w http.ResponseWriter, r *http.Request, visitID string) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+// Checkout handles POST /api/v1/visits/:id/checkout
+func (h *VisitHandler) Checkout(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
 	// RBAC check: only sales_rep can check out their visits
 	if claims.Role != domain.RoleSalesRep {
-		respondJSON(w, http.StatusForbidden, map[string]string{"error": "only sales_rep can check out visits"})
-		return
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "only sales_rep can check out visits"})
 	}
 
+	visitID := c.Params("id")
 	var req CheckoutRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
 	}
 
-	output, err := h.checkoutUseCase.Execute(r.Context(), application.CheckoutVisitInput{
+	output, err := h.checkoutUseCase.Execute(c.UserContext(), application.CheckoutVisitInput{
 		VisitID:          visitID,
 		SalesRepID:       claims.StaffID,
 		CheckoutAtClient: req.CheckoutAtClient,
@@ -159,49 +118,41 @@ func (h *VisitHandler) handleCheckout(w http.ResponseWriter, r *http.Request, vi
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrVisitNotFound):
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrUnauthorizedVisitAccess):
-			respondJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrInvalidCheckoutTime):
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrVisitAlreadyCheckedOut):
-			respondJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": err.Error()})
 		default:
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		return
 	}
 
-	respondJSON(w, http.StatusOK, output)
+	return c.Status(fiber.StatusOK).JSON(output)
 }
 
-func (h *VisitHandler) handleGetByID(w http.ResponseWriter, r *http.Request, visitID string) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+// GetVisitByID handles GET /api/v1/visits/:id
+func (h *VisitHandler) GetVisitByID(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	visit, err := h.getVisitsUseCase.GetByID(r.Context(), visitID)
+	visitID := c.Params("id")
+	visit, err := h.getVisitsUseCase.GetByID(c.UserContext(), visitID)
 	if err != nil {
 		if errors.Is(err, domain.ErrVisitNotFound) {
-			respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			return
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 		}
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 
 	// If user is sales rep, ensure it's their visit (supervisors and owner can view any visit)
 	if claims.Role == domain.RoleSalesRep && visit.SalesRepID != claims.StaffID {
-		respondJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden: cannot view other sales rep's visit"})
-		return
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: cannot view other sales rep's visit"})
 	}
 
-	respondJSON(w, http.StatusOK, visit)
+	return c.Status(fiber.StatusOK).JSON(visit)
 }

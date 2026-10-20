@@ -28,7 +28,9 @@ type ProductRepository interface {
 	FindByID(ctx context.Context, id string) (*Product, error)
 	FindBySKU(ctx context.Context, sku string) (*Product, error)
 	FindAllActive(ctx context.Context) ([]*Product, error)
+	FindAll(ctx context.Context) ([]*Product, error)
 	Save(ctx context.Context, product *Product) error
+	Delete(ctx context.Context, id string) (string, error)
 }
 
 // ProductPriceProvider defines the outbound port to retrieve the current base price of a product.
@@ -40,6 +42,8 @@ type ProductPriceProvider interface {
 type StaffRepository interface {
 	FindByEmail(ctx context.Context, email string) (*Staff, error)
 	FindByID(ctx context.Context, id string) (*Staff, error)
+	FindAll(ctx context.Context) ([]*Staff, error)
+	FindByRole(ctx context.Context, role StaffRole) ([]*Staff, error)
 	Save(ctx context.Context, staff *Staff) error
 }
 
@@ -47,14 +51,19 @@ type StaffRepository interface {
 type StoreRepository interface {
 	FindByID(ctx context.Context, id string) (*Store, error)
 	FindBySalesRepID(ctx context.Context, salesRepID string) ([]*Store, error)
+	FindAll(ctx context.Context) ([]*Store, error)
 	Save(ctx context.Context, store *Store) error
+	Delete(ctx context.Context, id string) (string, error)
 }
 
 // TerritoryRepository defines the outbound port for territory data access.
 type TerritoryRepository interface {
 	FindByID(ctx context.Context, id string) (*Territory, error)
+	FindByName(ctx context.Context, name string) (*Territory, error)
 	FindAll(ctx context.Context) ([]*Territory, error)
+	FindAllWithStats(ctx context.Context) ([]*TerritoryWithStats, error)
 	Save(ctx context.Context, territory *Territory) error
+	Delete(ctx context.Context, id string) error
 }
 
 // VisitRepository defines the outbound port for visit persistence and retrieval.
@@ -80,9 +89,14 @@ type TokenProvider interface {
 	ValidateToken(tokenString string) (*TokenClaims, error)
 }
 
-// WarehouseRepository defines the outbound port for warehouse lookup.
+// WarehouseRepository defines the outbound port for warehouse lookup and inventory management.
 type WarehouseRepository interface {
 	FindIDByTerritoryID(ctx context.Context, territoryID string) (string, error)
+	FindAll(ctx context.Context) ([]*Warehouse, error)
+	FindByID(ctx context.Context, id string) (*Warehouse, error)
+	ListWarehouseStocks(ctx context.Context, warehouseID string) ([]*WarehouseStockItem, error)
+	AdjustStock(ctx context.Context, warehouseID, productID string, deltaQty float64, mutationType, notes string) (*WarehouseStockItem, error)
+	EnsureProductStockEntries(ctx context.Context, productID string) error
 }
 
 // InventoryStockItem defines item to reserve in inventory-service.
@@ -135,5 +149,34 @@ type ReportRepository interface {
 type ReportAggregatorRepository interface {
 	AggregateTerritoryReport(ctx context.Context, territoryID, period string) (*SalesReportByTerritoryDoc, error)
 	ListTerritoryIDs(ctx context.Context) ([]string, error)
+}
+
+// PaymentRepository defines the outbound port for payment collection persistence and lookup.
+type PaymentRepository interface {
+	Save(ctx context.Context, payment *PaymentCollection) error
+	SaveWithOutboxAndOrderStatus(ctx context.Context, payment *PaymentCollection, order *Order, event *OutboxEvent) error
+	FindByID(ctx context.Context, id string) (*PaymentCollection, error)
+	FindByIdempotencyKey(ctx context.Context, key string) (*PaymentCollection, error)
+	FindByOrderID(ctx context.Context, orderID string) ([]*PaymentCollection, error)
+	SumCollectedAmountByOrderID(ctx context.Context, orderID string) (float64, error)
+}
+
+// CreditRiskAssessment represents the AI-evaluated credit risk evaluation result.
+type CreditRiskAssessment struct {
+	StoreID              string
+	RiskScore            float64
+	RiskTier             string // "LOW", "MEDIUM", "HIGH"
+	Decision             string // "APPROVE", "SUPERVISOR_APPROVAL_REQUIRED", "FORCE_COD"
+	CreditLimit          float64
+	CurrentBalance       float64
+	RemainingCredit      float64
+	OverdueInvoicesCount int32
+	MaxDaysPastDue       float64
+	Reasoning            string
+}
+
+// CreditRiskEvaluator defines the outbound port to evaluate B2B store credit risk via AI Service.
+type CreditRiskEvaluator interface {
+	EvaluateCreditRisk(ctx context.Context, storeID string, orderAmount float64) (*CreditRiskAssessment, error)
 }
 

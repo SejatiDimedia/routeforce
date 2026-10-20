@@ -1,177 +1,183 @@
 import React from 'react';
-import { ShieldCheck, RefreshCw, LogOut, BarChart3, CheckCircle2 } from 'lucide-react';
+import BrandLogo from './BrandLogo.jsx';
+import {
+  RefreshCw,
+  LogOut,
+  MapPin,
+  CheckCircle2,
+} from 'lucide-react';
 
-export default function Navbar({ staff, period, onPeriodChange, onRefresh, onLogout, activeTab, onTabChange, loading }) {
+export default function Navbar({
+  staff,
+  period,
+  onPeriodChange,
+  onRefresh,
+  onLogout,
+  loading,
+}) {
   return (
-    <header style={{
-      backgroundColor: '#0f172a',
-      color: '#f8fafc',
-      padding: '0.85rem 1.5rem',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      borderBottom: '1px solid #1e293b',
-      boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-      position: 'sticky',
-      top: 0,
-      zIndex: 50,
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-          <div style={{
-            width: '36px',
-            height: '36px',
-            borderRadius: '8px',
-            backgroundColor: '#2563eb',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontWeight: 'bold',
-            fontSize: '1.2rem',
-            color: '#fff',
-          }}>
-            RF
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '700', letterSpacing: '-0.025em' }}>
-              RouteForce
-            </h1>
-            <span style={{ fontSize: '0.72rem', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Admin & Reporting Dashboard
-            </span>
-          </div>
-        </div>
+    <header
+      style={{
+        backgroundColor: '#0b192c',
+        color: '#ffffff',
+        height: '60px',
+        padding: '0 1.75rem',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        position: 'sticky',
+        top: 0,
+        zIndex: 50,
+        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
+      }}
+    >
+      {/* Brand & Context */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+        <BrandLogo
+          variant="horizontal"
+          size={32}
+          theme="dark"
+          subtitle="Supervisor Portal"
+        />
 
-        {/* Navigation Tabs */}
-        <nav style={{ display: 'flex', gap: '0.5rem' }}>
-          <button
-            onClick={() => onTabChange('overview')}
-            style={{
-              padding: '0.45rem 0.9rem',
-              borderRadius: '6px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '0.85rem',
-              fontWeight: '600',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              backgroundColor: activeTab === 'overview' ? '#2563eb' : 'transparent',
-              color: activeTab === 'overview' ? '#ffffff' : '#94a3b8',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <BarChart3 size={16} />
-            Analytics & Reports
-          </button>
-          <button
-            onClick={() => onTabChange('orders')}
-            style={{
-              padding: '0.45rem 0.9rem',
-              borderRadius: '6px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '0.85rem',
-              fontWeight: '600',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              backgroundColor: activeTab === 'orders' ? '#2563eb' : 'transparent',
-              color: activeTab === 'orders' ? '#ffffff' : '#94a3b8',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <CheckCircle2 size={16} />
-            Order Approvals
-          </button>
-        </nav>
+        <div style={{ height: '18px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.15)' }} />
+
+        {/* Territory Scope Indicator */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#cbd5e1', fontSize: '0.8rem' }}>
+          <MapPin size={14} color="#38bdf8" />
+          <span style={{ fontWeight: '600' }}>East Bandung Territory</span>
+        </div>
       </div>
 
+      {/* Right Controls */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        {/* System Online Status */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.35rem',
+            fontSize: '0.72rem',
+            fontWeight: '600',
+            color: '#34d399',
+            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+            border: '1px solid rgba(16, 185, 129, 0.25)',
+            padding: '0.25rem 0.6rem',
+            borderRadius: '9999px',
+          }}
+        >
+          <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10b981' }} />
+          <span>Server Connected</span>
+        </div>
+
         {/* Period Selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem' }}>
-          <label htmlFor="period-select" style={{ color: '#94a3b8', fontWeight: '500' }}>Periode:</label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#94a3b8' }}>
+          <span>Period:</span>
           <select
-            id="period-select"
             value={period}
             onChange={(e) => onPeriodChange(e.target.value)}
             style={{
               backgroundColor: '#1e293b',
-              color: '#f8fafc',
+              color: '#ffffff',
               border: '1px solid #334155',
-              padding: '0.35rem 0.6rem',
+              padding: '0.3rem 0.65rem',
               borderRadius: '6px',
-              fontSize: '0.85rem',
-              cursor: 'pointer',
+              fontSize: '0.8rem',
+              fontWeight: '600',
               outline: 'none',
+              cursor: 'pointer',
             }}
           >
-            <option value="2026-09">September 2026</option>
-            <option value="2026-08">Agustus 2026</option>
-            <option value="2026-10">Oktober 2026</option>
+            <option value="2026-09">Sep 2026</option>
+            <option value="2026-08">Aug 2026</option>
+            <option value="2026-10">Oct 2026</option>
           </select>
         </div>
 
+        {/* Sync Button */}
         <button
           onClick={onRefresh}
           disabled={loading}
-          title="Refresh Data"
+          title="Sync Server Transactional Data"
           style={{
             backgroundColor: '#1e293b',
-            color: '#f8fafc',
+            color: '#38bdf8',
             border: '1px solid #334155',
-            padding: '0.35rem 0.7rem',
+            padding: '0.35rem 0.8rem',
             borderRadius: '6px',
-            cursor: loading ? 'not-allowed' : 'pointer',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.3rem',
+            gap: '0.4rem',
             fontSize: '0.8rem',
-            opacity: loading ? 0.6 : 1,
+            fontWeight: '600',
+            cursor: loading ? 'not-allowed' : 'pointer',
+            transition: 'all 0.15s ease',
           }}
         >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Sync
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          <span>{loading ? 'Syncing...' : 'Sync Data'}</span>
         </button>
 
-        {/* Staff badge */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          padding: '0.3rem 0.7rem',
-          backgroundColor: '#1e293b',
-          borderRadius: '9999px',
-          border: '1px solid #334155',
-        }}>
-          <ShieldCheck size={16} color="#38bdf8" />
-          <div style={{ fontSize: '0.78rem' }}>
-            <span style={{ fontWeight: '600', color: '#f8fafc' }}>{staff?.name || 'Staff'}</span>
-            <span style={{ marginLeft: '0.4rem', color: '#38bdf8', textTransform: 'capitalize', fontWeight: '500' }}>
-              ({staff?.role || 'supervisor'})
-            </span>
+        {/* Staff Profile Pill */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.65rem',
+            padding: '0.25rem 0.75rem 0.25rem 0.35rem',
+            backgroundColor: '#1e293b',
+            borderRadius: '9999px',
+            border: '1px solid #334155',
+          }}
+        >
+          <div
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '50%',
+              backgroundColor: '#0284c7',
+              color: '#ffffff',
+              fontSize: '0.8rem',
+              fontWeight: '700',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {(staff?.name || 'Siti')[0]}
+          </div>
+
+          <div style={{ lineHeight: '1.2' }}>
+            <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
+              {staff?.name || 'Siti Supervisor'}
+            </div>
+            <div style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'capitalize' }}>
+              {staff?.role === 'owner' ? 'Principal Owner' : 'Area Manager (Supervisor)'}
+            </div>
           </div>
         </div>
 
+        {/* Logout Button */}
         <button
           onClick={onLogout}
-          title="Logout"
+          title="Sign out of Dashboard"
           style={{
-            backgroundColor: '#ef4444',
-            color: '#fff',
+            background: 'none',
             border: 'none',
-            padding: '0.4rem 0.8rem',
-            borderRadius: '6px',
+            color: '#f87171',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: '0.3rem',
-            fontSize: '0.8rem',
+            padding: '0.35rem 0.5rem',
+            borderRadius: '6px',
+            fontSize: '0.78rem',
             fontWeight: '600',
           }}
         >
-          <LogOut size={14} />
-          Keluar
+          <LogOut size={15} />
+          <span>Sign Out</span>
         </button>
       </div>
     </header>

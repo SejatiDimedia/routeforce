@@ -1,7 +1,7 @@
 package http
 
 import (
-	"net/http"
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 )
@@ -16,19 +16,16 @@ func NewCatalogHandler(getCatalogUC *application.GetCatalogUseCase) *CatalogHand
 	}
 }
 
-func (h *CatalogHandler) HandleGetCatalog(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	catalog, err := h.getCatalogUC.Execute(r.Context())
+// HandleGetCatalog handles GET /api/v1/catalog/products
+func (h *CatalogHandler) HandleGetCatalog(c *fiber.Ctx) error {
+	catalog, err := h.getCatalogUC.Execute(c.UserContext())
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to retrieve product catalog: " + err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "failed to retrieve product catalog: " + err.Error(),
+		})
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"data": catalog,
 	})
 }

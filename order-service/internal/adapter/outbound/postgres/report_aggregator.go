@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"math"
 
 	"routeforce/order-service/internal/domain"
 )
@@ -113,6 +114,7 @@ func (r *ReportAggregatorRepository) AggregateTerritoryReport(ctx context.Contex
 	var coveragePct float64
 	if totalStores > 0 {
 		coveragePct = (float64(visitedStores) / float64(totalStores)) * 100.0
+		coveragePct = math.Round(coveragePct*100) / 100
 	}
 
 	storeCoverage := domain.StoreCoverageStat{

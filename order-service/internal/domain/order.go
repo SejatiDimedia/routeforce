@@ -22,6 +22,7 @@ var (
 	ErrUnauthorizedOrderAccess = errors.New("unauthorized: order belongs to a different sales rep")
 	ErrInsufficientStock       = errors.New("insufficient stock")
 	ErrWarehouseNotFound       = errors.New("warehouse not found for territory")
+	ErrCreditRiskRejected      = errors.New("order credit risk rejected by AI: must pay Cash on Delivery (COD)")
 )
 
 type Channel string

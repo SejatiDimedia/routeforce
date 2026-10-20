@@ -42,6 +42,11 @@ func (h *InventoryHttpHandler) WithNotificationService(notifService *application
 
 func (h *InventoryHttpHandler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/health", h.handleHealth)
+	mux.HandleFunc("/healthz", h.handleHealth)
+	mux.HandleFunc("/livez", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "alive"})
+	})
+	mux.HandleFunc("/readyz", h.handleHealth)
 	mux.HandleFunc("/api/v1/inventory/reserve", h.handleReserve)
 	mux.HandleFunc("/api/v1/inventory/confirm", h.handleConfirm)
 	mux.HandleFunc("/api/v1/inventory/release", h.handleRelease)

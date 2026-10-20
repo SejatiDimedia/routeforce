@@ -1,9 +1,9 @@
 package http
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 )
@@ -18,40 +18,32 @@ func NewSyncHandler(syncBatchUseCase *application.SyncBatchUseCase) *SyncHandler
 	}
 }
 
-func (h *SyncHandler) HandleSyncBatch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+// HandleSyncBatch handles POST /api/v1/sync/batch
+func (h *SyncHandler) HandleSyncBatch(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
 	var input application.SyncBatchInput
-	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
-		return
+	if err := c.BodyParser(&input); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid request body: " + err.Error()})
 	}
 
 	input.SalesRepID = claims.StaffID
 
-	output, err := h.syncBatchUseCase.Execute(r.Context(), input)
+	output, err := h.syncBatchUseCase.Execute(c.UserContext(), input)
 	if err != nil {
 		if errors.Is(err, application.ErrEmptyDeviceID) {
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		}
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal sync error: " + err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "internal sync error: " + err.Error()})
 	}
 
-	statusCode := http.StatusOK
+	statusCode := fiber.StatusOK
 	if output.HasConflicts {
-		statusCode = http.StatusMultiStatus // 207 Multi-Status
+		statusCode = fiber.StatusMultiStatus // 207 Multi-Status
 	}
 
-	respondJSON(w, statusCode, output)
+	return c.Status(statusCode).JSON(output)
 }

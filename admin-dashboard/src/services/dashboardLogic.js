@@ -2,10 +2,53 @@
  * Dashboard business logic & data transformations
  */
 
+export function formatNumber(val, decimals = null) {
+  if (val == null || val === '') return '0';
+  const num = Number(val);
+  if (isNaN(num)) return '0';
+
+  if (decimals !== null && decimals >= 0) {
+    const fixed = num.toFixed(decimals);
+    const [intPart, decPart] = fixed.split('.');
+    const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return decPart ? `${formattedInt},${decPart}` : formattedInt;
+  }
+
+  if (num % 1 !== 0) {
+    const parts = num.toString().split('.');
+    const formattedInt = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${formattedInt},${parts[1]}`;
+  }
+
+  return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+export function formatNominal(val, withCurrency = false) {
+  const formatted = formatNumber(val);
+  return withCurrency ? `Rp ${formatted}` : formatted;
+}
+
+export function parseFormattedNumber(str) {
+  if (str == null) return 0;
+  if (typeof str === 'number') return str;
+  const cleaned = str.toString().replace(/[^0-9,-]/g, '').replace(',', '.');
+  const num = parseFloat(cleaned);
+  return isNaN(num) ? 0 : num;
+}
+
 export function formatCurrency(amount) {
-  if (amount == null || isNaN(amount)) return 'Rp 0';
+  if (amount == null || amount === '' || isNaN(amount)) return 'Rp 0';
   const num = Math.round(Number(amount));
-  return 'Rp ' + num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return 'Rp ' + formatNumber(num);
+}
+
+export function formatPercentage(val, maxDecimals = 1) {
+  if (val == null || isNaN(val)) return '0%';
+  const num = Number(val);
+  if (num === 0) return '0%';
+  if (num % 1 === 0) return `${num}%`;
+  const decimals = (num > 0 && num < 1) ? 2 : maxDecimals;
+  return `${parseFloat(num.toFixed(decimals))}%`;
 }
 
 export function calculateKPISummary(reports = [], orders = []) {
@@ -67,4 +110,28 @@ export function aggregateTopProducts(reports = []) {
   }
 
   return Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue);
+}
+
+export function calculateGeofenceCompliance(stores = [], thresholdMeters = 100) {
+  let totalVisited = 0;
+  let violations = 0;
+
+  for (const s of stores) {
+    if (s.status === 'completed') {
+      totalVisited++;
+      if (s.distance_meters > thresholdMeters || s.is_geofence_valid === false) {
+        violations++;
+      }
+    }
+  }
+
+  const validCount = totalVisited - violations;
+  const complianceRate = totalVisited > 0 ? Math.round((validCount / totalVisited) * 100) : 100;
+
+  return {
+    totalVisited,
+    violations,
+    validCount,
+    complianceRate,
+  };
 }

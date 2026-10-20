@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, RefreshControl } from 'react-native';
-import { RefreshCw, Wifi, WifiOff, AlertTriangle, CheckCircle, Database, Smartphone, ShieldAlert } from 'lucide-react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { RefreshCw, Wifi, WifiOff, AlertTriangle, CheckCircle, Database, ShieldAlert } from 'lucide-react';
 import { db } from '../lib/database.js';
 import { syncManager } from '../lib/syncManager.js';
 
@@ -36,16 +36,35 @@ export default function SyncCenterScreen() {
 
   const handleSyncNow = async () => {
     setSyncResult(null);
+
+    // Sync latest product catalog from server
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('rf_field_token') : null;
+    if (token && isOnline) {
+      try {
+        const prodRes = await fetch('/api/v1/products', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (prodRes.ok) {
+          const prods = await prodRes.json();
+          if (Array.isArray(prods) && prods.length > 0) {
+            db.syncProducts(prods);
+          }
+        }
+      } catch (e) {
+        console.warn('Could not refresh products in Sync Center:', e);
+      }
+    }
+
     const res = await syncManager.triggerSync();
     setSyncResult(res);
     loadData();
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
         <Text style={styles.title}>Sync Center</Text>
-        <Text style={styles.subtitle}>Store-and-Forward Offline Engine & Conflict Resolution</Text>
+        <Text style={styles.subtitle}>Offline transaction synchronization and warehouse inventory status</Text>
       </View>
 
       {/* Network Mode Card */}
@@ -53,15 +72,15 @@ export default function SyncCenterScreen() {
         <View style={styles.modeRow}>
           <View style={styles.modeInfo}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {isOnline ? <Wifi size={20} color="#10b981" /> : <WifiOff size={20} color="#f59e0b" />}
+              {isOnline ? <Wifi size={20} color="#059669" /> : <WifiOff size={20} color="#d97706" />}
               <Text style={styles.modeTitle}>
-                {isOnline ? 'Online (Terhubung)' : 'Mode Airplane / Offline'}
+                {isOnline ? 'Online (Connected to Server)' : 'Field Mode (Offline)'}
               </Text>
             </View>
             <Text style={styles.modeDesc}>
               {isOnline
-                ? 'Data transaksi dikirim langsung ke server backend'
-                : 'Transaksi disimpan di SQLite offline lokal perangkat'}
+                ? 'Transactions automatically sync to the central server and reserve warehouse stock in real time'
+                : 'Transactions are safely stored in local device memory and sent when online'}
             </Text>
           </View>
 
@@ -69,8 +88,8 @@ export default function SyncCenterScreen() {
             style={[styles.toggleBtn, isOnline ? styles.toggleBtnOffline : styles.toggleBtnOnline]}
             onPress={handleToggleConnection}
           >
-            <Text style={styles.toggleBtnText}>
-              {isOnline ? 'Simulasi Offline' : 'Aktifkan Online'}
+            <Text style={[styles.toggleBtnText, isOnline ? styles.toggleTextOffline : styles.toggleTextOnline]}>
+              {isOnline ? 'Simulate Offline Mode' : 'Switch to Online Mode'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -79,20 +98,20 @@ export default function SyncCenterScreen() {
       {/* Sync Action & Stats */}
       <View style={styles.statsCard}>
         <View style={styles.statBox}>
-          <Text style={styles.statNumber}>{queue.length}</Text>
-          <Text style={styles.statLabel}>Antrean Pending</Text>
+          <Text style={[styles.statNumber, { color: '#0284c7' }]}>{queue.length}</Text>
+          <Text style={styles.statLabel}>Pending Queue</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: '#f43f5e' }]}>{conflicts.length}</Text>
-          <Text style={styles.statLabel}>Konflik Stok</Text>
+          <Text style={[styles.statNumber, { color: '#dc2626' }]}>{conflicts.length}</Text>
+          <Text style={styles.statLabel}>Stock Conflicts</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
-          <Text style={[styles.statNumber, { color: '#10b981' }]}>
+          <Text style={[styles.statNumber, { color: '#059669' }]}>
             {db.getOrders().filter((o) => o.status === 'synced').length}
           </Text>
-          <Text style={styles.statLabel}>Order Synced</Text>
+          <Text style={styles.statLabel}>Synced Orders</Text>
         </View>
       </View>
 
@@ -101,9 +120,9 @@ export default function SyncCenterScreen() {
         disabled={!isOnline || isSyncing || queue.length === 0}
         onPress={handleSyncNow}
       >
-        <RefreshCw size={18} color="#ffffff" style={isSyncing && styles.spin} />
+        <RefreshCw size={17} color="#ffffff" />
         <Text style={styles.syncBtnText}>
-          {isSyncing ? 'Sedang Menyinkronkan...' : queue.length === 0 ? 'Semua Data Terkini' : `Kirim Antrean Sync (${queue.length})`}
+          {isSyncing ? 'Syncing...' : queue.length === 0 ? 'All Data Up to Date' : `Push Sync Queue (${queue.length})`}
         </Text>
       </TouchableOpacity>
 
@@ -111,21 +130,21 @@ export default function SyncCenterScreen() {
       {syncResult && (
         <View style={[styles.resultBanner, syncResult.success ? styles.resultSuccess : styles.resultError]}>
           {syncResult.success ? (
-            <CheckCircle size={18} color="#10b981" />
+            <CheckCircle size={18} color="#059669" />
           ) : (
-            <AlertTriangle size={18} color="#ef4444" />
+            <AlertTriangle size={18} color="#dc2626" />
           )}
           <View style={{ flex: 1 }}>
-            <Text style={styles.resultTitle}>
+            <Text style={[styles.resultTitle, syncResult.success ? { color: '#059669' } : { color: '#dc2626' }]}>
               {syncResult.status === 207
-                ? 'Sinkronisasi Parsial (Multi-Status 207)'
+                ? 'Partial Sync'
                 : syncResult.success
-                ? 'Sinkronisasi Berhasil (200 OK)'
-                : 'Gagal Sinkronisasi'}
+                ? 'Sync Successful'
+                : 'Sync Failed'}
             </Text>
             <Text style={styles.resultDesc}>
               {syncResult.success
-                ? `Visits: ${syncResult.syncedVisits || 0} | Orders: ${syncResult.syncedOrders || 0} | Konflik: ${syncResult.conflicts || 0}`
+                ? `Visits: ${syncResult.syncedVisits || 0} | Orders: ${syncResult.syncedOrders || 0} | Conflicts: ${syncResult.conflicts || 0}`
                 : syncResult.error || syncResult.reason}
             </Text>
           </View>
@@ -136,23 +155,23 @@ export default function SyncCenterScreen() {
       {conflicts.length > 0 && (
         <View style={styles.conflictSection}>
           <View style={styles.sectionHeader}>
-            <ShieldAlert size={18} color="#f43f5e" />
-            <Text style={styles.sectionTitle}>Pusat Resolusi Konflik</Text>
+            <ShieldAlert size={18} color="#dc2626" />
+            <Text style={styles.sectionTitle}>Transaction Conflicts</Text>
           </View>
           <Text style={styles.conflictIntro}>
-            Order berikut ditolak oleh backend (misal: kuota stok habis di gudang). Perlu peninjauan manual:
+            The following transactions require supervisor review (e.g. insufficient warehouse stock during sync):
           </Text>
 
           {conflicts.map((c) => (
             <View key={c.id} style={styles.conflictCard}>
               <View style={styles.conflictHeader}>
-                <Text style={styles.conflictType}>Tipe: {c.entity_type.toUpperCase()}</Text>
+                <Text style={styles.conflictType}>Type: {c.entity_type.toUpperCase()}</Text>
                 <View style={styles.conflictBadge}>
-                  <Text style={styles.conflictBadgeText}>Manual Review</Text>
+                  <Text style={styles.conflictBadgeText}>Needs Review</Text>
                 </View>
               </View>
-              <Text style={styles.conflictUlid}>Entity ULID: {c.entity_id}</Text>
-              <Text style={styles.conflictReason}>Alasan: {c.reason}</Text>
+              <Text style={styles.conflictUlid}>Transaction ID: {c.entity_id}</Text>
+              <Text style={styles.conflictReason}>Cause: {c.reason}</Text>
             </View>
           ))}
         </View>
@@ -161,14 +180,14 @@ export default function SyncCenterScreen() {
       {/* Local Queue Inspector */}
       <View style={styles.queueSection}>
         <View style={styles.sectionHeader}>
-          <Database size={18} color="#38bdf8" />
-          <Text style={styles.sectionTitle}>Antrean SQLite Lokal</Text>
+          <Database size={18} color="#0284c7" />
+          <Text style={styles.sectionTitle}>Local Offline Data Queue</Text>
         </View>
 
         {queue.length === 0 ? (
           <View style={styles.emptyCard}>
-            <CheckCircle size={28} color="#10b981" />
-            <Text style={styles.emptyText}>Tidak ada antrean pending</Text>
+            <CheckCircle size={26} color="#059669" />
+            <Text style={styles.emptyText}>No pending items. All transaction data is synchronized.</Text>
           </View>
         ) : (
           <View style={styles.queueList}>
@@ -180,7 +199,7 @@ export default function SyncCenterScreen() {
                 </View>
                 <Text style={styles.queueUlid}>{item.entity_id}</Text>
                 <Text style={styles.queueTime}>
-                  Dibuat: {new Date(item.created_at).toLocaleTimeString('id-ID')}
+                  Created: {new Date(item.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                 </Text>
               </View>
             ))}
@@ -194,28 +213,37 @@ export default function SyncCenterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#f8fafc',
+  },
+  contentContainer: {
     padding: 16,
+    paddingBottom: 32,
   },
   header: {
     marginBottom: 16,
   },
   title: {
     fontSize: 22,
-    fontWeight: '700',
-    color: '#f8fafc',
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
   },
   card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#e2e8f0',
     marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
   modeRow: {
     gap: 12,
@@ -224,42 +252,54 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   modeTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#f8fafc',
+    color: '#0f172a',
   },
   modeDesc: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
   },
   toggleBtn: {
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 6,
-    marginTop: 4,
+    borderRadius: 8,
+    marginTop: 6,
+    borderWidth: 1,
   },
   toggleBtnOffline: {
-    backgroundColor: '#334155',
+    backgroundColor: '#f1f5f9',
+    borderColor: '#cbd5e1',
   },
   toggleBtnOnline: {
-    backgroundColor: '#059669',
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
   },
   toggleBtnText: {
-    color: '#ffffff',
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  toggleTextOffline: {
+    color: '#475569',
+  },
+  toggleTextOnline: {
+    color: '#059669',
   },
   statsCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#e2e8f0',
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
     marginBottom: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
   },
   statBox: {
     alignItems: 'center',
@@ -268,20 +308,20 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#38bdf8',
   },
   statLabel: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748b',
     marginTop: 2,
+    fontWeight: '500',
   },
   statDivider: {
     width: 1,
-    height: 30,
-    backgroundColor: '#1e293b',
+    height: 32,
+    backgroundColor: '#f1f5f9',
   },
   syncBtn: {
-    backgroundColor: '#2563eb',
+    backgroundColor: '#0284c7',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -289,10 +329,14 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 10,
     marginBottom: 16,
+    shadowColor: '#0284c7',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
   },
   syncBtnDisabled: {
-    backgroundColor: '#334155',
-    opacity: 0.5,
+    backgroundColor: '#e2e8f0',
+    shadowOpacity: 0,
   },
   syncBtnText: {
     color: '#ffffff',
@@ -301,59 +345,56 @@ const styles = StyleSheet.create({
   },
   resultBanner: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 12,
+    gap: 12,
+    padding: 14,
     borderRadius: 10,
     marginBottom: 16,
+    borderWidth: 1,
   },
   resultSuccess: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderWidth: 1,
-    borderColor: '#10b981',
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
   },
   resultError: {
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderWidth: 1,
-    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2',
+    borderColor: '#fecaca',
   },
   resultTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#f8fafc',
   },
   resultDesc: {
     fontSize: 12,
-    color: '#cbd5e1',
+    color: '#475569',
     marginTop: 2,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#f8fafc',
   },
   conflictSection: {
     marginBottom: 20,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
   conflictIntro: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748b',
     marginBottom: 10,
   },
   conflictCard: {
-    backgroundColor: 'rgba(244, 63, 94, 0.08)',
-    borderRadius: 10,
-    padding: 12,
+    backgroundColor: '#fffdf7',
     borderWidth: 1,
-    borderColor: 'rgba(244, 63, 94, 0.3)',
-    marginBottom: 8,
+    borderColor: '#fed7aa',
+    padding: 14,
+    borderRadius: 10,
     gap: 4,
+    marginBottom: 8,
   },
   conflictHeader: {
     flexDirection: 'row',
@@ -363,77 +404,85 @@ const styles = StyleSheet.create({
   conflictType: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#f43f5e',
+    color: '#9a3412',
   },
   conflictBadge: {
-    backgroundColor: '#f43f5e',
-    paddingHorizontal: 6,
+    backgroundColor: '#ffedd5',
+    paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 4,
   },
   conflictBadgeText: {
-    color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
+    color: '#c2410c',
   },
   conflictUlid: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: 'monospace',
-    color: '#cbd5e1',
+    color: '#475569',
   },
   conflictReason: {
     fontSize: 12,
-    color: '#fca5a5',
+    color: '#b45309',
+    fontWeight: '600',
   },
   queueSection: {
-    marginBottom: 40,
+    marginBottom: 30,
   },
   emptyCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
     padding: 24,
-    alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
     gap: 8,
   },
   emptyText: {
-    color: '#94a3b8',
     fontSize: 13,
+    color: '#64748b',
+    fontWeight: '500',
   },
   queueList: {
     gap: 8,
+    marginTop: 8,
   },
   queueCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: '#e2e8f0',
+    gap: 3,
   },
   queueHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    alignItems: 'center',
   },
   queueType: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#38bdf8',
+    color: '#0284c7',
   },
   queueStatus: {
-    fontSize: 11,
-    color: '#f59e0b',
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    color: '#d97706',
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
   },
   queueUlid: {
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: 'monospace',
-    color: '#f1f5f9',
+    color: '#334155',
   },
   queueTime: {
     fontSize: 10,
-    color: '#64748b',
-    marginTop: 4,
+    color: '#94a3b8',
   },
 });

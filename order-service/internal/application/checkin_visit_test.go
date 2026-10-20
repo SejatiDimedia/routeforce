@@ -83,9 +83,22 @@ func (m *mockStoreRepository) FindBySalesRepID(ctx context.Context, salesRepID s
 	return result, nil
 }
 
+func (m *mockStoreRepository) FindAll(ctx context.Context) ([]*domain.Store, error) {
+	var result []*domain.Store
+	for _, s := range m.stores {
+		result = append(result, s)
+	}
+	return result, nil
+}
+
 func (m *mockStoreRepository) Save(ctx context.Context, store *domain.Store) error {
 	m.stores[store.ID] = store
 	return nil
+}
+
+func (m *mockStoreRepository) Delete(ctx context.Context, id string) (string, error) {
+	delete(m.stores, id)
+	return "deleted", nil
 }
 
 func TestCheckinVisit_Success_WithClientULID(t *testing.T) {
