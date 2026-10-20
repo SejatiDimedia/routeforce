@@ -1,10 +1,10 @@
 package http
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
@@ -42,33 +42,26 @@ func NewPaymentHandler(
 }
 
 // HandleCollectPayment handles POST /api/v1/payments/collect (Authenticated Sales Rep)
-func (h *PaymentHandler) HandleCollectPayment(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+func (h *PaymentHandler) HandleCollectPayment(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
 	var req CollectPaymentRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
 	}
 
 	idempotencyKey := strings.TrimSpace(req.IdempotencyKey)
 	if idempotencyKey == "" {
-		idempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+		idempotencyKey = strings.TrimSpace(c.Get("Idempotency-Key"))
 	}
 	if idempotencyKey == "" {
-		idempotencyKey = strings.TrimSpace(r.Header.Get("X-Idempotency-Key"))
+		idempotencyKey = strings.TrimSpace(c.Get("X-Idempotency-Key"))
 	}
 
-	output, err := h.recordPaymentUseCase.Execute(r.Context(), application.RecordPaymentInput{
+	output, err := h.recordPaymentUseCase.Execute(c.UserContext(), application.RecordPaymentInput{
 		OrderID:        req.OrderID,
 		CollectedBy:    claims.StaffID,
 		Amount:         req.Amount,
@@ -76,72 +69,56 @@ func (h *PaymentHandler) HandleCollectPayment(w http.ResponseWriter, r *http.Req
 		IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
-		h.handlePaymentError(w, err)
-		return
+		return h.handlePaymentError(c, err)
 	}
 
-	statusCode := http.StatusCreated
+	statusCode := fiber.StatusCreated
 	if output.IsDuplicate {
-		statusCode = http.StatusOK
+		statusCode = fiber.StatusOK
 	}
 
-	respondJSON(w, statusCode, output)
+	return c.Status(statusCode).JSON(output)
 }
 
-// HandleOrderPayments handles GET /api/v1/payments/orders/{order_id}
-func (h *PaymentHandler) HandleOrderPayments(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	claims, ok := GetClaims(r.Context())
+// HandleOrderPayments handles GET /api/v1/payments/orders/:id
+func (h *PaymentHandler) HandleOrderPayments(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
-		respondJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
 	}
 
-	pathParts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if len(pathParts) < 4 {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "missing order_id in path"})
-		return
+	orderID := c.Params("id")
+	if orderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "missing order_id in path"})
 	}
-	orderID := pathParts[len(pathParts)-1]
 
-	payments, err := h.paymentRepo.FindByOrderID(r.Context(), orderID)
+	payments, err := h.paymentRepo.FindByOrderID(c.UserContext(), orderID)
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to query payments"})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "failed to query payments"})
 	}
 
-	totalCollected, _ := h.paymentRepo.SumCollectedAmountByOrderID(r.Context(), orderID)
+	totalCollected, _ := h.paymentRepo.SumCollectedAmountByOrderID(c.UserContext(), orderID)
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"order_id":        orderID,
 		"total_collected": totalCollected,
 		"payments":        payments,
 	})
 }
 
-// HandlePaymentWebhook handles POST /api/v1/webhooks/payment (PRD line 329)
-func (h *PaymentHandler) HandlePaymentWebhook(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
+// HandlePaymentWebhook handles POST /api/v1/webhooks/payment
+func (h *PaymentHandler) HandlePaymentWebhook(c *fiber.Ctx) error {
 	var req PaymentWebhookRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-		return
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
 	}
 
 	idempotencyKey := strings.TrimSpace(req.IdempotencyKey)
 	if idempotencyKey == "" {
-		idempotencyKey = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+		idempotencyKey = strings.TrimSpace(c.Get("Idempotency-Key"))
 	}
 	if idempotencyKey == "" {
-		idempotencyKey = strings.TrimSpace(r.Header.Get("X-Idempotency-Key"))
+		idempotencyKey = strings.TrimSpace(c.Get("X-Idempotency-Key"))
 	}
 
 	collectedBy := strings.TrimSpace(req.CollectedBy)
@@ -149,7 +126,7 @@ func (h *PaymentHandler) HandlePaymentWebhook(w http.ResponseWriter, r *http.Req
 		collectedBy = "b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22" // Default system/sales staff ID
 	}
 
-	output, err := h.recordPaymentUseCase.Execute(r.Context(), application.RecordPaymentInput{
+	output, err := h.recordPaymentUseCase.Execute(c.UserContext(), application.RecordPaymentInput{
 		OrderID:        req.OrderID,
 		CollectedBy:    collectedBy,
 		Amount:         req.Amount,
@@ -157,33 +134,32 @@ func (h *PaymentHandler) HandlePaymentWebhook(w http.ResponseWriter, r *http.Req
 		IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
-		h.handlePaymentError(w, err)
-		return
+		return h.handlePaymentError(c, err)
 	}
 
-	statusCode := http.StatusCreated
+	statusCode := fiber.StatusCreated
 	if output.IsDuplicate {
-		statusCode = http.StatusOK
+		statusCode = fiber.StatusOK
 	}
 
-	respondJSON(w, statusCode, output)
+	return c.Status(statusCode).JSON(output)
 }
 
-func (h *PaymentHandler) handlePaymentError(w http.ResponseWriter, err error) {
+func (h *PaymentHandler) handlePaymentError(c *fiber.Ctx, err error) error {
 	switch {
 	case errors.Is(err, domain.ErrEmptyIdempotencyKey),
 		errors.Is(err, domain.ErrEmptyOrderID),
 		errors.Is(err, domain.ErrEmptyCollectedBy),
 		errors.Is(err, domain.ErrInvalidPaymentAmount),
 		errors.Is(err, domain.ErrInvalidPaymentMethod):
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 	case errors.Is(err, domain.ErrOrderNotFound):
-		respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
 	case errors.Is(err, domain.ErrPaymentOverAmount),
 		errors.Is(err, domain.ErrOrderAlreadyPaid),
 		errors.Is(err, domain.ErrOrderCannotBeModified):
-		respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
 	default:
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 }

@@ -1,9 +1,10 @@
 package http
 
 import (
-	"net/http"
 	"strings"
 	"time"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 )
@@ -23,14 +24,9 @@ func NewReportHandler(
 	}
 }
 
-func (h *ReportHandler) HandleTerritoryReports(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	query := r.URL.Query()
-	period := strings.TrimSpace(query.Get("period"))
+// HandleTerritoryReports handles GET /api/v1/reports/territory?period=...&territory_id=...
+func (h *ReportHandler) HandleTerritoryReports(c *fiber.Ctx) error {
+	period := strings.TrimSpace(c.Query("period"))
 	if period == "" || period == "this_month" {
 		period = time.Now().UTC().Format("2006-01")
 	} else if period == "last_month" {
@@ -38,20 +34,21 @@ func (h *ReportHandler) HandleTerritoryReports(w http.ResponseWriter, r *http.Re
 	}
 
 	var territoryIDPtr *string
-	if terrID := strings.TrimSpace(query.Get("territory_id")); terrID != "" {
+	if terrID := strings.TrimSpace(c.Query("territory_id")); terrID != "" {
 		territoryIDPtr = &terrID
 	}
 
-	reports, err := h.getReportUC.Execute(r.Context(), application.GetTerritoryReportInput{
+	reports, err := h.getReportUC.Execute(c.UserContext(), application.GetTerritoryReportInput{
 		TerritoryID: territoryIDPtr,
 		Period:      period,
 	})
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch territory reports: " + err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "failed to fetch territory reports: " + err.Error(),
+		})
 	}
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
 		"period":  period,
 		"reports": reports,
 	})
