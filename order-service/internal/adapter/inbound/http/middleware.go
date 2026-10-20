@@ -1,9 +1,6 @@
 package http
 
 import (
-	"context"
-	"encoding/json"
-	"net/http"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -15,17 +12,9 @@ import (
 const claimsContextKey = "routeforce_auth_claims"
 
 // GetClaims mengambil TokenClaims dari Fiber Context Locals.
-func GetClaims(target any) (*domain.TokenClaims, bool) {
-	switch v := target.(type) {
-	case *fiber.Ctx:
-		claims, ok := v.Locals(string(claimsContextKey)).(*domain.TokenClaims)
-		return claims, ok
-	case context.Context:
-		claims, ok := v.Value(claimsContextKey).(*domain.TokenClaims)
-		return claims, ok
-	default:
-		return nil, false
-	}
+func GetClaims(c *fiber.Ctx) (*domain.TokenClaims, bool) {
+	claims, ok := c.Locals(claimsContextKey).(*domain.TokenClaims)
+	return claims, ok
 }
 
 // AuthMiddleware memvalidasi JWT Bearer token dan menyimpannya di c.Locals.
@@ -99,11 +88,4 @@ func TraceIDMiddleware() fiber.Handler {
 
 		return err
 	}
-}
-
-// Helper sementara untuk file handler lama yang belum dimigrasi (akan dihapus setelah semua handler migrasi).
-func respondJSON(w http.ResponseWriter, statusCode int, data interface{}) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-	_ = json.NewEncoder(w).Encode(data)
 }
