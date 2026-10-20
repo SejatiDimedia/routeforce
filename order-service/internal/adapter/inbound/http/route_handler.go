@@ -1,10 +1,11 @@
 package http
 
 import (
-	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 )
@@ -22,41 +23,37 @@ func NewRouteHandler(trackingUseCase *application.GetRouteTrackingUseCase) *Rout
 }
 
 // HandleTracking handles GET /api/v1/routes/tracking?sales_rep_id=...&date=...&threshold=...
-func (h *RouteHandler) HandleTracking(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	salesRepID := strings.TrimSpace(r.URL.Query().Get("sales_rep_id"))
+func (h *RouteHandler) HandleTracking(c *fiber.Ctx) error {
+	salesRepID := strings.TrimSpace(c.Query("sales_rep_id"))
 	if salesRepID == "" {
-		respondJSON(w, http.StatusBadRequest, map[string]string{"error": "sales_rep_id query parameter is required"})
-		return
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "sales_rep_id query parameter is required",
+		})
 	}
 
-	dateStr := strings.TrimSpace(r.URL.Query().Get("date"))
+	dateStr := strings.TrimSpace(c.Query("date"))
 	targetDate := time.Now().UTC()
 	if dateStr != "" {
 		parsed, err := time.Parse("2006-01-02", dateStr)
 		if err != nil {
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid date format, expected YYYY-MM-DD"})
-			return
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+				"error": "invalid date format, expected YYYY-MM-DD",
+			})
 		}
 		targetDate = parsed
 	}
 
 	threshold := 100.0 // Default 100 meters
-	if thStr := strings.TrimSpace(r.URL.Query().Get("threshold")); thStr != "" {
+	if thStr := strings.TrimSpace(c.Query("threshold")); thStr != "" {
 		if val, err := strconv.ParseFloat(thStr, 64); err == nil && val > 0 {
 			threshold = val
 		}
 	}
 
-	result, err := h.trackingUseCase.Execute(r.Context(), salesRepID, targetDate, threshold)
+	result, err := h.trackingUseCase.Execute(c.UserContext(), salesRepID, targetDate, threshold)
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 	}
 
-	respondJSON(w, http.StatusOK, result)
+	return c.Status(fiber.StatusOK).JSON(result)
 }

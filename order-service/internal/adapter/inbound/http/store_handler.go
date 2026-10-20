@@ -1,10 +1,10 @@
 package http
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
 	"strings"
+
+	"github.com/gofiber/fiber/v2"
 
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
@@ -58,13 +58,13 @@ func (h *StoreHandler) WithTerritoryUseCases(
 }
 
 type CreateStoreRequestBody struct {
-	Name               string   `json:"name"`
-	Address            string   `json:"address"`
-	TerritoryID        string   `json:"territory_id"`
-	Latitude           float64  `json:"latitude"`
-	Longitude          float64  `json:"longitude"`
-	CreditLimit        float64  `json:"credit_limit"`
-	AssignedSalesRepID *string  `json:"assigned_sales_rep_id,omitempty"`
+	Name               string  `json:"name"`
+	Address            string  `json:"address"`
+	TerritoryID        string  `json:"territory_id"`
+	Latitude           float64 `json:"latitude"`
+	Longitude          float64 `json:"longitude"`
+	CreditLimit        float64 `json:"credit_limit"`
+	AssignedSalesRepID *string `json:"assigned_sales_rep_id,omitempty"`
 }
 
 type UpdateStoreRequestBody struct {
@@ -77,313 +77,251 @@ type UpdateStoreRequestBody struct {
 	AssignedSalesRepID *string  `json:"assigned_sales_rep_id,omitempty"`
 }
 
-// HandleStores handles:
-// - GET  /api/v1/stores           -> List all stores
-// - POST /api/v1/stores           -> Create a new store
-// - GET  /api/v1/stores/{id}      -> Get store by ID
-// - PUT  /api/v1/stores/{id}      -> Update store details and credit limit
-// - POST /api/v1/stores/{id}/assign -> Assign sales rep (backward-compatible)
-func (h *StoreHandler) HandleStores(w http.ResponseWriter, r *http.Request) {
-	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/stores"), "/")
+// ListStores handles GET /api/v1/stores
+func (h *StoreHandler) ListStores(c *fiber.Ctx) error {
+	stores, err := h.storeRepo.FindAll(c.UserContext())
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "failed to list stores: " + err.Error(),
+		})
+	}
+	return c.Status(fiber.StatusOK).JSON(stores)
+}
 
-	if path == "" {
-		switch r.Method {
-		case http.MethodGet:
-			stores, err := h.storeRepo.FindAll(r.Context())
-			if err != nil {
-				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list stores: " + err.Error()})
-				return
-			}
-			respondJSON(w, http.StatusOK, stores)
-			return
+// CreateStore handles POST /api/v1/stores
+func (h *StoreHandler) CreateStore(c *fiber.Ctx) error {
+	var req CreateStoreRequestBody
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload: " + err.Error()})
+	}
 
-		case http.MethodPost:
-			var req CreateStoreRequestBody
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload: " + err.Error()})
-				return
-			}
-
-			store, err := h.createStoreUseCase.Execute(r.Context(), application.CreateStoreInput{
-				Name:               req.Name,
-				Address:            req.Address,
-				TerritoryID:        req.TerritoryID,
-				Latitude:           req.Latitude,
-				Longitude:          req.Longitude,
-				CreditLimit:        req.CreditLimit,
-				AssignedSalesRepID: req.AssignedSalesRepID,
-			})
-			if err != nil {
-				switch {
-				case errors.Is(err, domain.ErrEmptyStoreName), errors.Is(err, domain.ErrEmptyStoreAddress):
-					respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-				case errors.Is(err, domain.ErrTerritoryNotFound), errors.Is(err, domain.ErrStaffNotFound):
-					respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-				case errors.Is(err, domain.ErrInvalidStaffRole), errors.Is(err, domain.ErrTerritoryMismatch):
-					respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
-				default:
-					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-				}
-				return
-			}
-
-			respondJSON(w, http.StatusCreated, store)
-			return
-
+	store, err := h.createStoreUseCase.Execute(c.UserContext(), application.CreateStoreInput{
+		Name:               req.Name,
+		Address:            req.Address,
+		TerritoryID:        req.TerritoryID,
+		Latitude:           req.Latitude,
+		Longitude:          req.Longitude,
+		CreditLimit:        req.CreditLimit,
+		AssignedSalesRepID: req.AssignedSalesRepID,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrEmptyStoreName), errors.Is(err, domain.ErrEmptyStoreAddress):
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrTerritoryNotFound), errors.Is(err, domain.ErrStaffNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrInvalidStaffRole), errors.Is(err, domain.ErrTerritoryMismatch):
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
 		default:
-			respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-			return
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
 	}
 
-	parts := strings.Split(path, "/")
-	storeID := parts[0]
+	return c.Status(fiber.StatusCreated).JSON(store)
+}
 
-	// POST /api/v1/stores/{id}/assign
-	if len(parts) >= 2 && parts[1] == "assign" {
-		if r.Method != http.MethodPost {
-			respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-			return
+// GetStore handles GET /api/v1/stores/:id
+func (h *StoreHandler) GetStore(c *fiber.Ctx) error {
+	storeID := c.Params("id")
+	store, err := h.storeRepo.FindByID(c.UserContext(), storeID)
+	if err != nil {
+		if errors.Is(err, domain.ErrStoreNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "store not found"})
 		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	return c.Status(fiber.StatusOK).JSON(store)
+}
 
-		var req AssignStoreRequestBody
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
-			return
-		}
-
-		output, err := h.assignStoreUseCase.Execute(r.Context(), application.AssignStoreInput{
-			StoreID:    storeID,
-			SalesRepID: req.SalesRepID,
-		})
-		if err != nil {
-			switch {
-			case errors.Is(err, domain.ErrStoreNotFound), errors.Is(err, domain.ErrStaffNotFound):
-				respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			case errors.Is(err, domain.ErrInvalidStaffRole), errors.Is(err, domain.ErrTerritoryMismatch):
-				respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
-			default:
-				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			}
-			return
-		}
-
-		respondJSON(w, http.StatusOK, output)
-		return
+// UpdateStore handles PUT /api/v1/stores/:id
+func (h *StoreHandler) UpdateStore(c *fiber.Ctx) error {
+	storeID := c.Params("id")
+	var req UpdateStoreRequestBody
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload: " + err.Error()})
 	}
 
-	// Operations on /api/v1/stores/{id}
-	switch r.Method {
-	case http.MethodGet:
-		store, err := h.storeRepo.FindByID(r.Context(), storeID)
-		if err != nil {
-			if errors.Is(err, domain.ErrStoreNotFound) {
-				respondJSON(w, http.StatusNotFound, map[string]string{"error": "store not found"})
-				return
-			}
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
+	updatedStore, err := h.updateStoreUseCase.Execute(c.UserContext(), application.UpdateStoreInput{
+		StoreID:            storeID,
+		Name:               req.Name,
+		Address:            req.Address,
+		TerritoryID:        req.TerritoryID,
+		Latitude:           req.Latitude,
+		Longitude:          req.Longitude,
+		CreditLimit:        req.CreditLimit,
+		AssignedSalesRepID: req.AssignedSalesRepID,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrStoreNotFound), errors.Is(err, domain.ErrStaffNotFound), errors.Is(err, domain.ErrTerritoryNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrInvalidStaffRole), errors.Is(err, domain.ErrTerritoryMismatch):
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		respondJSON(w, http.StatusOK, store)
-		return
-
-	case http.MethodPut:
-		var req UpdateStoreRequestBody
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload: " + err.Error()})
-			return
-		}
-
-		updatedStore, err := h.updateStoreUseCase.Execute(r.Context(), application.UpdateStoreInput{
-			StoreID:            storeID,
-			Name:               req.Name,
-			Address:            req.Address,
-			TerritoryID:        req.TerritoryID,
-			Latitude:           req.Latitude,
-			Longitude:          req.Longitude,
-			CreditLimit:        req.CreditLimit,
-			AssignedSalesRepID: req.AssignedSalesRepID,
-		})
-		if err != nil {
-			switch {
-			case errors.Is(err, domain.ErrStoreNotFound), errors.Is(err, domain.ErrStaffNotFound), errors.Is(err, domain.ErrTerritoryNotFound):
-				respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			case errors.Is(err, domain.ErrInvalidStaffRole), errors.Is(err, domain.ErrTerritoryMismatch):
-				respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
-			default:
-				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			}
-			return
-		}
-
-		respondJSON(w, http.StatusOK, updatedStore)
-		return
-
-	case http.MethodDelete:
-		out, err := h.deleteStoreUseCase.Execute(r.Context(), application.DeleteStoreInput{
-			StoreID: storeID,
-		})
-		if err != nil {
-			if errors.Is(err, domain.ErrStoreNotFound) {
-				respondJSON(w, http.StatusNotFound, map[string]string{"error": "store not found"})
-				return
-			}
-			respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-
-		respondJSON(w, http.StatusOK, out)
-		return
-
-	default:
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
 	}
+
+	return c.Status(fiber.StatusOK).JSON(updatedStore)
+}
+
+// DeleteStore handles DELETE /api/v1/stores/:id
+func (h *StoreHandler) DeleteStore(c *fiber.Ctx) error {
+	storeID := c.Params("id")
+	out, err := h.deleteStoreUseCase.Execute(c.UserContext(), application.DeleteStoreInput{
+		StoreID: storeID,
+	})
+	if err != nil {
+		if errors.Is(err, domain.ErrStoreNotFound) {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "store not found"})
+		}
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(out)
+}
+
+// AssignStore handles POST /api/v1/stores/:id/assign
+func (h *StoreHandler) AssignStore(c *fiber.Ctx) error {
+	storeID := c.Params("id")
+	var req AssignStoreRequestBody
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload"})
+	}
+
+	output, err := h.assignStoreUseCase.Execute(c.UserContext(), application.AssignStoreInput{
+		StoreID:    storeID,
+		SalesRepID: req.SalesRepID,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrStoreNotFound), errors.Is(err, domain.ErrStaffNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrInvalidStaffRole), errors.Is(err, domain.ErrTerritoryMismatch):
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+	}
+
+	return c.Status(fiber.StatusOK).JSON(output)
 }
 
 type TerritoryRequestBody struct {
 	Name string `json:"name"`
 }
 
-// HandleTerritories handles:
-// - GET    /api/v1/territories (?stats=true)
-// - POST   /api/v1/territories
-// - PUT    /api/v1/territories/{id}
-// - DELETE /api/v1/territories/{id}
-func (h *StoreHandler) HandleTerritories(w http.ResponseWriter, r *http.Request) {
-	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/territories"), "/")
-
-	if path == "" {
-		switch r.Method {
-		case http.MethodGet:
-			statsParam := r.URL.Query().Get("stats")
-			if statsParam == "true" && h.listTerritoriesUseCase != nil {
-				territoriesWithStats, err := h.listTerritoriesUseCase.ListWithStats(r.Context())
-				if err != nil {
-					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories with stats: " + err.Error()})
-					return
-				}
-				respondJSON(w, http.StatusOK, territoriesWithStats)
-				return
-			}
-
-			if h.listTerritoriesUseCase != nil {
-				territories, err := h.listTerritoriesUseCase.ListAll(r.Context())
-				if err != nil {
-					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories: " + err.Error()})
-					return
-				}
-				respondJSON(w, http.StatusOK, territories)
-				return
-			}
-
-			// Fallback directly to repo
-			territories, err := h.territoryRepo.FindAll(r.Context())
-			if err != nil {
-				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list territories: " + err.Error()})
-				return
-			}
-			respondJSON(w, http.StatusOK, territories)
-			return
-
-		case http.MethodPost:
-			if h.createTerritoryUseCase == nil {
-				respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "territory creation not configured"})
-				return
-			}
-
-			var req TerritoryRequestBody
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload: " + err.Error()})
-				return
-			}
-
-			territory, err := h.createTerritoryUseCase.Execute(r.Context(), req.Name)
-			if err != nil {
-				switch {
-				case errors.Is(err, domain.ErrEmptyTerritoryName):
-					respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-				case errors.Is(err, domain.ErrDuplicateTerritoryName):
-					respondJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-				default:
-					respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-				}
-				return
-			}
-
-			respondJSON(w, http.StatusCreated, territory)
-			return
-
-		default:
-			respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-			return
+// ListTerritories handles GET /api/v1/territories (?stats=true)
+func (h *StoreHandler) ListTerritories(c *fiber.Ctx) error {
+	statsParam := c.Query("stats")
+	if statsParam == "true" && h.listTerritoriesUseCase != nil {
+		territoriesWithStats, err := h.listTerritoriesUseCase.ListWithStats(c.UserContext())
+		if err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"error": "failed to list territories with stats: " + err.Error(),
+			})
 		}
+		return c.Status(fiber.StatusOK).JSON(territoriesWithStats)
 	}
 
-	// Path operations: /api/v1/territories/{id}
-	parts := strings.Split(path, "/")
-	territoryID := parts[0]
-
-	switch r.Method {
-	case http.MethodPut:
-		if h.updateTerritoryUseCase == nil {
-			respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "territory update not configured"})
-			return
-		}
-
-		var req TerritoryRequestBody
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			respondJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload: " + err.Error()})
-			return
-		}
-
-		updatedTerritory, err := h.updateTerritoryUseCase.Execute(r.Context(), territoryID, req.Name)
+	if h.listTerritoriesUseCase != nil {
+		territories, err := h.listTerritoriesUseCase.ListAll(c.UserContext())
 		if err != nil {
-			switch {
-			case errors.Is(err, domain.ErrEmptyTerritoryName):
-				respondJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			case errors.Is(err, domain.ErrTerritoryNotFound):
-				respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			case errors.Is(err, domain.ErrDuplicateTerritoryName):
-				respondJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-			default:
-				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			}
-			return
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+				"error": "failed to list territories: " + err.Error(),
+			})
 		}
+		return c.Status(fiber.StatusOK).JSON(territories)
+	}
 
-		respondJSON(w, http.StatusOK, updatedTerritory)
-		return
-
-	case http.MethodDelete:
-		if h.deleteTerritoryUseCase == nil {
-			respondJSON(w, http.StatusNotImplemented, map[string]string{"error": "territory deletion not configured"})
-			return
-		}
-
-		err := h.deleteTerritoryUseCase.Execute(r.Context(), territoryID)
-		if err != nil {
-			switch {
-			case errors.Is(err, domain.ErrTerritoryNotFound):
-				respondJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			case errors.Is(err, domain.ErrTerritoryInUse) || strings.Contains(err.Error(), "cannot delete territory"):
-				respondJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
-			default:
-				respondJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			}
-			return
-		}
-
-		respondJSON(w, http.StatusOK, map[string]string{
-			"status": "deleted",
-			"id":     territoryID,
+	// Fallback directly to repo
+	territories, err := h.territoryRepo.FindAll(c.UserContext())
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "failed to list territories: " + err.Error(),
 		})
-		return
-
-	default:
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
 	}
+	return c.Status(fiber.StatusOK).JSON(territories)
+}
+
+// CreateTerritory handles POST /api/v1/territories
+func (h *StoreHandler) CreateTerritory(c *fiber.Ctx) error {
+	if h.createTerritoryUseCase == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "territory creation not configured"})
+	}
+
+	var req TerritoryRequestBody
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload: " + err.Error()})
+	}
+
+	territory, err := h.createTerritoryUseCase.Execute(c.UserContext(), req.Name)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrEmptyTerritoryName):
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrDuplicateTerritoryName):
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+	}
+
+	return c.Status(fiber.StatusCreated).JSON(territory)
+}
+
+// UpdateTerritory handles PUT /api/v1/territories/:id
+func (h *StoreHandler) UpdateTerritory(c *fiber.Ctx) error {
+	if h.updateTerritoryUseCase == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "territory update not configured"})
+	}
+
+	territoryID := c.Params("id")
+	var req TerritoryRequestBody
+	if err := c.BodyParser(&req); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "invalid json payload: " + err.Error()})
+	}
+
+	updatedTerritory, err := h.updateTerritoryUseCase.Execute(c.UserContext(), territoryID, req.Name)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrEmptyTerritoryName):
+			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrTerritoryNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrDuplicateTerritoryName):
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+	}
+
+	return c.Status(fiber.StatusOK).JSON(updatedTerritory)
+}
+
+// DeleteTerritory handles DELETE /api/v1/territories/:id
+func (h *StoreHandler) DeleteTerritory(c *fiber.Ctx) error {
+	if h.deleteTerritoryUseCase == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "territory deletion not configured"})
+	}
+
+	territoryID := c.Params("id")
+	err := h.deleteTerritoryUseCase.Execute(c.UserContext(), territoryID)
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrTerritoryNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrTerritoryInUse) || strings.Contains(err.Error(), "cannot delete territory"):
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"status": "deleted",
+		"id":     territoryID,
+	})
 }
 
 type StaffDTO struct {
@@ -394,28 +332,24 @@ type StaffDTO struct {
 	Role        domain.StaffRole `json:"role"`
 }
 
-// HandleStaff handles GET /api/v1/staff (optionally ?role=sales_rep)
-func (h *StoreHandler) HandleStaff(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		respondJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-		return
-	}
-
-	roleParam := r.URL.Query().Get("role")
+// ListStaff handles GET /api/v1/staff (optionally ?role=sales_rep)
+func (h *StoreHandler) ListStaff(c *fiber.Ctx) error {
+	roleParam := c.Query("role")
 	var (
 		staffList []*domain.Staff
 		err       error
 	)
 
 	if roleParam != "" {
-		staffList, err = h.staffRepo.FindByRole(r.Context(), domain.StaffRole(roleParam))
+		staffList, err = h.staffRepo.FindByRole(c.UserContext(), domain.StaffRole(roleParam))
 	} else {
-		staffList, err = h.staffRepo.FindAll(r.Context())
+		staffList, err = h.staffRepo.FindAll(c.UserContext())
 	}
 
 	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list staff: " + err.Error()})
-		return
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "failed to list staff: " + err.Error(),
+		})
 	}
 
 	dtos := make([]StaffDTO, len(staffList))
@@ -429,5 +363,5 @@ func (h *StoreHandler) HandleStaff(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	respondJSON(w, http.StatusOK, dtos)
+	return c.Status(fiber.StatusOK).JSON(dtos)
 }
