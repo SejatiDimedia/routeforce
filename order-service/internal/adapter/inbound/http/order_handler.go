@@ -2,6 +2,8 @@ package http
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -32,6 +34,7 @@ type OrderHandler struct {
 	updateOrderUseCase  *application.UpdateOrderUseCase
 	cancelOrderUseCase  *application.CancelOrderUseCase
 	approveOrderUseCase *application.ApproveOrderUseCase
+	invoiceRepo         domain.InvoiceRepository
 }
 
 // NewOrderHandler creates a new OrderHandler instance.
@@ -53,6 +56,11 @@ func NewOrderHandler(
 
 func (h *OrderHandler) WithApproveOrder(approveOrderUseCase *application.ApproveOrderUseCase) *OrderHandler {
 	h.approveOrderUseCase = approveOrderUseCase
+	return h
+}
+
+func (h *OrderHandler) WithInvoiceRepo(invoiceRepo domain.InvoiceRepository) *OrderHandler {
+	h.invoiceRepo = invoiceRepo
 	return h
 }
 
@@ -262,4 +270,70 @@ func (h *OrderHandler) ApproveOrder(c *fiber.Ctx) error {
 		"order_id": output.ID,
 		"status":   output.Status,
 	})
+}
+
+// GetInvoiceMetadata handles GET /api/v1/orders/:id/invoice
+func (h *OrderHandler) GetInvoiceMetadata(c *fiber.Ctx) error {
+	orderID := c.Params("id")
+	if orderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "order_id is required"})
+	}
+
+	if h.invoiceRepo == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "invoice repository not configured"})
+	}
+
+	inv, err := h.invoiceRepo.FindByOrderID(c.UserContext(), orderID)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	if inv == nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "invoice not found for this order"})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"id":             inv.ID,
+		"order_id":       inv.OrderID,
+		"invoice_number": inv.InvoiceNumber,
+		"status":         inv.Status,
+		"file_size":      inv.FileSizeBytes,
+		"generated_at":   inv.GeneratedAt,
+		"created_at":     inv.CreatedAt,
+		"download_url":   fmt.Sprintf("/api/v1/orders/%s/invoice/download", inv.OrderID),
+	})
+}
+
+// DownloadInvoicePDF handles GET /api/v1/orders/:id/invoice/download
+func (h *OrderHandler) DownloadInvoicePDF(c *fiber.Ctx) error {
+	orderID := c.Params("id")
+	if orderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "order_id is required"})
+	}
+
+	if h.invoiceRepo == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "invoice repository not configured"})
+	}
+
+	inv, err := h.invoiceRepo.FindByOrderID(c.UserContext(), orderID)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+	if inv == nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "invoice record not found"})
+	}
+
+	if inv.Status != domain.InvoiceStatusReady {
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{
+			"error":  "invoice is still being generated or failed",
+			"status": inv.Status,
+		})
+	}
+
+	if _, err := os.Stat(inv.FilePath); os.IsNotExist(err) {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "invoice pdf file not found on disk"})
+	}
+
+	c.Set("Content-Type", "application/pdf")
+	c.Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"INV-%s.pdf\"", inv.OrderID))
+	return c.SendFile(inv.FilePath)
 }

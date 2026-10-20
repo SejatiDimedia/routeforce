@@ -24,6 +24,7 @@ import (
 	orderv1 "routeforce/order-service/gen/proto/order/v1"
 	grpcadapter "routeforce/order-service/internal/adapter/inbound/grpc"
 	httpadapter "routeforce/order-service/internal/adapter/inbound/http"
+	rabbitmqinbound "routeforce/order-service/internal/adapter/inbound/rabbitmq"
 	aiadapter "routeforce/order-service/internal/adapter/outbound/ai"
 	inventoryadapter "routeforce/order-service/internal/adapter/outbound/inventory"
 	jwtadapter "routeforce/order-service/internal/adapter/outbound/jwt"
@@ -157,6 +158,8 @@ func main() {
 
 	// Transactional Outbox Pattern & Background Publisher Worker
 	outboxRepo := postgresadapter.NewOutboxPostgresRepository(db)
+	invoiceRepo := postgresadapter.NewInvoicePostgresRepository(db)
+
 	rabbitURL := getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
 
 	workerCtx, workerCancel := context.WithCancel(context.Background())
@@ -169,7 +172,21 @@ func main() {
 		defer publisher.Close()
 		outboxPublisher := application.NewOutboxPublisher(outboxRepo, publisher, "routeforce.events")
 		go outboxPublisher.Start(workerCtx, 1*time.Second)
+		invoiceConsumer := rabbitmqinbound.NewInvoiceConsumer(
+			rabbitURL,
+			"routeforce.events",
+			"routeforce.invoice.generation",
+			"storage/invoices",
+			orderRepo,
+			storeRepo,
+			staffRepo,
+			productRepo,
+			invoiceRepo,
+		)
+		go invoiceConsumer.Start(workerCtx)
+
 		log.Printf("[OrderService] Outbox Publisher connected to RabbitMQ at %s", rabbitURL)
+
 	}
 
 	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
@@ -192,14 +209,15 @@ func main() {
 	listTerritoriesUseCase := application.NewListTerritoriesUseCase(territoryRepo)
 
 	// Inbound Adapters
-	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo)
+	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo).WithOutboxRepo(outboxRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
 	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, deleteStoreUseCase, storeRepo, territoryRepo, staffRepo).
 		WithTerritoryUseCases(createTerritoryUseCase, updateTerritoryUseCase, deleteTerritoryUseCase, listTerritoriesUseCase)
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
-		WithApproveOrder(approveOrderUseCase)
+		WithApproveOrder(approveOrderUseCase).
+		WithInvoiceRepo(invoiceRepo)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, deleteProductUseCase, productRepo)
 	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
 	routeTrackingUseCase := application.NewGetRouteTrackingUseCase(staffRepo, territoryRepo, storeRepo, visitRepo)
@@ -363,6 +381,8 @@ func main() {
 	orders.Put("/:id", orderHandler.UpdateOrder)
 	orders.Post("/:id/cancel", orderHandler.CancelOrder)
 	orders.Post("/:id/approve", orderHandler.ApproveOrder)
+	orders.Get("/:id/invoice", orderHandler.GetInvoiceMetadata)
+	orders.Get("/:id/invoice/download", orderHandler.DownloadInvoicePDF)
 
 	// Warehouses (Supervisor & Owner only)
 	warehouses := api.Group("/warehouses", authMiddleware, supervisorOwnerGuard)
