@@ -6,12 +6,16 @@ import (
 	"fmt"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/gofiber/contrib/otelfiber/v2"
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
+	"github.com/gofiber/fiber/v2/middleware/limiter"
+	"github.com/gofiber/fiber/v2/middleware/recover"
 	_ "github.com/lib/pq"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
@@ -23,9 +27,9 @@ import (
 	aiadapter "routeforce/order-service/internal/adapter/outbound/ai"
 	inventoryadapter "routeforce/order-service/internal/adapter/outbound/inventory"
 	jwtadapter "routeforce/order-service/internal/adapter/outbound/jwt"
+	mongoadapter "routeforce/order-service/internal/adapter/outbound/mongo"
 	postgresadapter "routeforce/order-service/internal/adapter/outbound/postgres"
 	rabbitmqadapter "routeforce/order-service/internal/adapter/outbound/rabbitmq"
-	mongoadapter "routeforce/order-service/internal/adapter/outbound/mongo"
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
 	"routeforce/order-service/pkg/telemetry"
@@ -242,95 +246,146 @@ func main() {
 	orderv1.RegisterOrderServiceServer(grpcServer, orderServer)
 	reflection.Register(grpcServer) // Enable gRPC server reflection for grpcurl / testing
 
-	// HTTP Server & Routes setup (REST API & RBAC Middleware)
-	httpMux := http.NewServeMux()
-
-	// 1. Healthcheck, Liveness, and Readiness probes
-	healthCheckHandler := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if err := db.Ping(); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			w.Write([]byte(`{"status":"unhealthy","error":"database unreachable"}`))
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"healthy","service":"order-service","timestamp":"` + time.Now().UTC().Format(time.RFC3339) + `"}`))
-	}
-	httpMux.HandleFunc("/health", healthCheckHandler)
-	httpMux.HandleFunc("/healthz", healthCheckHandler)
-	httpMux.HandleFunc("/api/health", healthCheckHandler)
-	httpMux.HandleFunc("/api/healthz", healthCheckHandler)
-	httpMux.HandleFunc("/livez", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"alive"}`))
+	// HTTP Server & Routes setup (Go Fiber REST API & RBAC)
+	app := fiber.New(fiber.Config{
+		DisableStartupMessage: true,
+		AppName:               "RouteForce OrderService",
 	})
-	httpMux.HandleFunc("/readyz", healthCheckHandler)
 
-	// Rate Limiting (Brute-force protection for Auth + Global DDoS protection)
-	loginRateLimiter := httpadapter.NewIPRateLimiter(0.5, 5) // Login: 5 burst, max 0.5 rps
-	globalRateLimiter := httpadapter.NewIPRateLimiter(100.0, 200)
+	// 1. Global Middlewares
+	app.Use(recover.New())
+	app.Use(otelfiber.Middleware())
+	app.Use(httpadapter.TraceIDMiddleware())
 
-	// 2. Auth routes
-	httpMux.Handle("/api/v1/auth/login", loginRateLimiter.Middleware(http.HandlerFunc(authHandler.HandleLogin)))
+	// CORS Middleware
+	corsOrigins := getEnv("CORS_ALLOWED_ORIGINS", "*")
+	if corsOrigins == "" {
+		corsOrigins = "*"
+	}
+	app.Use(cors.New(cors.Config{
+		AllowOrigins: corsOrigins,
+		AllowHeaders: "Origin, Content-Type, Accept, Authorization, Idempotency-Key, X-Idempotency-Key",
+		AllowMethods: "GET, POST, PUT, DELETE, OPTIONS",
+	}))
 
-	// 3. Protected Profile route (Any authenticated staff)
+	// 2. Healthcheck, Liveness, and Readiness probes
+	healthCheckHandler := func(c *fiber.Ctx) error {
+		if err := db.Ping(); err != nil {
+			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{
+				"status": "unhealthy",
+				"error":  "database unreachable",
+			})
+		}
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{
+			"status":    "healthy",
+			"service":   "order-service",
+			"timestamp": time.Now().UTC().Format(time.RFC3339),
+		})
+	}
+	app.Get("/health", healthCheckHandler)
+	app.Get("/healthz", healthCheckHandler)
+	app.Get("/api/health", healthCheckHandler)
+	app.Get("/api/healthz", healthCheckHandler)
+	app.Get("/livez", func(c *fiber.Ctx) error {
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{"status": "alive"})
+	})
+	app.Get("/readyz", healthCheckHandler)
+
+	// Rate Limiter for Login (Brute-force protection)
+	loginLimiter := limiter.New(limiter.Config{
+		Max:        5,
+		Expiration: 10 * time.Second,
+		LimitReached: func(c *fiber.Ctx) error {
+			return c.Status(fiber.StatusTooManyRequests).JSON(fiber.Map{
+				"error": "too many requests, please slow down",
+			})
+		},
+	})
+
+	// 3. API V1 Routes
+	api := app.Group("/api/v1")
+
+	// Auth routes
+	api.Post("/auth/login", loginLimiter, authHandler.HandleLogin)
+
+	// Protected Guards
 	authMiddleware := httpadapter.AuthMiddleware(tokenService)
-	httpMux.Handle("/api/v1/staff/profile", authMiddleware(http.HandlerFunc(authHandler.HandleProfile)))
-
-	// 4. Protected Store Management (Supervisor & Owner only)
 	supervisorOwnerGuard := httpadapter.RequireRole(domain.RoleSupervisor, domain.RoleOwner)
-	httpMux.Handle("/api/v1/stores", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStores))))
-	httpMux.Handle("/api/v1/stores/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStores))))
-	httpMux.Handle("/api/v1/territories", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleTerritories))))
-	httpMux.Handle("/api/v1/territories/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleTerritories))))
-	httpMux.Handle("/api/v1/staff", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(storeHandler.HandleStaff))))
-
-	// 5. Protected Routes (Sales Rep & Supervisor Tracking)
 	salesRepGuard := httpadapter.RequireRole(domain.RoleSalesRep)
-	httpMux.Handle("/api/v1/routes/today", authMiddleware(salesRepGuard(http.HandlerFunc(authHandler.HandleRoutesToday))))
-	httpMux.Handle("/api/v1/routes/tracking", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(routeHandler.HandleTracking))))
 
-	// 6. Protected Visit & Check-in routes
-	httpMux.Handle("/api/v1/visits/checkin", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleCheckin))))
-	httpMux.Handle("/api/v1/visits/today", authMiddleware(salesRepGuard(http.HandlerFunc(visitHandler.HandleGetTodayVisits))))
-	httpMux.Handle("/api/v1/visits/", authMiddleware(http.HandlerFunc(visitHandler.HandleVisitRoute)))
+	// Staff profile
+	api.Get("/staff/profile", authMiddleware, authHandler.HandleProfile)
 
-	// 7. Protected Product & Order routes (Fase 3 & Master Data)
-	httpMux.Handle("/api/v1/products", authMiddleware(http.HandlerFunc(productHandler.HandleProducts)))
-	httpMux.Handle("/api/v1/products/", authMiddleware(http.HandlerFunc(productHandler.HandleProducts)))
-	httpMux.Handle("/api/v1/orders", authMiddleware(http.HandlerFunc(orderHandler.HandleOrders)))
-	httpMux.Handle("/api/v1/orders/", authMiddleware(http.HandlerFunc(orderHandler.HandleOrderRoute)))
+	// Stores Management (Supervisor & Owner only)
+	stores := api.Group("/stores", authMiddleware, supervisorOwnerGuard)
+	stores.Get("/", storeHandler.ListStores)
+	stores.Post("/", storeHandler.CreateStore)
+	stores.Get("/:id", storeHandler.GetStore)
+	stores.Put("/:id", storeHandler.UpdateStore)
+	stores.Delete("/:id", storeHandler.DeleteStore)
+	stores.Post("/:id/assign", storeHandler.AssignStore)
 
-	// Protected Warehouse & Stock Management routes (Supervisor & Owner)
-	httpMux.Handle("/api/v1/warehouses", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(warehouseHandler.HandleWarehouses))))
-	httpMux.Handle("/api/v1/warehouses/", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(warehouseHandler.HandleWarehouses))))
+	// Territories Management (Supervisor & Owner only)
+	territories := api.Group("/territories", authMiddleware, supervisorOwnerGuard)
+	territories.Get("/", storeHandler.ListTerritories)
+	territories.Post("/", storeHandler.CreateTerritory)
+	territories.Put("/:id", storeHandler.UpdateTerritory)
+	territories.Delete("/:id", storeHandler.DeleteTerritory)
 
-	// 8. Protected Batch Sync route (Fase 6)
+	// Staff listing
+	api.Get("/staff", authMiddleware, supervisorOwnerGuard, storeHandler.ListStaff)
+
+	// Routes & Tracking
+	api.Get("/routes/today", authMiddleware, salesRepGuard, authHandler.HandleRoutesToday)
+	api.Get("/routes/tracking", authMiddleware, supervisorOwnerGuard, routeHandler.HandleTracking)
+
+	// Visits
+	visits := api.Group("/visits", authMiddleware)
+	visits.Post("/checkin", salesRepGuard, visitHandler.Checkin)
+	visits.Get("/today", salesRepGuard, visitHandler.GetTodayVisits)
+	visits.Get("/:id", visitHandler.GetVisitByID)
+	visits.Post("/:id/checkout", visitHandler.Checkout)
+
+	// Products
+	products := api.Group("/products", authMiddleware)
+	products.Get("/", productHandler.ListProducts)
+	products.Post("/", supervisorOwnerGuard, productHandler.CreateProduct)
+	products.Get("/:id", productHandler.GetProduct)
+	products.Put("/:id", supervisorOwnerGuard, productHandler.UpdateProduct)
+	products.Delete("/:id", supervisorOwnerGuard, productHandler.DeleteProduct)
+
+	// Orders
+	orders := api.Group("/orders", authMiddleware)
+	orders.Get("/", orderHandler.ListOrders)
+	orders.Post("/", orderHandler.CreateOrder)
+	orders.Get("/:id", orderHandler.GetOrderByID)
+	orders.Put("/:id", orderHandler.UpdateOrder)
+	orders.Post("/:id/cancel", orderHandler.CancelOrder)
+	orders.Post("/:id/approve", orderHandler.ApproveOrder)
+
+	// Warehouses (Supervisor & Owner only)
+	warehouses := api.Group("/warehouses", authMiddleware, supervisorOwnerGuard)
+	warehouses.Get("/", warehouseHandler.ListWarehouses)
+	warehouses.Get("/:id", warehouseHandler.GetWarehouse)
+	warehouses.Get("/:id/stocks", warehouseHandler.ListWarehouseStocks)
+	warehouses.Post("/:id/stocks/adjust", warehouseHandler.AdjustStock)
+
+	// Batch Sync (Offline Field Client)
 	syncGuard := httpadapter.RequireRole(domain.RoleSalesRep, domain.RoleSupervisor, domain.RoleOwner)
-	httpMux.Handle("/api/v1/sync/batch", authMiddleware(syncGuard(http.HandlerFunc(syncHandler.HandleSyncBatch))))
+	api.Post("/sync/batch", authMiddleware, syncGuard, syncHandler.HandleSyncBatch)
 
-	// 9. Protected Catalog & Reports routes (Fase 7 - MongoDB Read Model)
-	httpMux.Handle("/api/v1/catalog/products", authMiddleware(http.HandlerFunc(catalogHandler.HandleGetCatalog)))
-	httpMux.Handle("/api/v1/reports/territory", authMiddleware(supervisorOwnerGuard(http.HandlerFunc(reportHandler.HandleTerritoryReports))))
+	// Catalog & Reports (MongoDB Read Model)
+	api.Get("/catalog/products", authMiddleware, catalogHandler.HandleGetCatalog)
+	api.Get("/reports/territory", authMiddleware, supervisorOwnerGuard, reportHandler.HandleTerritoryReports)
 
-	// 10. Payment & Collection routes (Fase 8 - Payment/Collection Tracking)
+	// Payment & Collection Tracking
 	paymentRepo := postgresadapter.NewPaymentPostgresRepository(db)
 	recordPaymentUseCase := application.NewRecordPaymentUseCase(paymentRepo, orderRepo)
 	paymentHandler := httpadapter.NewPaymentHandler(recordPaymentUseCase, paymentRepo)
 
-	httpMux.Handle("/api/v1/payments/collect", authMiddleware(http.HandlerFunc(paymentHandler.HandleCollectPayment)))
-	httpMux.Handle("/api/v1/payments/orders/", authMiddleware(http.HandlerFunc(paymentHandler.HandleOrderPayments)))
-	httpMux.HandleFunc("/api/v1/webhooks/payment", paymentHandler.HandlePaymentWebhook)
-
-
-	corsOrigins := getEnv("CORS_ALLOWED_ORIGINS", "")
-	corsMiddleware := httpadapter.NewCORSMiddleware(corsOrigins)
-
-	httpServer := &http.Server{
-		Addr:    fmt.Sprintf(":%s", httpPort),
-		Handler: httpadapter.TracingMiddleware(corsMiddleware(globalRateLimiter.Middleware(httpMux))),
-	}
+	api.Post("/payments/collect", authMiddleware, paymentHandler.HandleCollectPayment)
+	api.Get("/payments/orders/:id", authMiddleware, paymentHandler.HandleOrderPayments)
+	api.Post("/webhooks/payment", paymentHandler.HandlePaymentWebhook)
 
 	// Start servers in goroutines
 	go func() {
@@ -341,8 +396,8 @@ func main() {
 	}()
 
 	go func() {
-		log.Printf("[OrderService] HTTP server listening on port :%s\n", httpPort)
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Printf("[OrderService] HTTP server (Fiber) listening on port :%s\n", httpPort)
+		if err := app.Listen(fmt.Sprintf(":%s", httpPort)); err != nil {
 			log.Fatalf("[OrderService] HTTP server error: %v", err)
 		}
 	}()
@@ -356,10 +411,8 @@ func main() {
 	// Stop gRPC server
 	grpcServer.GracefulStop()
 
-	// Stop HTTP server
-	ctxShutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := httpServer.Shutdown(ctxShutdown); err != nil {
+	// Stop Fiber HTTP server
+	if err := app.ShutdownWithTimeout(5 * time.Second); err != nil {
 		log.Printf("[OrderService] HTTP server shutdown error: %v\n", err)
 	}
 

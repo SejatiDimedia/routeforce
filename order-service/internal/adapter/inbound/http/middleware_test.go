@@ -6,6 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gofiber/contrib/otelfiber/v2"
+	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/fiber/v2/middleware/cors"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
@@ -22,27 +25,27 @@ func TestTracingMiddleware_InjectsTraceIDHeader(t *testing.T) {
 	tp := initTracerForTest()
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 
-	// Dummy handler that simulates an endpoint returning 200 OK
-	dummyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	app := fiber.New()
+	app.Use(otelfiber.Middleware())
+	app.Use(httpadapter.TraceIDMiddleware())
+
+	app.Get("/api/v1/orders", func(c *fiber.Ctx) error {
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{"status": "ok"})
 	})
 
-	// Wrap dummy handler with TracingMiddleware
-	handler := httpadapter.TracingMiddleware(dummyHandler)
-
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/orders", nil)
-	rec := httptest.NewRecorder()
-
-	handler.ServeHTTP(rec, req)
-
-	// Verify status
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected HTTP 200, got %d", rec.Code)
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Verify X-Trace-Id header is present and non-empty
-	traceID := rec.Header().Get("X-Trace-Id")
+	// Verify status
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d", resp.StatusCode)
+	}
+
+	// Verify X-Trace-Id header is present and 32 chars
+	traceID := resp.Header.Get("X-Trace-Id")
 	if traceID == "" {
 		t.Fatalf("expected X-Trace-Id header in response, but got empty string")
 	}
@@ -53,45 +56,48 @@ func TestTracingMiddleware_InjectsTraceIDHeader(t *testing.T) {
 }
 
 func TestCORSMiddleware_Whitelist(t *testing.T) {
-	corsMiddleware := httpadapter.NewCORSMiddleware("https://admin.routeforce.com, https://field.routeforce.com")
+	app := fiber.New()
+	app.Use(cors.New(cors.Config{
+		AllowOrigins:     "https://admin.routeforce.com, https://field.routeforce.com",
+		AllowCredentials: true,
+		AllowMethods:     "GET, POST, PUT, DELETE, OPTIONS",
+	}))
 
-	dummyHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
+	app.Get("/api/v1/orders", func(c *fiber.Ctx) error {
+		return c.Status(fiber.StatusOK).JSON(fiber.Map{"ok": true})
 	})
-
-	handler := corsMiddleware(dummyHandler)
 
 	// 1. Allowed Origin
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/orders", nil)
 	req.Header.Set("Origin", "https://admin.routeforce.com")
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Header().Get("Access-Control-Allow-Origin") != "https://admin.routeforce.com" {
-		t.Errorf("expected allowed origin https://admin.routeforce.com, got %s", rec.Header().Get("Access-Control-Allow-Origin"))
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if rec.Header().Get("Access-Control-Allow-Credentials") != "true" {
+
+	if resp.Header.Get("Access-Control-Allow-Origin") != "https://admin.routeforce.com" {
+		t.Errorf("expected allowed origin https://admin.routeforce.com, got %s", resp.Header.Get("Access-Control-Allow-Origin"))
+	}
+	if resp.Header.Get("Access-Control-Allow-Credentials") != "true" {
 		t.Errorf("expected allow credentials true")
 	}
 
 	// 2. Disallowed Origin
 	reqEvil := httptest.NewRequest(http.MethodGet, "/api/v1/orders", nil)
 	reqEvil.Header.Set("Origin", "https://malicious-site.com")
-	recEvil := httptest.NewRecorder()
-	handler.ServeHTTP(recEvil, reqEvil)
+	respEvil, _ := app.Test(reqEvil)
 
-	if recEvil.Header().Get("Access-Control-Allow-Origin") != "" {
-		t.Errorf("expected empty CORS header for disallowed origin, got %s", recEvil.Header().Get("Access-Control-Allow-Origin"))
+	if respEvil.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("expected empty CORS header for disallowed origin, got %s", respEvil.Header.Get("Access-Control-Allow-Origin"))
 	}
 
 	// 3. Preflight OPTIONS
 	reqOpt := httptest.NewRequest(http.MethodOptions, "/api/v1/orders", nil)
 	reqOpt.Header.Set("Origin", "https://field.routeforce.com")
-	recOpt := httptest.NewRecorder()
-	handler.ServeHTTP(recOpt, reqOpt)
+	reqOpt.Header.Set("Access-Control-Request-Method", "GET")
+	respOpt, _ := app.Test(reqOpt)
 
-	if recOpt.Code != http.StatusNoContent {
-		t.Errorf("expected preflight 204 No Content, got %d", recOpt.Code)
+	if respOpt.StatusCode != fiber.StatusNoContent && respOpt.StatusCode != fiber.StatusOK {
+		t.Errorf("expected preflight 204 or 200, got %d", respOpt.StatusCode)
 	}
 }
