@@ -559,6 +559,7 @@ Pakai `testcontainers-go` untuk spin up Postgres/Redis asli dalam container saat
 | `phase-8/payment-collection` | Pencatatan pembayaran, idempotency |
 | `phase-9/observability-and-stress-test` | OpenTelemetry tracing + seeding/load test |
 | `phase-10/ai-credit-risk-engine` | Python AI service + gRPC contract + ML/heuristic credit risk scoring |
+| `phase-11/multi-tier-approval-audit-trail` | Multi-tier approval workflow (Auto < 10M, Supervisor 10M-50M, Owner > 50M) + Immutable Audit Trail |
 
 ### 10.3 Standar Commit — Conventional Commits
 
@@ -642,13 +643,37 @@ chore: update docker-compose untuk tambah healthcheck
 - Penambahan service `ai-service` ke `docker-compose.yml`.
 **Goal review:** Memahami arsitektur *Polyglot Microservices*, cara Go dan Python berkomunikasi melalui kontrak biner gRPC yang ketat, dan bagaimana AI/Machine Learning dimanfaatkan secara konkret untuk memitigasi risiko kredit macet (*Bad Debt*) pada industri distribusi FMCG.
 
+### Fase 11 — Multi-Tier Approval Workflow & Immutable Audit Trail (Procurement & Enterprise Governance)
+**Scope:**
+- **Aturan Approval Berjenjang (Multi-Tier Approval)**:
+  1. **Tier 0 (Auto-Approve)**: Order `< Rp 10.000.000` dengan hasil evaluasi AI Credit Risk `APPROVE` otomatis langsung berstatus `confirmed` tanpa intervensi manual.
+  2. **Tier 1 (Area Supervisor Approval)**: Order antara `Rp 10.000.000` s/d `Rp 50.000.000` (atau berisiko `MEDIUM`) memerlukan verifikasi dan approval tunggal oleh Area Supervisor.
+  3. **Tier 2 (Two-Eye Principle / Distributor Owner Escalation)**: Order `> Rp 50.000.000` atau berisiko `HIGH`/over-limit memerlukan 2 tahap persetujuan:
+     - Tahap 1: Supervisor menelaah kondisi lapangan dan melakukan *Endorse/Escalate*. Status order berubah dari `pending_supervisor` ke `pending_owner`.
+     - Tahap 2: Distributor Owner memberikan otorisasi finansial final (*Executive Sign-Off*). Status order berubah menjadi `confirmed`.
+  4. **Rejection Governance**: Supervisor atau Owner dapat menolak order (`POST /api/v1/orders/:id/reject`) dengan kewajiban mengisi alasan (*mandatory reason*). Status berubah menjadi `cancelled`.
+- **Tabel Database & Immutabilitas**:
+  - Tabel `order_audit_trail`: mencatat `order_id`, `actor_id`, `actor_name`, `actor_role`, `action`, `previous_state`, `new_state`, `reason`, `metadata`, `created_at`.
+  - Kolom baru pada tabel `order`: `approval_tier`, `current_approval_level`, `rejection_reason`.
+  - Bersifat *append-only* (tidak boleh diedit/dihapus) untuk kepatuhan audit finansial (*SOX / Enterprise Internal Audit Compliance*).
+- **Endpoint API di `order-service`**:
+  - `POST /api/v1/orders/:id/approve` (mendukung otorisasi multi-tier & pencatatan audit log otomatis).
+  - `POST /api/v1/orders/:id/reject` (pembatalan order dengan kewajiban input alasan).
+  - `GET /api/v1/orders/:id/audit-trail` (mengambil linimasa kronologis audit trail suatu pesanan).
+- **Antarmuka Pengguna di `admin-dashboard`**:
+  - Badge tingkat approval di tabel: `Auto-Approved (Tier 0)`, `Needs Supervisor Review (Tier 1)`, `Needs Owner Authorization (Tier 2)`, `Rejected`.
+  - Modal dialog konfirmasi approve & reject dengan validasi alasan.
+  - Komponen **Interactive Audit Trail Timeline** pada drawer detail order (menampilkan runtutan: dibuat oleh siapa, evaluasi AI credit risk, verifikasi supervisor, hingga otorisasi final owner).
+  - Queue khusus **Tier-2 Executive Approvals** di tab *Executive Financials* untuk memudahkan Owner mengeksekusi order bernilai besar dalam 1-klik.
+**Goal review:** Memahami prinsip *Separation of Duties (SoD)*, *Two-Eye Principle*, dan bagaimana merancang sistem transaksional enterprise yang aman terhadap penipuan (*fraud-resistant*), auditable, serta patuh pada tata kelola pengadaan (*procurement governance*).
+
 ---
 
 ## 12. Definition of Done (Project Level)
 
 Project dianggap selesai sebagai portfolio kalau:
-- Semua 12 fase (0–10, termasuk 6b) merged ke `develop` dan `main`
+- Semua 13 fase (0–11, termasuk 6b) merged ke `develop` dan `main`
 - README lengkap dengan diagram arsitektur & cara menjalankan (`docker-compose up`)
-- Bisa didemokan end-to-end: sales rep checkin offline (mobile & web build) → buat order offline → sync → evaluasi risiko kredit oleh AI Python via gRPC → reservasi stok gudang via gRPC → notifikasi ke admin gudang via RabbitMQ → laporan muncul di dashboard web terpisah
-- Test coverage untuk use case kritikal (order, reservation, collection, AI risk evaluation) minimal AAA positive+negative case
+- Bisa didemokan end-to-end: sales rep checkin offline (mobile & web build) → buat order offline → sync → evaluasi risiko kredit oleh AI Python via gRPC → reservasi stok gudang via gRPC → multi-tier approval workflow & audit trail logging → notifikasi ke admin gudang via RabbitMQ → laporan & audit timeline muncul di dashboard web terpisah
+- Test coverage untuk use case kritikal (order, reservation, collection, AI risk evaluation, multi-tier approval) minimal AAA positive+negative case
 - Kamu bisa menjelaskan setiap keputusan arsitektur tanpa perlu baca ulang kode

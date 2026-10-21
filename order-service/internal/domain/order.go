@@ -60,6 +60,39 @@ const (
 	PaymentStatusPaid    PaymentStatus = "paid"
 )
 
+type ApprovalTier string
+
+const (
+	ApprovalTierAuto        ApprovalTier = "AUTO"
+	ApprovalTier1Supervisor ApprovalTier = "TIER_1_SUPERVISOR"
+	ApprovalTier2Owner      ApprovalTier = "TIER_2_OWNER"
+)
+
+type ApprovalLevel string
+
+const (
+	ApprovalLevelAutoApproved      ApprovalLevel = "AUTO_APPROVED"
+	ApprovalLevelPendingSupervisor ApprovalLevel = "PENDING_SUPERVISOR"
+	ApprovalLevelPendingOwner      ApprovalLevel = "PENDING_OWNER"
+	ApprovalLevelApproved          ApprovalLevel = "APPROVED"
+	ApprovalLevelRejected          ApprovalLevel = "REJECTED"
+)
+
+// AuditTrailEntry merepresentasikan entitas log audit kepatuhan (immutable).
+type AuditTrailEntry struct {
+	ID            string         `json:"id"`
+	OrderID       string         `json:"order_id"`
+	ActorID       *string        `json:"actor_id,omitempty"`
+	ActorName     string         `json:"actor_name"`
+	ActorRole     string         `json:"actor_role"`
+	Action        string         `json:"action"`
+	PreviousState string         `json:"previous_state"`
+	NewState      string         `json:"new_state"`
+	Reason        string         `json:"reason,omitempty"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
+	CreatedAt     time.Time      `json:"created_at"`
+}
+
 // OrderItem represents a line item in an Order.
 type OrderItem struct {
 	ID           string
@@ -72,18 +105,21 @@ type OrderItem struct {
 
 // Order represents the aggregate root for an order transaction.
 type Order struct {
-	ID              string
-	StoreID         string
-	SalesRepID      *string
-	VisitID         *string
-	Channel         Channel
-	Status          OrderStatus
-	PaymentStatus   PaymentStatus
-	TotalAmount     float64
-	CreatedAtClient time.Time
-	SyncedAt        *time.Time
-	CreatedAt       time.Time
-	Items           []OrderItem
+	ID                   string
+	StoreID              string
+	SalesRepID           *string
+	VisitID              *string
+	Channel              Channel
+	Status               OrderStatus
+	PaymentStatus        PaymentStatus
+	TotalAmount          float64
+	ApprovalTier         ApprovalTier
+	CurrentApprovalLevel ApprovalLevel
+	RejectionReason      string
+	CreatedAtClient      time.Time
+	SyncedAt             *time.Time
+	CreatedAt            time.Time
+	Items                []OrderItem
 }
 
 // NewOrder creates a new Order entity with domain validation and ULID generation.
@@ -117,17 +153,20 @@ func NewOrder(
 	}
 
 	return &Order{
-		ID:              orderID,
-		StoreID:         strings.TrimSpace(storeID),
-		SalesRepID:      salesRepID,
-		VisitID:         visitID,
-		Channel:         channel,
-		Status:          OrderStatusPending,
-		PaymentStatus:   PaymentStatusUnpaid,
-		TotalAmount:     0,
-		CreatedAtClient: clientTime,
-		CreatedAt:       time.Now().UTC(),
-		Items:           make([]OrderItem, 0),
+		ID:                   orderID,
+		StoreID:              strings.TrimSpace(storeID),
+		SalesRepID:           salesRepID,
+		VisitID:              visitID,
+		Channel:              channel,
+		Status:               OrderStatusPending,
+		PaymentStatus:        PaymentStatusUnpaid,
+		TotalAmount:          0,
+		CreatedAtClient:      clientTime,
+		CreatedAt:            time.Now().UTC(),
+		Items:                make([]OrderItem, 0),
+		ApprovalTier:         ApprovalTier1Supervisor,
+		CurrentApprovalLevel: ApprovalLevelPendingSupervisor,
+		RejectionReason:      "",
 	}, nil
 }
 
@@ -281,4 +320,73 @@ func GenerateUUIDv4() (string, error) {
 
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
 		uuid[0:4], uuid[4:6], uuid[6:8], uuid[8:10], uuid[10:16]), nil
+}
+
+// DetermineApprovalTier mengevaluasi tier persetujuan berdasarkan nilai order & keputusan AI risk.
+func (o *Order) DetermineApprovalTier(aiDecision string) {
+	if o.TotalAmount > 50000000 || aiDecision == "HIGH_RISK" || aiDecision == "FORCE_COD" {
+		o.ApprovalTier = ApprovalTier2Owner
+		o.CurrentApprovalLevel = ApprovalLevelPendingSupervisor
+		o.Status = OrderStatusPending
+		return
+	}
+
+	if o.TotalAmount >= 10000000 || aiDecision == "SUPERVISOR_APPROVAL_REQUIRED" {
+		o.ApprovalTier = ApprovalTier1Supervisor
+		o.CurrentApprovalLevel = ApprovalLevelPendingSupervisor
+		o.Status = OrderStatusPending
+		return
+	}
+
+	// Auto-approve untuk order < Rp 10.000.000 dengan kredit aman
+	o.ApprovalTier = ApprovalTierAuto
+	o.CurrentApprovalLevel = ApprovalLevelAutoApproved
+	o.Confirm()
+}
+
+// Approve menjalankan aturan transisi state berjenjang (Two-Eye Principle).
+func (o *Order) Approve(approverRole StaffRole, approverName string, reason string) (action string, newState ApprovalLevel, isFullyConfirmed bool, err error) {
+	if o.Status != OrderStatusPending && o.CurrentApprovalLevel != ApprovalLevelPendingOwner {
+		return "", "", false, ErrOrderCannotBeModified
+	}
+
+	// Owner memiliki wewenang eksekutif tertinggi (Final Sign-off)
+	if approverRole == RoleOwner {
+		o.Status = OrderStatusConfirmed
+		o.CurrentApprovalLevel = ApprovalLevelApproved
+		if o.ApprovalTier == ApprovalTier2Owner {
+			return "TIER2_APPROVED", ApprovalLevelApproved, true, nil
+		}
+		return "TIER1_APPROVED", ApprovalLevelApproved, true, nil
+	}
+
+	// Supervisor approval
+	if approverRole == RoleSupervisor {
+		if o.ApprovalTier == ApprovalTier2Owner {
+			// Tier 1 selesai oleh Supervisor, dinaikkan ke Tier 2 (Owner)
+			o.CurrentApprovalLevel = ApprovalLevelPendingOwner
+			return "TIER1_ENDORSED", ApprovalLevelPendingOwner, false, nil
+		}
+
+		// Tier 1 standar langsung dikonfirmasi
+		o.Status = OrderStatusConfirmed
+		o.CurrentApprovalLevel = ApprovalLevelApproved
+		return "TIER1_APPROVED", ApprovalLevelApproved, true, nil
+	}
+
+	return "", "", false, errors.New("insufficient permissions to approve order")
+}
+
+// Reject membatalkan pesanan dan mencatat alasan penolakan wajib untuk audit log.
+func (o *Order) Reject(rejectorRole StaffRole, rejectorName string, reason string) error {
+	if !o.CanBeCancelled() {
+		return ErrOrderCannotBeCancelled
+	}
+	if strings.TrimSpace(reason) == "" {
+		return errors.New("rejection reason is required for compliance audit")
+	}
+	o.Status = OrderStatusCancelled
+	o.CurrentApprovalLevel = ApprovalLevelRejected
+	o.RejectionReason = strings.TrimSpace(reason)
+	return nil
 }

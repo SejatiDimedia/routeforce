@@ -23,6 +23,12 @@ type OrderRepository interface {
 	Update(ctx context.Context, order *Order) error
 }
 
+// AuditTrailRepository mendefinisikan port outbound untuk riwayat audit trail immutable.
+type AuditTrailRepository interface {
+	Save(ctx context.Context, entry *AuditTrailEntry) error
+	FindByOrderID(ctx context.Context, orderID string) ([]AuditTrailEntry, error)
+}
+
 // ProductRepository defines the outbound port for master product catalog data access.
 type ProductRepository interface {
 	FindByID(ctx context.Context, id string) (*Product, error)
@@ -179,4 +185,3 @@ type CreditRiskAssessment struct {
 type CreditRiskEvaluator interface {
 	EvaluateCreditRisk(ctx context.Context, storeID string, orderAmount float64) (*CreditRiskAssessment, error)
 }
-

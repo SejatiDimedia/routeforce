@@ -1,4 +1,3 @@
--- 000009_create_order_audit_trail.down.sql
 DROP TABLE IF EXISTS order_audit_trail;
 ALTER TABLE "order" 
     DROP COLUMN IF EXISTS approval_tier,
