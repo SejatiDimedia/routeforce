@@ -560,6 +560,7 @@ Pakai `testcontainers-go` untuk spin up Postgres/Redis asli dalam container saat
 | `phase-9/observability-and-stress-test` | OpenTelemetry tracing + seeding/load test |
 | `phase-10/ai-credit-risk-engine` | Python AI service + gRPC contract + ML/heuristic credit risk scoring |
 | `phase-11/multi-tier-approval-audit-trail` | Multi-tier approval workflow (Auto < 10M, Supervisor 10M-50M, Owner > 50M) + Immutable Audit Trail |
+| `phase-12/omnichannel-notification-service` | NestJS microservice via RabbitMQ (WhatsApp, Telegram Bot, SMTP) + Dead Letter Queue (DLQ) |
 
 ### 10.3 Standar Commit — Conventional Commits
 
@@ -667,13 +668,31 @@ chore: update docker-compose untuk tambah healthcheck
   - Queue khusus **Tier-2 Executive Approvals** di tab *Executive Financials* untuk memudahkan Owner mengeksekusi order bernilai besar dalam 1-klik.
 **Goal review:** Memahami prinsip *Separation of Duties (SoD)*, *Two-Eye Principle*, dan bagaimana merancang sistem transaksional enterprise yang aman terhadap penipuan (*fraud-resistant*), auditable, serta patuh pada tata kelola pengadaan (*procurement governance*).
 
+### Fase 12 — Omnichannel Notification Service (NestJS Microservice & Event-Driven Resilience)
+**Scope:**
+- **Microservice Baru `notification-service/`**:
+  - Dibangun dengan **NestJS 10+** dan **TypeScript** menggunakan modul resmi `@nestjs/microservices`.
+  - Berlangganan ke RabbitMQ topic exchange `routeforce.events` dengan antrean durable `routeforce.notifications`.
+- **Topik Event yang Dikonsumsi**:
+  1. `order.confirmed`: Mengirim notifikasi WhatsApp dan link unduh faktur PDF ke pemilik outlet / toko.
+  2. `order.rejected`: Mengirim notifikasi alasan penolakan ke sales rep pembuat pesanan.
+  3. `invoice.regenerate`: Mengirim pembaruan faktur resmi setelah ada koreksi data transaksi.
+  4. `credit_risk.high`: Mengirim alert darurat ke grup Telegram Owner/Supervisor untuk pesanan yang membutuhkan intervensi mendesak.
+- **Pola Multi-Kanal & Ketahanan (Omnichannel & Resiliency)**:
+  - Channel Adapters: WhatsApp (Mock Provider dengan logger informatif untuk dev), Telegram Bot API, dan SMTP (Nodemailer).
+  - Template Engine: Handlebars untuk rendering format pesan dinamis berbahasa Indonesia profesional.
+  - Manual ACK & Dead Letter Exchange (DLX): Menjamin pesan tidak hilang jika provider eksternal mengalami gangguan.
+- **Integrasi Docker Compose**:
+  - Service terdaftar di `docker-compose.yml` dengan healthcheck HTTP `/healthz`.
+**Goal review:** Memahami penerapan *Polyglot Microservices* (Go + Python + NestJS), pemisahan *I/O side-effects* dari database transaksional, serta manajemen kegagalan event pihak ketiga menggunakan antrean *Dead Letter Queue (DLQ)*.
+
 ---
 
 ## 12. Definition of Done (Project Level)
 
 Project dianggap selesai sebagai portfolio kalau:
-- Semua 13 fase (0–11, termasuk 6b) merged ke `develop` dan `main`
+- Semua 14 fase (0–12, termasuk 6b) merged ke `develop` dan `main`
 - README lengkap dengan diagram arsitektur & cara menjalankan (`docker-compose up`)
-- Bisa didemokan end-to-end: sales rep checkin offline (mobile & web build) → buat order offline → sync → evaluasi risiko kredit oleh AI Python via gRPC → reservasi stok gudang via gRPC → multi-tier approval workflow & audit trail logging → notifikasi ke admin gudang via RabbitMQ → laporan & audit timeline muncul di dashboard web terpisah
-- Test coverage untuk use case kritikal (order, reservation, collection, AI risk evaluation, multi-tier approval) minimal AAA positive+negative case
+- Bisa didemokan end-to-end: sales rep checkin offline (mobile & web build) → buat order offline → sync → evaluasi risiko kredit oleh AI Python via gRPC → reservasi stok gudang via gRPC → multi-tier approval workflow & audit trail logging → notifikasi omnichannel via NestJS & RabbitMQ → notifikasi ke admin gudang via RabbitMQ → laporan & audit timeline muncul di dashboard web terpisah
+- Test coverage untuk use case kritikal (order, reservation, collection, AI risk evaluation, multi-tier approval, notification consumer) minimal AAA positive+negative case
 - Kamu bisa menjelaskan setiap keputusan arsitektur tanpa perlu baca ulang kode
