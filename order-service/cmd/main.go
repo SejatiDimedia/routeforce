@@ -385,8 +385,9 @@ func main() {
 	orders.Get("/:id/invoice", orderHandler.GetInvoiceMetadata)
 	orders.Get("/:id/invoice/download", orderHandler.DownloadInvoicePDF)
 
-	// Warehouses (Supervisor & Owner only)
-	warehouses := api.Group("/warehouses", authMiddleware, supervisorOwnerGuard)
+	// Warehouses (Warehouse Staff, Supervisor & Owner)
+	warehouseGuard := httpadapter.RequireRole(domain.RoleWarehouseStaff, domain.RoleSupervisor, domain.RoleOwner)
+	warehouses := api.Group("/warehouses", authMiddleware, warehouseGuard)
 	warehouses.Get("/", warehouseHandler.ListWarehouses)
 	warehouses.Get("/:id", warehouseHandler.GetWarehouse)
 	warehouses.Get("/:id/stocks", warehouseHandler.ListWarehouseStocks)

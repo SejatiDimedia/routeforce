@@ -15,8 +15,9 @@ export default function Navbar({
   territories = [],
 }) {
   const isOwner = staff?.role === 'owner';
-  const roleLabel = isOwner ? 'Owner' : 'Supervisor';
-  const staffInitial = (staff?.name || (isOwner ? 'O' : 'S'))[0]?.toUpperCase();
+  const isWarehouseStaff = staff?.role === 'warehouse_staff';
+  const roleLabel = isOwner ? 'Owner' : isWarehouseStaff ? 'Warehouse Staff' : 'Supervisor';
+  const staffInitial = (staff?.name || (isOwner ? 'O' : isWarehouseStaff ? 'W' : 'S'))[0]?.toUpperCase();
 
   return (
     <header
