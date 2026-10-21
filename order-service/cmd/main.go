@@ -215,7 +215,8 @@ func main() {
 		WithOutboxRepo(outboxRepo).
 		WithAuditTrailRepo(auditTrailRepo)
 	rejectOrderUseCase := application.NewRejectOrderUseCase(orderRepo, auditTrailRepo).
-		WithInventory(inventoryClient)
+		WithInventory(inventoryClient).
+		WithOutboxRepo(outboxRepo)
 	getAuditTrailUseCase := application.NewGetOrderAuditTrailUseCase(auditTrailRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)

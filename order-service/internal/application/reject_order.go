@@ -2,11 +2,14 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
 	"routeforce/order-service/internal/domain"
+
+	"github.com/google/uuid"
 )
 
 type RejectOrderInput struct {
@@ -21,6 +24,7 @@ type RejectOrderUseCase struct {
 	orderRepo       domain.OrderRepository
 	auditTrailRepo  domain.AuditTrailRepository
 	inventoryClient domain.InventoryServiceClient
+	outboxRepo      domain.OutboxRepository
 }
 
 func NewRejectOrderUseCase(orderRepo domain.OrderRepository, auditTrailRepo domain.AuditTrailRepository) *RejectOrderUseCase {
@@ -32,6 +36,11 @@ func NewRejectOrderUseCase(orderRepo domain.OrderRepository, auditTrailRepo doma
 
 func (uc *RejectOrderUseCase) WithInventory(inventoryClient domain.InventoryServiceClient) *RejectOrderUseCase {
 	uc.inventoryClient = inventoryClient
+	return uc
+}
+
+func (uc *RejectOrderUseCase) WithOutboxRepo(outboxRepo domain.OutboxRepository) *RejectOrderUseCase {
+	uc.outboxRepo = outboxRepo
 	return uc
 }
 
@@ -77,6 +86,33 @@ func (uc *RejectOrderUseCase) Execute(ctx context.Context, input RejectOrderInpu
 	// Batalkan reservasi stok gudang jika ada
 	if uc.inventoryClient != nil {
 		_, _ = uc.inventoryClient.ReleaseStock(ctx, order.ID, "order_rejected: "+input.Reason)
+	}
+
+	// Terbitkan outbox event 'order.rejected'
+	if uc.outboxRepo != nil {
+		eventPayload := map[string]interface{}{
+			"order_id":         order.ID,
+			"store_id":         order.StoreID,
+			"sales_rep_id":     order.SalesRepID,
+			"total_amount":     order.TotalAmount,
+			"status":           string(order.Status),
+			"rejection_reason": input.Reason,
+			"rejected_by":      input.RejectorName,
+			"rejected_at":      time.Now().UTC(),
+		}
+		payloadBytes, err := json.Marshal(eventPayload)
+		if err == nil {
+			outboxEvent, err := domain.NewOutboxEvent(
+				uuid.New().String(),
+				"order",
+				order.ID,
+				"order.rejected",
+				payloadBytes,
+			)
+			if err == nil {
+				_ = uc.outboxRepo.Save(ctx, outboxEvent)
+			}
+		}
 	}
 
 	return &OrderDetailOutput{

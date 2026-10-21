@@ -1,4 +1,12 @@
-export type NotificationType = 'success' | 'warning' | 'danger' | 'info';
+export type NotificationType =
+    | 'order_confirmed'
+    | 'order_rejected'
+    | 'invoice_generated'
+    | 'credit_risk_alert'
+    | 'success'
+    | 'warning'
+    | 'danger'
+    | 'info';
 
 export interface AppNotification {
     id: string;

@@ -16,13 +16,13 @@ import { OrderEventConsumer } from './consumers/order-event.consumer';
     ],
     controllers: [
         NotificationsController,
-        OrderEventConsumer,
     ],
     providers: [
         EmailService,
         WhatsAppService,
         TelegramService,
         NotificationsService,
+        OrderEventConsumer,
     ],
 })
 export class AppModule { }

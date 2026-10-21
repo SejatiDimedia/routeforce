@@ -451,6 +451,7 @@ export default function App() {
         selectedTerritory={selectedTerritory}
         onSelectTerritory={setSelectedTerritory}
         territories={territories}
+        onSelectOrder={(orderId) => setActiveTab('orders')}
       />
 
       {/* Toast Alert */}
