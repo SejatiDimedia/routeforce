@@ -31,5 +31,6 @@ type InvoiceRepository interface {
 	FindByOrderID(ctx context.Context, orderID string) (*OrderInvoice, error)
 	FindByInvoiceNumber(ctx context.Context, invoiceNumber string) (*OrderInvoice, error)
 	UpdateReady(ctx context.Context, orderID string, filePath string, fileSizeBytes int64, generatedAt time.Time) error
+	UpdateGenerating(ctx context.Context, orderID string) error
 	UpdateFailed(ctx context.Context, orderID string) error
 }

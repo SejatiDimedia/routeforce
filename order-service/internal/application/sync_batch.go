@@ -78,6 +78,8 @@ type SyncBatchUseCase struct {
 	inventoryClient domain.InventoryServiceClient
 	conflictRepo    domain.ConflictRepository
 	aiClient        domain.CreditRiskEvaluator
+	auditTrailRepo  domain.AuditTrailRepository
+	staffRepo       domain.StaffRepository
 }
 
 func NewSyncBatchUseCase(
@@ -107,6 +109,16 @@ func (uc *SyncBatchUseCase) WithInventory(
 ) *SyncBatchUseCase {
 	uc.warehouseRepo = warehouseRepo
 	uc.inventoryClient = inventoryClient
+	return uc
+}
+
+func (uc *SyncBatchUseCase) WithAuditTrail(auditTrailRepo domain.AuditTrailRepository) *SyncBatchUseCase {
+	uc.auditTrailRepo = auditTrailRepo
+	return uc
+}
+
+func (uc *SyncBatchUseCase) WithStaff(staffRepo domain.StaffRepository) *SyncBatchUseCase {
+	uc.staffRepo = staffRepo
 	return uc
 }
 
@@ -211,6 +223,7 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 
 	// 2. Process Orders
 	for _, o := range input.Orders {
+		var aiDecision string
 		if strings.TrimSpace(o.LocalID) == "" {
 			continue
 		}
@@ -343,6 +356,7 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 		if uc.aiClient != nil && order.TotalAmount > 0 {
 			assessment, err := uc.aiClient.EvaluateCreditRisk(ctx, order.StoreID, order.TotalAmount)
 			if err == nil && assessment != nil {
+				aiDecision = assessment.Decision
 				if assessment.Decision == "FORCE_COD" {
 					conflictLog, _ := domain.NewSyncConflictLog(
 						uuid.New().String(),
@@ -362,11 +376,11 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 					})
 					continue
 				}
-				if assessment.Decision == "SUPERVISOR_APPROVAL_REQUIRED" {
-					order.Status = domain.OrderStatusPending
-				}
 			}
 		}
+
+		// Phase 11: Determine Approval Tier & Governance Level
+		order.DetermineApprovalTier(aiDecision)
 
 		// Distributed Inventory Reservation
 		if uc.inventoryClient != nil && uc.warehouseRepo != nil {
@@ -424,14 +438,13 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 				continue
 			}
 
-			// Stock reserved successfully -> Confirm stock
-			_, _, _ = uc.inventoryClient.ConfirmStock(ctx, order.ID)
-			order.Confirm()
-		} else {
-			order.Confirm()
+			// If Auto-Approved, immediately confirm stock. Otherwise, keep reserved until supervisor approves!
+			if order.ApprovalTier == domain.ApprovalTierAuto {
+				_, _, _ = uc.inventoryClient.ConfirmStock(ctx, order.ID)
+			}
 		}
 
-		// Prepare Outbox Event
+		// Prepare Outbox Event & Immutable Audit Trail
 		{
 			type orderItemPayload struct {
 				ProductID    string  `json:"product_id"`
@@ -464,11 +477,17 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 				return nil, fmt.Errorf("failed to marshal outbox event: %w", err)
 			}
 
+			// Publish order.confirmed if auto-approved, so invoice is immediately generated
+			eventType := "order.created"
+			if order.Status == domain.OrderStatusConfirmed {
+				eventType = "order.confirmed"
+			}
+
 			outboxEvent, err := domain.NewOutboxEvent(
 				uuid.New().String(),
 				"order",
 				order.ID,
-				"order.created",
+				eventType,
 				payloadBytes,
 			)
 			if err != nil {
@@ -477,6 +496,42 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 
 			if err := uc.orderRepo.SaveWithOutbox(ctx, order, outboxEvent); err != nil {
 				return nil, fmt.Errorf("failed to persist order %s with outbox: %w", order.ID, err)
+			}
+
+			// Log Immutable Audit Trail (Genesis log & Auto-approve log)
+			if uc.auditTrailRepo != nil {
+				salesRepName := "Sales Representative"
+				if uc.staffRepo != nil && input.SalesRepID != "" {
+					if st, err := uc.staffRepo.FindByID(ctx, input.SalesRepID); err == nil && st != nil {
+						salesRepName = st.Name
+					}
+				}
+
+				// 1. Genesis Log: ORDER_CREATED
+				_ = uc.auditTrailRepo.Save(ctx, &domain.AuditTrailEntry{
+					OrderID:       order.ID,
+					ActorName:     salesRepName,
+					ActorRole:     "sales_rep",
+					Action:        "ORDER_CREATED",
+					PreviousState: "draft",
+					NewState:      string(order.Status),
+					Reason:        fmt.Sprintf("Order created via mobile client for %s (Total: Rp %.0f)", store.Name, order.TotalAmount),
+					CreatedAt:     order.CreatedAt,
+				})
+
+				// 2. If Auto-Approved, log AUTO_APPROVED
+				if order.ApprovalTier == domain.ApprovalTierAuto {
+					_ = uc.auditTrailRepo.Save(ctx, &domain.AuditTrailEntry{
+						OrderID:       order.ID,
+						ActorName:     "System Governance Engine",
+						ActorRole:     "system",
+						Action:        "AUTO_APPROVED",
+						PreviousState: "pending",
+						NewState:      "confirmed",
+						Reason:        "Order amount < Rp 10M with clean credit risk automatically approved",
+						CreatedAt:     time.Now().UTC(),
+					})
+				}
 			}
 
 			syncedOrders = append(syncedOrders, SyncedOrderResult{

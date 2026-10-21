@@ -209,7 +209,14 @@ func main() {
 	listTerritoriesUseCase := application.NewListTerritoriesUseCase(territoryRepo)
 
 	// Inbound Adapters
-	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo).WithOutboxRepo(outboxRepo)
+	auditTrailRepo := postgresadapter.NewAuditTrailRepository(db)
+	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).
+		WithProductRepo(productRepo).
+		WithOutboxRepo(outboxRepo).
+		WithAuditTrailRepo(auditTrailRepo)
+	rejectOrderUseCase := application.NewRejectOrderUseCase(orderRepo, auditTrailRepo).
+		WithInventory(inventoryClient)
+	getAuditTrailUseCase := application.NewGetOrderAuditTrailUseCase(auditTrailRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
 	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, deleteStoreUseCase, storeRepo, territoryRepo, staffRepo).
@@ -217,7 +224,11 @@ func main() {
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
 		WithApproveOrder(approveOrderUseCase).
-		WithInvoiceRepo(invoiceRepo)
+		WithRejectOrder(rejectOrderUseCase).
+		WithAuditTrail(getAuditTrailUseCase).
+		WithInvoiceRepo(invoiceRepo).
+		WithOutboxRepo(outboxRepo).
+		WithAuditTrailRepo(auditTrailRepo)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, deleteProductUseCase, productRepo)
 	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
 	routeTrackingUseCase := application.NewGetRouteTrackingUseCase(staffRepo, territoryRepo, storeRepo, visitRepo)
@@ -227,7 +238,9 @@ func main() {
 	conflictRepo := postgresadapter.NewConflictRepository(db)
 	syncBatchUseCase := application.NewSyncBatchUseCase(visitRepo, orderRepo, storeRepo, productRepo, conflictRepo).
 		WithInventory(warehouseRepo, inventoryClient).
-		WithAI(aiClient)
+		WithAI(aiClient).
+		WithAuditTrail(auditTrailRepo).
+		WithStaff(staffRepo)
 	syncHandler := httpadapter.NewSyncHandler(syncBatchUseCase)
 
 	// MongoDB Connection & Repositories (Fase 7 - Catalog & Reporting)
@@ -382,8 +395,11 @@ func main() {
 	orders.Put("/:id", orderHandler.UpdateOrder)
 	orders.Post("/:id/cancel", orderHandler.CancelOrder)
 	orders.Post("/:id/approve", orderHandler.ApproveOrder)
+	orders.Post("/:id/reject", orderHandler.RejectOrder)
+	orders.Get("/:id/audit-trail", orderHandler.GetAuditTrail)
 	orders.Get("/:id/invoice", orderHandler.GetInvoiceMetadata)
 	orders.Get("/:id/invoice/download", orderHandler.DownloadInvoicePDF)
+	orders.Post("/:id/invoice/regenerate", supervisorOwnerGuard, orderHandler.RegenerateInvoice)
 
 	// Warehouses (Warehouse Staff, Supervisor & Owner)
 	warehouseGuard := httpadapter.RequireRole(domain.RoleWarehouseStaff, domain.RoleSupervisor, domain.RoleOwner)

@@ -139,6 +139,19 @@ func (r *InvoicePostgresRepository) UpdateReady(ctx context.Context, orderID str
 	return nil
 }
 
+func (r *InvoicePostgresRepository) UpdateGenerating(ctx context.Context, orderID string) error {
+	query := `
+		UPDATE order_invoices
+		SET status = $1
+		WHERE order_id = $2
+	`
+	_, err := r.db.ExecContext(ctx, query, string(domain.InvoiceStatusGenerating), orderID)
+	if err != nil {
+		return fmt.Errorf("failed to update invoice to generating: %w", err)
+	}
+	return nil
+}
+
 func (r *InvoicePostgresRepository) UpdateFailed(ctx context.Context, orderID string) error {
 	query := `
 		UPDATE order_invoices

@@ -51,7 +51,7 @@ func NewInvoiceConsumer(
 		url:         url,
 		exchange:    exchange,
 		queueName:   queueName,
-		bindingKeys: []string{"order.confirmed"},
+		bindingKeys: []string{"order.confirmed", "order.updated", "invoice.regenerate"},
 		outputDir:   outputDir,
 		orderRepo:   orderRepo,
 		storeRepo:   storeRepo,
@@ -196,13 +196,17 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 		return
 	}
 
-	// 1. Idempotency Check: apakah invoice sudah digenerate sebelumnya?
-	existing, err := c.invoiceRepo.FindByOrderID(ctx, p.OrderID)
-	if err == nil && existing != nil && existing.Status == domain.InvoiceStatusReady {
-		if _, err := os.Stat(existing.FilePath); err == nil {
-			log.Printf("[InvoiceConsumer] Invoice for order %s already exists and ready (%s), skipping.", p.OrderID, existing.InvoiceNumber)
-			_ = msg.Ack(false)
-			return
+	isRegenerate := msg.RoutingKey == "invoice.regenerate" || msg.RoutingKey == "order.updated"
+
+	// 1. Idempotency Check: apakah invoice sudah digenerate sebelumnya? (skip jika bukan regenerasi)
+	if !isRegenerate {
+		existing, err := c.invoiceRepo.FindByOrderID(ctx, p.OrderID)
+		if err == nil && existing != nil && existing.Status == domain.InvoiceStatusReady {
+			if _, err := os.Stat(existing.FilePath); err == nil {
+				log.Printf("[InvoiceConsumer] Invoice for order %s already exists and ready (%s), skipping.", p.OrderID, existing.InvoiceNumber)
+				_ = msg.Ack(false)
+				return
+			}
 		}
 	}
 
@@ -291,6 +295,10 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 	}
 
 	_ = msg.Ack(false)
-	log.Printf("[InvoiceConsumer] ✅ Successfully generated invoice %s for order %s (Size: %d bytes, Path: %s)",
-		invoiceNumber, order.ID, fileSize, filePath)
+	actionPrefix := "✅ Successfully generated"
+	if isRegenerate {
+		actionPrefix = "🔄 Successfully regenerated"
+	}
+	log.Printf("[InvoiceConsumer] %s invoice %s for order %s (Size: %d bytes, Path: %s)",
+		actionPrefix, invoiceNumber, order.ID, fileSize, filePath)
 }

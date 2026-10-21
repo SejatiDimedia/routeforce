@@ -42,14 +42,20 @@ func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Orde
 			status,
 			payment_status,
 			total_amount,
+			approval_tier,
+			current_approval_level,
+			rejection_reason,
 			created_at_client,
 			synced_at,
 			created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		ON CONFLICT (id) DO UPDATE SET
 			status = EXCLUDED.status,
 			synced_at = EXCLUDED.synced_at,
-			total_amount = EXCLUDED.total_amount;
+			total_amount = EXCLUDED.total_amount,
+			approval_tier = EXCLUDED.approval_tier,
+			current_approval_level = EXCLUDED.current_approval_level,
+			rejection_reason = EXCLUDED.rejection_reason;
 	`
 
 	_, err = tx.ExecContext(
@@ -63,10 +69,14 @@ func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Orde
 		string(order.Status),
 		string(order.PaymentStatus),
 		order.TotalAmount,
+		string(order.ApprovalTier),
+		string(order.CurrentApprovalLevel),
+		order.RejectionReason,
 		order.CreatedAtClient,
 		order.SyncedAt,
 		order.CreatedAt,
 	)
+
 	if err != nil {
 		return fmt.Errorf("failed to insert order record: %w", err)
 	}
@@ -153,6 +163,9 @@ func (r *OrderRepository) FindByID(ctx context.Context, id string) (*domain.Orde
 			status,
 			payment_status,
 			total_amount,
+			approval_tier,
+			current_approval_level,
+			rejection_reason,
 			created_at_client,
 			synced_at,
 			created_at
@@ -165,6 +178,9 @@ func (r *OrderRepository) FindByID(ctx context.Context, id string) (*domain.Orde
 		channelStr      string
 		statusStr       string
 		paymentStr      string
+		approvalTierStr sql.NullString
+		approvalLvlStr  sql.NullString
+		rejectionReason sql.NullString
 		salesRepID      sql.NullString
 		visitID         sql.NullString
 		syncedAt        sql.NullTime
@@ -181,6 +197,9 @@ func (r *OrderRepository) FindByID(ctx context.Context, id string) (*domain.Orde
 		&statusStr,
 		&paymentStr,
 		&order.TotalAmount,
+		&approvalTierStr,
+		&approvalLvlStr,
+		&rejectionReason,
 		&createdAtClient,
 		&syncedAt,
 		&createdAt,
@@ -195,6 +214,9 @@ func (r *OrderRepository) FindByID(ctx context.Context, id string) (*domain.Orde
 	order.Channel = domain.Channel(channelStr)
 	order.Status = domain.OrderStatus(statusStr)
 	order.PaymentStatus = domain.PaymentStatus(paymentStr)
+	order.ApprovalTier = domain.ApprovalTier(approvalTierStr.String)
+	order.CurrentApprovalLevel = domain.ApprovalLevel(approvalLvlStr.String)
+	order.RejectionReason = rejectionReason.String
 	order.CreatedAtClient = createdAtClient
 	order.CreatedAt = createdAt
 
@@ -268,12 +290,16 @@ func (r *OrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter
 			status,
 			payment_status,
 			total_amount,
+			approval_tier,
+			current_approval_level,
+			rejection_reason,
 			created_at_client,
 			synced_at,
 			created_at
 		FROM "order"
 		WHERE 1=1
 	`
+
 	var args []interface{}
 	argIdx := 1
 
@@ -324,6 +350,9 @@ func (r *OrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter
 			channelStr      string
 			statusStr       string
 			paymentStr      string
+			approvalTierStr sql.NullString
+			approvalLvlStr  sql.NullString
+			rejectionReason sql.NullString
 			salesRepID      sql.NullString
 			visitID         sql.NullString
 			syncedAt        sql.NullTime
@@ -340,6 +369,9 @@ func (r *OrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter
 			&statusStr,
 			&paymentStr,
 			&order.TotalAmount,
+			&approvalTierStr,
+			&approvalLvlStr,
+			&rejectionReason,
 			&createdAtClient,
 			&syncedAt,
 			&createdAt,
@@ -350,6 +382,9 @@ func (r *OrderRepository) FindAll(ctx context.Context, filter domain.OrderFilter
 		order.Channel = domain.Channel(channelStr)
 		order.Status = domain.OrderStatus(statusStr)
 		order.PaymentStatus = domain.PaymentStatus(paymentStr)
+		order.ApprovalTier = domain.ApprovalTier(approvalTierStr.String)
+		order.CurrentApprovalLevel = domain.ApprovalLevel(approvalLvlStr.String)
+		order.RejectionReason = rejectionReason.String
 		order.CreatedAtClient = createdAtClient
 		order.CreatedAt = createdAt
 
@@ -436,8 +471,11 @@ func (r *OrderRepository) Update(ctx context.Context, order *domain.Order) error
 			status = $1,
 			payment_status = $2,
 			total_amount = $3,
-			synced_at = $4
-		WHERE id = $5;
+			synced_at = $4,
+			approval_tier = $5,
+			current_approval_level = $6,
+			rejection_reason = $7
+		WHERE id = $8;
 	`
 	var syncedAt sql.NullTime
 	if order.SyncedAt != nil {
@@ -451,8 +489,12 @@ func (r *OrderRepository) Update(ctx context.Context, order *domain.Order) error
 		string(order.PaymentStatus),
 		order.TotalAmount,
 		syncedAt,
+		string(order.ApprovalTier),
+		string(order.CurrentApprovalLevel),
+		order.RejectionReason,
 		order.ID,
 	)
+
 	if err != nil {
 		return fmt.Errorf("failed to update order: %w", err)
 	}
@@ -526,4 +568,3 @@ func (r *OrderRepository) GetPrice(ctx context.Context, productID string) (float
 
 	return price, nil
 }
-

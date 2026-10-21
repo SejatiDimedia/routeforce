@@ -12,14 +12,18 @@ import (
 )
 
 type ApproveOrderInput struct {
-	OrderID    string
-	ApproverID string
+	OrderID      string
+	ApproverID   string
+	ApproverRole domain.StaffRole
+	ApproverName string
+	Reason       string
 }
 
 type ApproveOrderUseCase struct {
-	orderRepo   domain.OrderRepository
-	productRepo domain.ProductRepository
-	outboxRepo  domain.OutboxRepository
+	orderRepo      domain.OrderRepository
+	productRepo    domain.ProductRepository
+	outboxRepo     domain.OutboxRepository
+	auditTrailRepo domain.AuditTrailRepository
 }
 
 func NewApproveOrderUseCase(orderRepo domain.OrderRepository) *ApproveOrderUseCase {
@@ -36,25 +40,60 @@ func (uc *ApproveOrderUseCase) WithOutboxRepo(outboxRepo domain.OutboxRepository
 	return uc
 }
 
+func (uc *ApproveOrderUseCase) WithAuditTrailRepo(auditTrailRepo domain.AuditTrailRepository) *ApproveOrderUseCase {
+	uc.auditTrailRepo = auditTrailRepo
+	return uc
+}
+
 func (uc *ApproveOrderUseCase) Execute(ctx context.Context, input ApproveOrderInput) (*OrderDetailOutput, error) {
 	order, err := uc.orderRepo.FindByID(ctx, input.OrderID)
 	if err != nil {
 		return nil, domain.ErrOrderNotFound
 	}
 
-	// Invariant check: only pending orders can be approved
-	if !order.CanBeModified() {
-		return nil, domain.ErrOrderCannotBeModified
+	approverRole := input.ApproverRole
+	if approverRole == "" {
+		approverRole = domain.RoleSupervisor
+	}
+	approverName := input.ApproverName
+	if approverName == "" {
+		approverName = "Authorized Approver"
 	}
 
-	order.Confirm()
+	previousState := string(order.CurrentApprovalLevel)
+	if previousState == "" {
+		previousState = string(order.Status)
+	}
+
+	// Jalankan multi-tier state machine di domain
+	action, newState, isFullyConfirmed, err := order.Approve(approverRole, approverName, input.Reason)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return nil, fmt.Errorf("failed to persist approved order: %w", err)
 	}
 
-	// Terbitkan outbox event 'order.confirmed' untuk pemrosesan asinkron (PDF Invoice & Notifikasi)
-	if uc.outboxRepo != nil {
+	// Simpan ke riwayat audit trail (immutable)
+	if uc.auditTrailRepo != nil {
+		actorID := input.ApproverID
+		_ = uc.auditTrailRepo.Save(ctx, &domain.AuditTrailEntry{
+			OrderID:       order.ID,
+			ActorID:       &actorID,
+			ActorName:     approverName,
+			ActorRole:     string(approverRole),
+			Action:        action,
+			PreviousState: previousState,
+			NewState:      string(newState),
+			Reason:        input.Reason,
+			CreatedAt:     time.Now().UTC(),
+		})
+	}
+
+	// Terbitkan outbox event 'order.confirmed' HANYA jika sudah disetujui penuh (Final Sign-off)
+	// Jika baru Tier-1 Supervisor yang menaikkan ke Owner, jangan terbitkan invoice dulu.
+	if isFullyConfirmed && uc.outboxRepo != nil {
 		eventPayload := map[string]interface{}{
 			"order_id":     order.ID,
 			"store_id":     order.StoreID,
@@ -100,17 +139,20 @@ func (uc *ApproveOrderUseCase) Execute(ctx context.Context, input ApproveOrderIn
 	}
 
 	return &OrderDetailOutput{
-		ID:              order.ID,
-		StoreID:         order.StoreID,
-		SalesRepID:      order.SalesRepID,
-		VisitID:         order.VisitID,
-		Channel:         string(order.Channel),
-		Status:          string(order.Status),
-		PaymentStatus:   string(order.PaymentStatus),
-		TotalAmount:     order.TotalAmount,
-		CreatedAtClient: order.CreatedAtClient,
-		SyncedAt:        order.SyncedAt,
-		CreatedAt:       order.CreatedAt,
-		Items:           items,
+		ID:                   order.ID,
+		StoreID:              order.StoreID,
+		SalesRepID:           order.SalesRepID,
+		VisitID:              order.VisitID,
+		Channel:              string(order.Channel),
+		Status:               string(order.Status),
+		PaymentStatus:        string(order.PaymentStatus),
+		TotalAmount:          order.TotalAmount,
+		ApprovalTier:         string(order.ApprovalTier),
+		CurrentApprovalLevel: string(order.CurrentApprovalLevel),
+		RejectionReason:      order.RejectionReason,
+		CreatedAtClient:      order.CreatedAtClient,
+		SyncedAt:             order.SyncedAt,
+		CreatedAt:            order.CreatedAt,
+		Items:                items,
 	}, nil
 }
