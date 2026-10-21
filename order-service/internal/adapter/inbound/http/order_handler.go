@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -28,13 +29,15 @@ type UpdateOrderRequestBody struct {
 
 // OrderHandler handles HTTP requests related to orders.
 type OrderHandler struct {
-	createOrderUseCase  *application.CreateOrderUseCase
-	getOrderUseCase     *application.GetOrderUseCase
-	listOrdersUseCase   *application.ListOrdersUseCase
-	updateOrderUseCase  *application.UpdateOrderUseCase
-	cancelOrderUseCase  *application.CancelOrderUseCase
-	approveOrderUseCase *application.ApproveOrderUseCase
-	invoiceRepo         domain.InvoiceRepository
+	createOrderUseCase   *application.CreateOrderUseCase
+	getOrderUseCase      *application.GetOrderUseCase
+	listOrdersUseCase    *application.ListOrdersUseCase
+	updateOrderUseCase   *application.UpdateOrderUseCase
+	cancelOrderUseCase   *application.CancelOrderUseCase
+	approveOrderUseCase  *application.ApproveOrderUseCase
+	rejectOrderUseCase   *application.RejectOrderUseCase
+	getAuditTrailUseCase *application.GetOrderAuditTrailUseCase
+	invoiceRepo          domain.InvoiceRepository
 }
 
 // NewOrderHandler creates a new OrderHandler instance.
@@ -56,6 +59,15 @@ func NewOrderHandler(
 
 func (h *OrderHandler) WithApproveOrder(approveOrderUseCase *application.ApproveOrderUseCase) *OrderHandler {
 	h.approveOrderUseCase = approveOrderUseCase
+	return h
+}
+
+func (h *OrderHandler) WithRejectOrder(rejectOrderUseCase *application.RejectOrderUseCase) *OrderHandler {
+	h.rejectOrderUseCase = rejectOrderUseCase
+	return h
+}
+func (h *OrderHandler) WithAuditTrail(getAuditTrailUseCase *application.GetOrderAuditTrailUseCase) *OrderHandler {
+	h.getAuditTrailUseCase = getAuditTrailUseCase
 	return h
 }
 
@@ -234,6 +246,7 @@ func (h *OrderHandler) CancelOrder(c *fiber.Ctx) error {
 }
 
 // ApproveOrder handles POST /api/v1/orders/:id/approve
+// ApproveOrder handles POST /api/v1/orders/:id/approve
 func (h *OrderHandler) ApproveOrder(c *fiber.Ctx) error {
 	claims, ok := GetClaims(c)
 	if !ok || claims == nil {
@@ -250,9 +263,23 @@ func (h *OrderHandler) ApproveOrder(c *fiber.Ctx) error {
 	}
 
 	orderID := c.Params("id")
+	type ApproveRequestBody struct {
+		Reason string `json:"reason,omitempty"`
+	}
+	var req ApproveRequestBody
+	_ = c.BodyParser(&req)
+
+	approverName := claims.Name
+	if approverName == "" {
+		approverName = claims.Email
+	}
+
 	output, err := h.approveOrderUseCase.Execute(c.UserContext(), application.ApproveOrderInput{
-		OrderID:    orderID,
-		ApproverID: claims.StaffID,
+		OrderID:      orderID,
+		ApproverID:   claims.StaffID,
+		ApproverRole: claims.Role,
+		ApproverName: approverName,
+		Reason:       req.Reason,
 	})
 	if err != nil {
 		switch {
@@ -266,9 +293,92 @@ func (h *OrderHandler) ApproveOrder(c *fiber.Ctx) error {
 	}
 
 	return c.Status(fiber.StatusOK).JSON(fiber.Map{
-		"message":  "order approved successfully",
-		"order_id": output.ID,
-		"status":   output.Status,
+		"message":                "order approval processed successfully",
+		"order_id":               output.ID,
+		"status":                 output.Status,
+		"current_approval_level": output.CurrentApprovalLevel,
+		"approval_tier":          output.ApprovalTier,
+	})
+}
+
+// RejectOrder handles POST /api/v1/orders/:id/reject
+func (h *OrderHandler) RejectOrder(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
+	if !ok || claims == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	// Only Supervisor or Owner can reject orders in the approval workflow
+	if claims.Role != domain.RoleSupervisor && claims.Role != domain.RoleOwner {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "forbidden: only supervisor or owner can reject orders"})
+	}
+
+	if h.rejectOrderUseCase == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "reject order not configured"})
+	}
+
+	orderID := c.Params("id")
+	type RejectRequestBody struct {
+		Reason string `json:"reason"`
+	}
+	var req RejectRequestBody
+	if err := c.BodyParser(&req); err != nil || strings.TrimSpace(req.Reason) == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "rejection reason is mandatory for compliance audit trail",
+		})
+	}
+
+	rejectorName := claims.Name
+	if rejectorName == "" {
+		rejectorName = claims.Email
+	}
+
+	output, err := h.rejectOrderUseCase.Execute(c.UserContext(), application.RejectOrderInput{
+		OrderID:      orderID,
+		RejectorID:   claims.StaffID,
+		RejectorName: rejectorName,
+		RejectorRole: claims.Role,
+		Reason:       strings.TrimSpace(req.Reason),
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, domain.ErrOrderNotFound):
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrOrderCannotBeCancelled):
+			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": "order cannot be rejected: only pending orders can be rejected"})
+		default:
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+		}
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message":          "order rejected successfully",
+		"order_id":         output.ID,
+		"status":           output.Status,
+		"rejection_reason": output.RejectionReason,
+	})
+}
+
+// GetAuditTrail handles GET /api/v1/orders/:id/audit-trail
+func (h *OrderHandler) GetAuditTrail(c *fiber.Ctx) error {
+	orderID := c.Params("id")
+	if orderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "order_id is required"})
+	}
+
+	if h.getAuditTrailUseCase == nil {
+		return c.Status(fiber.StatusNotImplemented).JSON(fiber.Map{"error": "audit trail service not configured"})
+	}
+
+	entries, err := h.getAuditTrailUseCase.Execute(c.UserContext(), orderID)
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"order_id": orderID,
+		"total":    len(entries),
+		"entries":  entries,
 	})
 }
 

@@ -209,7 +209,14 @@ func main() {
 	listTerritoriesUseCase := application.NewListTerritoriesUseCase(territoryRepo)
 
 	// Inbound Adapters
-	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).WithProductRepo(productRepo).WithOutboxRepo(outboxRepo)
+	auditTrailRepo := postgresadapter.NewAuditTrailRepository(db)
+	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).
+		WithProductRepo(productRepo).
+		WithOutboxRepo(outboxRepo).
+		WithAuditTrailRepo(auditTrailRepo)
+	rejectOrderUseCase := application.NewRejectOrderUseCase(orderRepo, auditTrailRepo).
+		WithInventory(inventoryClient)
+	getAuditTrailUseCase := application.NewGetOrderAuditTrailUseCase(auditTrailRepo)
 	orderServer := grpcadapter.NewOrderServer(createOrderUseCase, orderRepo)
 	authHandler := httpadapter.NewAuthHandler(loginUseCase, assignStoreUseCase, storeRepo)
 	storeHandler := httpadapter.NewStoreHandler(createStoreUseCase, updateStoreUseCase, assignStoreUseCase, deleteStoreUseCase, storeRepo, territoryRepo, staffRepo).
@@ -217,6 +224,8 @@ func main() {
 	visitHandler := httpadapter.NewVisitHandler(checkinVisitUseCase, checkoutVisitUseCase, getVisitsUseCase)
 	orderHandler := httpadapter.NewOrderHandler(createOrderUseCase, getOrderUseCase, listOrdersUseCase, updateOrderUseCase, cancelOrderUseCase).
 		WithApproveOrder(approveOrderUseCase).
+		WithRejectOrder(rejectOrderUseCase).
+		WithAuditTrail(getAuditTrailUseCase).
 		WithInvoiceRepo(invoiceRepo)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, deleteProductUseCase, productRepo)
 	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
@@ -382,6 +391,8 @@ func main() {
 	orders.Put("/:id", orderHandler.UpdateOrder)
 	orders.Post("/:id/cancel", orderHandler.CancelOrder)
 	orders.Post("/:id/approve", orderHandler.ApproveOrder)
+	orders.Post("/:id/reject", orderHandler.RejectOrder)
+	orders.Get("/:id/audit-trail", orderHandler.GetAuditTrail)
 	orders.Get("/:id/invoice", orderHandler.GetInvoiceMetadata)
 	orders.Get("/:id/invoice/download", orderHandler.DownloadInvoicePDF)
 
