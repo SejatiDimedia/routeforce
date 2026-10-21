@@ -16,7 +16,7 @@ import {
   Search,
 } from 'lucide-react';
 import { getRouteTracking, getStaff, getTerritoriesWithStats } from '../services/api.js';
-import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber, formatTerritoryName } from '../services/dashboardLogic.js';
 
 // Auto-adjust map view to encapsulate all store coordinates
 function MapBoundsController({ stores, selectedStoreId }) {
@@ -115,7 +115,12 @@ function createCheckinPinIcon() {
   });
 }
 
-export default function FieldMapView({ token, showToast }) {
+export default function FieldMapView({
+  token,
+  showToast,
+  isOwner = false,
+  effectiveTerritory = 'ALL',
+}) {
   const [territories, setTerritories] = useState([]);
   const [salesReps, setSalesReps] = useState([]);
   const [selectedTerritoryId, setSelectedTerritoryId] = useState('');
@@ -131,6 +136,7 @@ export default function FieldMapView({ token, showToast }) {
   // 1. Initial Load: Fetch Territories and Staff
   useEffect(() => {
     async function loadMaster() {
+      if (!token) return;
       try {
         const [terrData, staffData] = await Promise.all([
           getTerritoriesWithStats(token).catch(() => []),
@@ -140,23 +146,35 @@ export default function FieldMapView({ token, showToast }) {
         const terrList = Array.isArray(terrData) ? terrData : terrData.territories || [];
         const repsList = Array.isArray(staffData) ? staffData : staffData.staff || [];
 
-        setTerritories(terrList);
-        setSalesReps(repsList);
+        let filteredTerrs = terrList;
+        let filteredReps = repsList;
 
-        // Auto select first rep if available; keep territory as '' (Semua Wilayah) so all reps remain visible
-        if (repsList.length > 0) {
-          const firstRep = repsList[0];
+        if (!isOwner && effectiveTerritory && effectiveTerritory !== 'ALL') {
+          filteredTerrs = terrList.filter((t) => (t.id || t.ID) === effectiveTerritory);
+          filteredReps = repsList.filter((r) => (r.territory_id || r.TerritoryID) === effectiveTerritory);
+          setSelectedTerritoryId(effectiveTerritory);
+        } else if (isOwner && effectiveTerritory && effectiveTerritory !== 'ALL') {
+          filteredReps = repsList.filter((r) => (r.territory_id || r.TerritoryID) === effectiveTerritory);
+          setSelectedTerritoryId(effectiveTerritory);
+        } else {
+          setSelectedTerritoryId('');
+        }
+
+        setTerritories(filteredTerrs);
+        setSalesReps(filteredReps);
+
+        if (filteredReps.length > 0) {
+          const firstRep = filteredReps[0];
           setSelectedSalesRepId(firstRep.id || firstRep.StaffID);
-          setSelectedTerritoryId('');
-        } else if (terrList.length > 0) {
-          setSelectedTerritoryId('');
+        } else {
+          setSelectedSalesRepId('');
         }
       } catch (err) {
         console.error('Failed to load master filters:', err);
       }
     }
     loadMaster();
-  }, [token]);
+  }, [token, isOwner, effectiveTerritory]);
 
   // Filter reps by selected territory
   const filteredReps = useMemo(() => {
@@ -296,31 +314,47 @@ export default function FieldMapView({ token, showToast }) {
 
         {/* Filter Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-          {/* Territory Select */}
+          {/* Territory Context */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
             <Layers size={15} color="#64748b" />
-            <select
-              value={selectedTerritoryId}
-              onChange={(e) => setSelectedTerritoryId(e.target.value)}
-              style={{
-                backgroundColor: '#ffffff',
-                color: '#0f172a',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
-                padding: '0.45rem 0.75rem',
-                fontSize: '0.82rem',
-                fontWeight: '500',
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              <option value="">All Territories</option>
-              {territories.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            {isOwner ? (
+              <select
+                value={selectedTerritoryId}
+                onChange={(e) => setSelectedTerritoryId(e.target.value)}
+                style={{
+                  backgroundColor: '#ffffff',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '0.45rem 0.75rem',
+                  fontSize: '0.82rem',
+                  fontWeight: '500',
+                  cursor: 'pointer',
+                  outline: 'none',
+                }}
+              >
+                <option value="">All Territories</option>
+                {territories.map((t) => (
+                  <option key={t.id || t.ID} value={t.id || t.ID}>
+                    {formatTerritoryName(t.name || t.Name)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div
+                style={{
+                  backgroundColor: '#f8fafc',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '0.45rem 0.75rem',
+                  fontSize: '0.82rem',
+                  fontWeight: '600',
+                }}
+              >
+                {formatTerritoryName(territories[0]?.name || territories[0]?.Name || 'Bandung East')}
+              </div>
+            )}
           </div>
 
           {/* Sales Rep Select */}

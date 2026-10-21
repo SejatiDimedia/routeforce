@@ -452,6 +452,9 @@ export default function App() {
         <MetricRibbon
           summary={summary}
           onFilterPending={() => setActiveTab('orders')}
+          isOwner={isOwner}
+          effectiveTerritory={effectiveTerritory}
+          territories={territories}
         />
 
         {/* 3. Primary Section Navigation Tabs */}
@@ -675,6 +678,8 @@ export default function App() {
               token={token}
               onRefresh={loadDashboardData}
               showToast={showToast}
+              isOwner={isOwner}
+              effectiveTerritory={effectiveTerritory}
             />
           )}
 
@@ -682,6 +687,7 @@ export default function App() {
             <ProductCatalogView
               token={token}
               showToast={showToast}
+              isOwner={isOwner}
             />
           )}
 
@@ -689,6 +695,8 @@ export default function App() {
             <WarehouseView
               token={token}
               showToast={showToast}
+              isOwner={isOwner}
+              effectiveTerritory={effectiveTerritory}
             />
           )}
 
@@ -696,6 +704,8 @@ export default function App() {
             <FieldMapView
               token={token}
               showToast={showToast}
+              isOwner={isOwner}
+              effectiveTerritory={effectiveTerritory}
             />
           )}
         </div>
