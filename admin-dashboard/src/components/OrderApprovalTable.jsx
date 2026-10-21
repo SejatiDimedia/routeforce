@@ -19,9 +19,10 @@ import {
   UserCheck,
   Bot,
   FileText,
+  RefreshCw,
 } from 'lucide-react';
 import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
-import { getOrderAuditTrail } from '../services/api.js';
+import { getOrderAuditTrail, regenerateInvoice } from '../services/api.js';
 
 export default function OrderApprovalTable({
   orders = [],
@@ -76,6 +77,62 @@ export default function OrderApprovalTable({
     setExpandedId(nextId);
     if (nextId) {
       fetchAuditTrail(nextId);
+    }
+  };
+
+  const [downloadingId, setDownloadingId] = useState(null);
+  const [regeneratingId, setRegeneratingId] = useState(null);
+
+  const handleDownloadInvoice = async (orderId) => {
+    setDownloadingId(orderId);
+    try {
+      const res = await fetch(`/api/v1/orders/${encodeURIComponent(orderId)}/invoice/download`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        alert('Invoice PDF is still being generated or not found.');
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `INV-${orderId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      console.error('Failed to download invoice:', e);
+      alert('Failed to download invoice PDF.');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleRegenerateInvoice = async (orderId) => {
+    if (regeneratingId === orderId) return;
+    if (!window.confirm(`Are you sure you want to re-generate the official PDF invoice for order ${orderId}?`)) {
+      return;
+    }
+    setRegeneratingId(orderId);
+    try {
+      await regenerateInvoice(orderId, token);
+      alert('Invoice re-generation requested. The PDF document is being re-built asynchronously.');
+      // Refresh audit trail if expanded
+      if (expandedId === orderId) {
+        setAuditTrails((prev) => {
+          const next = { ...prev };
+          delete next[orderId];
+          return next;
+        });
+        setTimeout(() => fetchAuditTrail(orderId), 1500);
+      }
+    } catch (err) {
+      console.error('Failed to regenerate invoice:', err);
+      alert(err.message || 'Failed to request invoice re-generation');
+    } finally {
+      setRegeneratingId(null);
     }
   };
 
@@ -615,25 +672,76 @@ export default function OrderApprovalTable({
                             </button>
                           </div>
                         ) : (
-                          <button
-                            onClick={() => toggleExpand(ord.id)}
-                            style={{
-                              backgroundColor: '#ffffff',
-                              color: '#475569',
-                              border: '1px solid #cbd5e1',
-                              padding: '0.35rem 0.75rem',
-                              borderRadius: '6px',
-                              fontSize: '0.78rem',
-                              fontWeight: '600',
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.3rem',
-                            }}
-                          >
-                            <History size={13} />
-                            <span>{isExpanded ? 'Hide Details' : 'Audit Log'}</span>
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.4rem' }}>
+                            {isConfirmed && (
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                <button
+                                  onClick={() => handleDownloadInvoice(ord.id)}
+                                  disabled={downloadingId === ord.id}
+                                  title="Download Official PDF Invoice"
+                                  style={{
+                                    backgroundColor: '#f0fdf4',
+                                    color: '#16a34a',
+                                    border: '1px solid #bbf7d0',
+                                    padding: '0.35rem 0.65rem',
+                                    borderRadius: '6px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: '600',
+                                    cursor: downloadingId === ord.id ? 'not-allowed' : 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.3rem',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  <FileText size={13} />
+                                  <span>{downloadingId === ord.id ? 'Loading...' : 'Invoice'}</span>
+                                </button>
+                                <button
+                                  onClick={() => handleRegenerateInvoice(ord.id)}
+                                  disabled={regeneratingId === ord.id}
+                                  title="Re-generate and overwrite invoice document"
+                                  style={{
+                                    backgroundColor: '#f8fafc',
+                                    color: '#475569',
+                                    border: '1px solid #cbd5e1',
+                                    padding: '0.35rem 0.5rem',
+                                    borderRadius: '6px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: '600',
+                                    cursor: regeneratingId === ord.id ? 'not-allowed' : 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.25rem',
+                                    transition: 'all 0.15s ease',
+                                  }}
+                                >
+                                  <RefreshCw size={12} className={regeneratingId === ord.id ? 'animate-spin' : ''} />
+                                  <span>{regeneratingId === ord.id ? '...' : 'Regen'}</span>
+                                </button>
+                              </div>
+                            )}
+
+                            <button
+                              onClick={() => toggleExpand(ord.id)}
+                              style={{
+                                backgroundColor: '#ffffff',
+                                color: '#475569',
+                                border: '1px solid #cbd5e1',
+                                padding: '0.35rem 0.75rem',
+                                borderRadius: '6px',
+                                fontSize: '0.78rem',
+                                fontWeight: '600',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                              }}
+                            >
+                              <History size={13} />
+                              <span>{isExpanded ? 'Hide Details' : 'Audit Log'}</span>
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -856,8 +964,55 @@ export default function OrderApprovalTable({
                                   Invoice Settlement: {isPaid ? 'PAID IN FULL' : isPartial ? 'PARTIALLY COLLECTED' : 'AWAITING FIELD COLLECTION'}
                                 </span>
                               </div>
-                              <div style={{ fontSize: '0.8rem', color: '#475569' }}>
-                                Outstanding Receivable: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                                <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                                  Outstanding Receivable: <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
+                                </div>
+                                {isConfirmed && (
+                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                                    <button
+                                      onClick={() => handleDownloadInvoice(ord.id)}
+                                      disabled={downloadingId === ord.id}
+                                      style={{
+                                        backgroundColor: '#16a34a',
+                                        color: '#ffffff',
+                                        border: 'none',
+                                        padding: '0.35rem 0.65rem',
+                                        borderRadius: '5px',
+                                        fontSize: '0.75rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.3rem',
+                                      }}
+                                    >
+                                      <FileText size={12} />
+                                      <span>Download PDF</span>
+                                    </button>
+                                    <button
+                                      onClick={() => handleRegenerateInvoice(ord.id)}
+                                      disabled={regeneratingId === ord.id}
+                                      title="Trigger background re-render of PDF Invoice"
+                                      style={{
+                                        backgroundColor: '#ffffff',
+                                        color: '#334155',
+                                        border: '1px solid #cbd5e1',
+                                        padding: '0.35rem 0.65rem',
+                                        borderRadius: '5px',
+                                        fontSize: '0.75rem',
+                                        fontWeight: '600',
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.3rem',
+                                      }}
+                                    >
+                                      <RefreshCw size={12} className={regeneratingId === ord.id ? 'animate-spin' : ''} />
+                                      <span>Regenerate</span>
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </div>

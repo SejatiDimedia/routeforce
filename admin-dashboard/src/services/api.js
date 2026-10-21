@@ -137,6 +137,22 @@ export async function getOrderAuditTrail(orderId, token) {
   return data;
 }
 
+export async function regenerateInvoice(orderId, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/invoice/regenerate`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to trigger invoice regeneration');
+  }
+  return data;
+}
+
 
 export async function cancelOrder(orderId, token) {
   const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {

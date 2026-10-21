@@ -31,29 +31,27 @@ func (r *AuditTrailRepository) Save(ctx context.Context, entry *domain.AuditTrai
 			reason,
 			metadata,
 			created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		) VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id;
 	`
 
-	var metadataJSON []byte
+	metadataJSON := []byte("{}")
 	if entry.Metadata != nil {
-		var err error
-		metadataJSON, err = json.Marshal(entry.Metadata)
-		if err != nil {
-			metadataJSON = []byte("{}")
+		if b, err := json.Marshal(entry.Metadata); err == nil {
+			metadataJSON = b
 		}
 	}
 
-	var actorID sql.NullString
+	actorIDStr := ""
 	if entry.ActorID != nil && *entry.ActorID != "" {
-		actorID = sql.NullString{String: *entry.ActorID, Valid: true}
+		actorIDStr = *entry.ActorID
 	}
 
 	err := r.db.QueryRowContext(
 		ctx,
 		query,
 		entry.OrderID,
-		actorID,
+		actorIDStr,
 		entry.ActorName,
 		entry.ActorRole,
 		entry.Action,

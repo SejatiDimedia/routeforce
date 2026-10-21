@@ -226,7 +226,9 @@ func main() {
 		WithApproveOrder(approveOrderUseCase).
 		WithRejectOrder(rejectOrderUseCase).
 		WithAuditTrail(getAuditTrailUseCase).
-		WithInvoiceRepo(invoiceRepo)
+		WithInvoiceRepo(invoiceRepo).
+		WithOutboxRepo(outboxRepo).
+		WithAuditTrailRepo(auditTrailRepo)
 	productHandler := httpadapter.NewProductHandler(listProductsUseCase, createProductUseCase, updateProductUseCase, deleteProductUseCase, productRepo)
 	warehouseHandler := httpadapter.NewWarehouseHandler(manageStockUseCase, warehouseRepo)
 	routeTrackingUseCase := application.NewGetRouteTrackingUseCase(staffRepo, territoryRepo, storeRepo, visitRepo)
@@ -236,7 +238,9 @@ func main() {
 	conflictRepo := postgresadapter.NewConflictRepository(db)
 	syncBatchUseCase := application.NewSyncBatchUseCase(visitRepo, orderRepo, storeRepo, productRepo, conflictRepo).
 		WithInventory(warehouseRepo, inventoryClient).
-		WithAI(aiClient)
+		WithAI(aiClient).
+		WithAuditTrail(auditTrailRepo).
+		WithStaff(staffRepo)
 	syncHandler := httpadapter.NewSyncHandler(syncBatchUseCase)
 
 	// MongoDB Connection & Repositories (Fase 7 - Catalog & Reporting)
@@ -395,6 +399,7 @@ func main() {
 	orders.Get("/:id/audit-trail", orderHandler.GetAuditTrail)
 	orders.Get("/:id/invoice", orderHandler.GetInvoiceMetadata)
 	orders.Get("/:id/invoice/download", orderHandler.DownloadInvoicePDF)
+	orders.Post("/:id/invoice/regenerate", supervisorOwnerGuard, orderHandler.RegenerateInvoice)
 
 	// Warehouses (Warehouse Staff, Supervisor & Owner)
 	warehouseGuard := httpadapter.RequireRole(domain.RoleWarehouseStaff, domain.RoleSupervisor, domain.RoleOwner)

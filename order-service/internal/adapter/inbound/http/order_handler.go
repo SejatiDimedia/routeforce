@@ -1,13 +1,16 @@
 package http
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 
 	"routeforce/order-service/internal/application"
 	"routeforce/order-service/internal/domain"
@@ -38,6 +41,8 @@ type OrderHandler struct {
 	rejectOrderUseCase   *application.RejectOrderUseCase
 	getAuditTrailUseCase *application.GetOrderAuditTrailUseCase
 	invoiceRepo          domain.InvoiceRepository
+	outboxRepo           domain.OutboxRepository
+	auditTrailRepo       domain.AuditTrailRepository
 }
 
 // NewOrderHandler creates a new OrderHandler instance.
@@ -73,6 +78,16 @@ func (h *OrderHandler) WithAuditTrail(getAuditTrailUseCase *application.GetOrder
 
 func (h *OrderHandler) WithInvoiceRepo(invoiceRepo domain.InvoiceRepository) *OrderHandler {
 	h.invoiceRepo = invoiceRepo
+	return h
+}
+
+func (h *OrderHandler) WithOutboxRepo(outboxRepo domain.OutboxRepository) *OrderHandler {
+	h.outboxRepo = outboxRepo
+	return h
+}
+
+func (h *OrderHandler) WithAuditTrailRepo(auditTrailRepo domain.AuditTrailRepository) *OrderHandler {
+	h.auditTrailRepo = auditTrailRepo
 	return h
 }
 
@@ -446,4 +461,77 @@ func (h *OrderHandler) DownloadInvoicePDF(c *fiber.Ctx) error {
 	c.Set("Content-Type", "application/pdf")
 	c.Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"INV-%s.pdf\"", inv.OrderID))
 	return c.SendFile(inv.FilePath)
+}
+
+// RegenerateInvoice handles POST /api/v1/orders/:id/invoice/regenerate
+func (h *OrderHandler) RegenerateInvoice(c *fiber.Ctx) error {
+	claims, ok := GetClaims(c)
+	if !ok || claims == nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "unauthorized"})
+	}
+
+	orderID := c.Params("id")
+	if orderID == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "order_id is required"})
+	}
+
+	// 1. Verify order exists and is confirmed
+	orderOutput, err := h.getOrderUseCase.Execute(c.UserContext(), orderID)
+	if err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": "order not found"})
+	}
+
+	if orderOutput.Status != string(domain.OrderStatusConfirmed) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "only confirmed orders have invoices that can be regenerated"})
+	}
+
+	// 2. Set invoice status to generating if repo exists
+	if h.invoiceRepo != nil {
+		_ = h.invoiceRepo.UpdateGenerating(c.UserContext(), orderID)
+	}
+
+	// 3. Publish outbox event 'invoice.regenerate'
+	if h.outboxRepo != nil {
+		eventPayload := map[string]interface{}{
+			"order_id":     orderID,
+			"requested_by": claims.StaffID,
+			"actor_name":   claims.Name,
+			"timestamp":    time.Now().UTC(),
+		}
+		payloadBytes, _ := json.Marshal(eventPayload)
+		outboxEvent, err := domain.NewOutboxEvent(
+			uuid.New().String(),
+			"order",
+			orderID,
+			"invoice.regenerate",
+			payloadBytes,
+		)
+		if err == nil {
+			_ = h.outboxRepo.Save(c.UserContext(), outboxEvent)
+		}
+	}
+
+	// 4. Log to Audit Trail
+	if h.auditTrailRepo != nil {
+		actorID := claims.StaffID
+		if err := h.auditTrailRepo.Save(c.UserContext(), &domain.AuditTrailEntry{
+			OrderID:       orderID,
+			ActorID:       &actorID,
+			ActorName:     claims.Name,
+			ActorRole:     string(claims.Role),
+			Action:        "INVOICE_REGENERATED",
+			PreviousState: "ready",
+			NewState:      "generating",
+			Reason:        "Manual invoice PDF regeneration requested",
+			CreatedAt:     time.Now().UTC(),
+		}); err != nil {
+			log.Printf("[OrderHandler] Failed to save audit trail for regenerate: %v", err)
+		}
+	}
+
+	return c.Status(fiber.StatusAccepted).JSON(fiber.Map{
+		"message":  "invoice regeneration scheduled",
+		"order_id": orderID,
+		"status":   "generating",
+	})
 }
