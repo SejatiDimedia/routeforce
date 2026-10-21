@@ -89,13 +89,14 @@ export async function getOrder(orderId, token) {
   return resp.json();
 }
 
-export async function approveOrder(orderId, token) {
+export async function approveOrder(orderId, token, reason = '') {
   const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/approve`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
+    body: JSON.stringify({ reason }),
   });
 
   const data = await resp.json();
@@ -104,6 +105,38 @@ export async function approveOrder(orderId, token) {
   }
   return data;
 }
+
+export async function rejectOrder(orderId, token, reason) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/reject`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ reason }),
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to reject order');
+  }
+  return data;
+}
+
+export async function getOrderAuditTrail(orderId, token) {
+  const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/audit-trail`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const data = await resp.json();
+  if (!resp.ok) {
+    throw new Error(data.error || 'Failed to fetch audit trail');
+  }
+  return data;
+}
+
 
 export async function cancelOrder(orderId, token) {
   const resp = await fetch(`${API_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {

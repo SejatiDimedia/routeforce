@@ -9,7 +9,12 @@ import {
   Sliders,
   ArrowUpRight,
   Filter,
+  ShieldCheck,
+  ShieldAlert,
+  CheckCircle,
+  XCircle,
 } from 'lucide-react';
+
 import { formatCurrency, formatNumber, formatTerritoryName } from '../services/dashboardLogic.js';
 import { getTerritoriesWithStats } from '../services/api.js';
 
@@ -21,7 +26,10 @@ export default function ExecutiveFinancialsView({
   showToast,
   selectedTerritory = 'ALL',
   onSelectTerritory,
+  onApprove,
+  onReject,
 }) {
+
   const [territoryStats, setTerritoryStats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [autoApprovalThreshold, setAutoApprovalThreshold] = useState(15000000);
@@ -222,6 +230,7 @@ export default function ExecutiveFinancialsView({
         </div>
 
         {/* Metric 4: Field Sales Capacity */}
+        {/* Metric 4: Field Sales Capacity */}
         <div
           style={{
             backgroundColor: '#ffffff',
@@ -244,6 +253,148 @@ export default function ExecutiveFinancialsView({
           </div>
         </div>
       </div>
+
+      {/* 2.5 Tier-2 Executive Approvals Queue (Wholesale > Rp 50M & Overlimit) */}
+      {(() => {
+        const tier2Orders = orders.filter(
+          (o) => o.current_approval_level === 'PENDING_OWNER' || (o.status === 'pending' && Number(o.total_amount || 0) > 50000000)
+        );
+
+        return (
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '8px',
+              border: '1px solid #e9d5ff',
+              padding: '1.25rem 1.5rem',
+              boxShadow: '0 1px 3px rgba(124, 58, 237, 0.05)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <ShieldAlert size={18} color="#7c3aed" />
+                <h3 style={{ fontSize: '1rem', fontWeight: '700', color: '#0f172a', margin: 0 }}>
+                  Tier-2 Executive Sign-off Queue ({tier2Orders.length})
+                </h3>
+              </div>
+              <span
+                style={{
+                  fontSize: '0.72rem',
+                  fontWeight: '600',
+                  color: '#7c3aed',
+                  backgroundColor: '#faf5ff',
+                  padding: '0.2rem 0.6rem',
+                  borderRadius: '9999px',
+                  border: '1px solid #e9d5ff',
+                }}
+              >
+                Two-Eye Financial Release Control
+              </span>
+            </div>
+
+            {tier2Orders.length === 0 ? (
+              <div
+                style={{
+                  backgroundColor: '#faf5ff',
+                  borderRadius: '6px',
+                  padding: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  color: '#6b21a8',
+                  fontSize: '0.82rem',
+                }}
+              >
+                <CheckCircle2 size={16} color="#7c3aed" />
+                <span>All enterprise wholesale orders exceeding Rp 50M have received required executive authorization.</span>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {tier2Orders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      backgroundColor: '#faf5ff',
+                      border: '1px solid #e9d5ff',
+                      borderRadius: '8px',
+                      padding: '0.85rem 1.15rem',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <span style={{ fontFamily: 'monospace', fontWeight: '700', color: '#6d28d9', fontSize: '0.88rem' }}>
+                          {ord.id}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: '700',
+                            backgroundColor: '#ede9fe',
+                            color: '#5b21b6',
+                            padding: '0.1rem 0.45rem',
+                            borderRadius: '4px',
+                          }}
+                        >
+                          Requires Owner Release
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: '0.2rem' }}>
+                        {ord.store_name || `Store #${ord.store_id?.substring(0, 8)}`} • Total Value:{' '}
+                        <strong style={{ color: '#0f172a' }}>{formatCurrency(ord.total_amount)}</strong>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <button
+                        onClick={() => onApprove && onApprove(ord.id, 'Tier-2 executive sign-off granted by Distributor Owner')}
+                        style={{
+                          backgroundColor: '#7c3aed',
+                          color: '#ffffff',
+                          border: 'none',
+                          padding: '0.45rem 0.9rem',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.35rem',
+                          boxShadow: '0 1px 2px rgba(124, 58, 237, 0.2)',
+                        }}
+                      >
+                        <CheckCircle size={13} />
+                        <span>Grant Sign-off</span>
+                      </button>
+
+                      <button
+                        onClick={() => onReject && onReject(ord.id, 'Rejected by Distributor Owner: Credit risk / volume threshold')}
+                        style={{
+                          backgroundColor: '#ffffff',
+                          color: '#e11d48',
+                          border: '1px solid #fecdd3',
+                          padding: '0.45rem 0.75rem',
+                          borderRadius: '6px',
+                          fontSize: '0.78rem',
+                          fontWeight: '600',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
 
       {/* 3. Regional Performance Matrix */}
       <div
@@ -452,6 +603,6 @@ export default function ExecutiveFinancialsView({
           </button>
         </div>
       </div>
-    </div>
+    </div >
   );
 }

@@ -9,9 +9,19 @@ import WarehouseView from './components/WarehouseView.jsx';
 import ProductCatalogView from './components/ProductCatalogView.jsx';
 import FieldMapView from './components/FieldMapView.jsx';
 import ExecutiveFinancialsView from './components/ExecutiveFinancialsView.jsx';
-import { login, getTerritoryReports, getOrders, getStores, getTerritories, approveOrder } from './services/api.js';
 import { calculateKPISummary, formatNumber } from './services/dashboardLogic.js';
 import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin, Building2, TrendingUp, Shield } from 'lucide-react';
+import {
+  login,
+  getProfile,
+  getTerritoryReports,
+  getOrders,
+  approveOrder,
+  rejectOrder,
+  getStores,
+  getTerritories,
+} from './services/api.js';
+
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -146,12 +156,16 @@ export default function App() {
     showToast('Server transactional data synchronization updated successfully!');
   };
 
-  const handleApproveOrder = async (orderId) => {
+  const handleApproveOrder = async (orderId, reason = '') => {
     setApprovingId(orderId);
     setError('');
     try {
-      await approveOrder(orderId, token);
-      showToast(`Order ${orderId} approved successfully (Status: Confirmed)!`);
+      const res = await approveOrder(orderId, token, reason);
+      const isEscalated = res.current_approval_level === 'PENDING_OWNER';
+      const msg = isEscalated
+        ? `Order ${orderId} endorsed by Supervisor (Escalated to Owner for Tier-2 Sign-off)!`
+        : `Order ${orderId} approved successfully (Status: Confirmed)!`;
+      showToast(msg);
       await loadDashboardData();
     } catch (err) {
       setError(`Failed to approve order ${orderId}: ${err.message}`);
@@ -159,6 +173,21 @@ export default function App() {
       setApprovingId(null);
     }
   };
+
+  const handleRejectOrder = async (orderId, reason) => {
+    setApprovingId(orderId);
+    setError('');
+    try {
+      await rejectOrder(orderId, token, reason);
+      showToast(`Order ${orderId} rejected. Audit log and inventory release recorded.`);
+      await loadDashboardData();
+    } catch (err) {
+      setError(`Failed to reject order ${orderId}: ${err.message}`);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
 
   // Territory-scoped filtering logic
   const effectiveTerritory = !isOwner
@@ -697,17 +726,24 @@ export default function App() {
               showToast={showToast}
               selectedTerritory={selectedTerritory}
               onSelectTerritory={setSelectedTerritory}
+              onApprove={handleApproveOrder}
+              onReject={handleRejectOrder}
             />
           )}
+
 
           {activeTab === 'orders' && (
             <OrderApprovalTable
               orders={filteredOrders}
               stores={filteredStores}
               onApprove={handleApproveOrder}
+              onReject={handleRejectOrder}
               approvingId={approvingId}
+              currentUserRole={staff?.role}
+              token={token}
             />
           )}
+
 
           {activeTab === 'reports' && (
             <ReportsView reports={filteredReports} />

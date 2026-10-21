@@ -35,3 +35,8 @@ data/
 node_modules/
 dist/
 .vite/
+
+
+# Generated invoice storage
+storage/invoices/
+order-service/storage/invoices/
