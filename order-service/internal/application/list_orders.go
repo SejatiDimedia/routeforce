@@ -27,21 +27,24 @@ type OrderItemSummary struct {
 }
 
 type OrderSummaryOutput struct {
-	ID              string             `json:"id"`
-	StoreID         string             `json:"store_id"`
-	StoreName       string             `json:"store_name,omitempty"`
-	SalesRepID      *string            `json:"sales_rep_id,omitempty"`
-	SalesRepName    string             `json:"sales_rep_name,omitempty"`
-	VisitID         *string            `json:"visit_id,omitempty"`
-	Channel         string             `json:"channel"`
-	Status          string             `json:"status"`
-	PaymentStatus   string             `json:"payment_status"`
-	TotalAmount     float64            `json:"total_amount"`
-	ItemCount       int                `json:"item_count"`
-	CreatedAtClient time.Time          `json:"created_at_client"`
-	SyncedAt        *time.Time         `json:"synced_at,omitempty"`
-	CreatedAt       time.Time          `json:"created_at"`
-	Items           []OrderItemSummary `json:"items"`
+	ID                   string             `json:"id"`
+	StoreID              string             `json:"store_id"`
+	StoreName            string             `json:"store_name,omitempty"`
+	SalesRepID           *string            `json:"sales_rep_id,omitempty"`
+	SalesRepName         string             `json:"sales_rep_name,omitempty"`
+	VisitID              *string            `json:"visit_id,omitempty"`
+	Channel              string             `json:"channel"`
+	Status               string             `json:"status"`
+	PaymentStatus        string             `json:"payment_status"`
+	TotalAmount          float64            `json:"total_amount"`
+	ApprovalTier         string             `json:"approval_tier"`
+	CurrentApprovalLevel string             `json:"current_approval_level"`
+	RejectionReason      string             `json:"rejection_reason,omitempty"`
+	ItemCount            int                `json:"item_count"`
+	CreatedAtClient      time.Time          `json:"created_at_client"`
+	SyncedAt             *time.Time         `json:"synced_at,omitempty"`
+	CreatedAt            time.Time          `json:"created_at"`
+	Items                []OrderItemSummary `json:"items"`
 }
 
 type ListOrdersUseCase struct {
@@ -146,22 +149,26 @@ func (uc *ListOrdersUseCase) Execute(ctx context.Context, filter ListOrdersFilte
 		}
 
 		result = append(result, OrderSummaryOutput{
-			ID:              o.ID,
-			StoreID:         o.StoreID,
-			StoreName:       storeName,
-			SalesRepID:      o.SalesRepID,
-			SalesRepName:    salesRepName,
-			VisitID:         o.VisitID,
-			Channel:         string(o.Channel),
-			Status:          string(o.Status),
-			PaymentStatus:   string(o.PaymentStatus),
-			TotalAmount:     o.TotalAmount,
-			ItemCount:       len(o.Items),
-			CreatedAtClient: o.CreatedAtClient,
-			SyncedAt:        o.SyncedAt,
-			CreatedAt:       o.CreatedAt,
-			Items:           items,
+			ID:                   o.ID,
+			StoreID:              o.StoreID,
+			StoreName:            storeName,
+			SalesRepID:           o.SalesRepID,
+			SalesRepName:         salesRepName,
+			VisitID:              o.VisitID,
+			Channel:              string(o.Channel),
+			Status:               string(o.Status),
+			PaymentStatus:        string(o.PaymentStatus),
+			TotalAmount:          o.TotalAmount,
+			ApprovalTier:         string(o.ApprovalTier),
+			CurrentApprovalLevel: string(o.CurrentApprovalLevel),
+			RejectionReason:      o.RejectionReason,
+			ItemCount:            len(o.Items),
+			CreatedAtClient:      o.CreatedAtClient,
+			SyncedAt:             o.SyncedAt,
+			CreatedAt:            o.CreatedAt,
+			Items:                items,
 		})
+
 	}
 
 	return result, nil

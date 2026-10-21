@@ -19,20 +19,23 @@ type OrderItemDetail struct {
 }
 
 type OrderDetailOutput struct {
-	ID              string            `json:"id"`
-	StoreID         string            `json:"store_id"`
-	StoreName       string            `json:"store_name,omitempty"`
-	SalesRepID      *string           `json:"sales_rep_id,omitempty"`
-	SalesRepName    string            `json:"sales_rep_name,omitempty"`
-	VisitID         *string           `json:"visit_id,omitempty"`
-	Channel         string            `json:"channel"`
-	Status          string            `json:"status"`
-	PaymentStatus   string            `json:"payment_status"`
-	TotalAmount     float64           `json:"total_amount"`
-	CreatedAtClient time.Time         `json:"created_at_client"`
-	SyncedAt        *time.Time        `json:"synced_at,omitempty"`
-	CreatedAt       time.Time         `json:"created_at"`
-	Items           []OrderItemDetail `json:"items"`
+	ID                   string            `json:"id"`
+	StoreID              string            `json:"store_id"`
+	StoreName            string            `json:"store_name,omitempty"`
+	SalesRepID           *string           `json:"sales_rep_id,omitempty"`
+	SalesRepName         string            `json:"sales_rep_name,omitempty"`
+	VisitID              *string           `json:"visit_id,omitempty"`
+	Channel              string            `json:"channel"`
+	Status               string            `json:"status"`
+	PaymentStatus        string            `json:"payment_status"`
+	TotalAmount          float64           `json:"total_amount"`
+	ApprovalTier         string            `json:"approval_tier"`
+	CurrentApprovalLevel string            `json:"current_approval_level"`
+	RejectionReason      string            `json:"rejection_reason,omitempty"`
+	CreatedAtClient      time.Time         `json:"created_at_client"`
+	SyncedAt             *time.Time        `json:"synced_at,omitempty"`
+	CreatedAt            time.Time         `json:"created_at"`
+	Items                []OrderItemDetail `json:"items"`
 }
 
 type GetOrderUseCase struct {
@@ -104,19 +107,23 @@ func (uc *GetOrderUseCase) Execute(ctx context.Context, orderID string) (*OrderD
 	}
 
 	return &OrderDetailOutput{
-		ID:              order.ID,
-		StoreID:         order.StoreID,
-		StoreName:       storeName,
-		SalesRepID:      order.SalesRepID,
-		SalesRepName:    salesRepName,
-		VisitID:         order.VisitID,
-		Channel:         string(order.Channel),
-		Status:          string(order.Status),
-		PaymentStatus:   string(order.PaymentStatus),
-		TotalAmount:     order.TotalAmount,
-		CreatedAtClient: order.CreatedAtClient,
-		SyncedAt:        order.SyncedAt,
-		CreatedAt:       order.CreatedAt,
-		Items:           items,
+		ID:                   order.ID,
+		StoreID:              order.StoreID,
+		StoreName:            storeName,
+		SalesRepID:           order.SalesRepID,
+		SalesRepName:         salesRepName,
+		VisitID:              order.VisitID,
+		Channel:              string(order.Channel),
+		Status:               string(order.Status),
+		PaymentStatus:        string(order.PaymentStatus),
+		TotalAmount:          order.TotalAmount,
+		ApprovalTier:         string(order.ApprovalTier),
+		CurrentApprovalLevel: string(order.CurrentApprovalLevel),
+		RejectionReason:      order.RejectionReason,
+		CreatedAtClient:      order.CreatedAtClient,
+		SyncedAt:             order.SyncedAt,
+		CreatedAt:            order.CreatedAt,
+		Items:                items,
 	}, nil
+
 }
