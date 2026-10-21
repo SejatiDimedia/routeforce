@@ -31,11 +31,13 @@ export class OrderEventConsumer implements OnModuleInit, OnModuleDestroy {
             await this.channel.assertQueue(queue, { durable: true });
 
             const bindingKeys = [
+                'order.created',
                 'order.confirmed',
                 'order.rejected',
                 'invoice.regenerate',
                 'credit_risk.high',
             ];
+
 
             for (const key of bindingKeys) {
                 await this.channel.bindQueue(queue, exchange, key);
@@ -72,6 +74,9 @@ export class OrderEventConsumer implements OnModuleInit, OnModuleDestroy {
 
     private async routeMessage(routingKey: string, data: any) {
         switch (routingKey) {
+            case 'order.created':
+                await this.handleOrderCreated(data);
+                break;
             case 'order.confirmed':
                 await this.handleOrderConfirmed(data);
                 break;
@@ -88,6 +93,28 @@ export class OrderEventConsumer implements OnModuleInit, OnModuleDestroy {
                 this.logger.warn(`Unhandled routing key: ${routingKey}`);
         }
     }
+
+
+    // 0. Event: Pesanan Baru Masuk dari Sales Rep di Lapangan
+    async handleOrderCreated(data: any) {
+        const orderId = data.order_id || data.id || 'N/A';
+        const storeName = data.store_name || (data.store_id ? `Outlet #${data.store_id.slice(0, 8)}` : 'Outlet Mitra');
+        const totalAmount = data.total_amount || 0;
+        const itemsCount = Array.isArray(data.items) ? data.items.length : 0;
+
+        this.logger.log(`📥 [RabbitMQ] Received 'order.created' for Order #${orderId}`);
+
+        // Simpan ke Feed Notifikasi Admin Dashboard
+        this.notificationsService.addNotification({
+            orderId,
+            title: `Pesanan Baru Masuk (${storeName})`,
+            message: `Sales Rep membuat pesanan baru #${orderId.slice(0, 8)} (${itemsCount} produk) senilai Rp ${totalAmount.toLocaleString('id-ID')}. Menunggu review / persetujuan.`,
+            type: 'order_created',
+            channel: 'system',
+        });
+    }
+
+
 
     // 1. Event: Pesanan Disetujui (Tier 0, Tier 1, atau Tier 2)
     async handleOrderConfirmed(data: any) {

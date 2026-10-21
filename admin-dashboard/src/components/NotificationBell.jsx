@@ -9,7 +9,9 @@ import {
     Send,
     MessageSquare,
     Check,
+    ShoppingBag,
 } from 'lucide-react';
+
 import {
     getNotifications,
     markNotificationAsRead,
@@ -81,6 +83,8 @@ export default function NotificationBell({ onSelectOrder }) {
 
     const getNotificationIcon = (type) => {
         switch (type) {
+            case 'order_created':
+                return <ShoppingBag size={16} color="#38bdf8" />;
             case 'order_confirmed':
                 return <CheckCircle2 size={16} color="#10b981" />;
             case 'order_rejected':

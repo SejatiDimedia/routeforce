@@ -1,4 +1,5 @@
 export type NotificationType =
+    | 'order_created'
     | 'order_confirmed'
     | 'order_rejected'
     | 'invoice_generated'
