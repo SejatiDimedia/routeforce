@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, MapPin, Calendar, TrendingUp } from 'lucide-react';
-import { formatCurrency, aggregateTopProducts, formatPercentage, formatNumber } from '../services/dashboardLogic.js';
+import { formatCurrency, aggregateTopProducts, formatPercentage, formatNumber, formatTerritoryName } from '../services/dashboardLogic.js';
 
 export default function ReportsView({ reports = [] }) {
   const topProducts = aggregateTopProducts(reports);
@@ -214,7 +214,7 @@ export default function ReportsView({ reports = [] }) {
                           <MapPin size={16} color="#0284c7" />
                           <div>
                             <div style={{ fontWeight: '700', color: '#0f172a' }}>
-                              {rep.territory_name || 'Territory ' + rep.territory_id.substring(0, 8)}
+                              {rep.territory_name ? formatTerritoryName(rep.territory_name) : 'Territory ' + rep.territory_id.substring(0, 8)}
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
                               ID: {rep.territory_id}

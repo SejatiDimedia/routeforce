@@ -279,7 +279,7 @@ export default function TerritoryManagementModal({
               <div style={{ flex: 1, minWidth: '240px' }}>
                 <input
                   type="text"
-                  placeholder="e.g. Wilayah Cirebon & Indramayu"
+                  placeholder="e.g. Cirebon & Indramayu"
                   value={newTerritoryName}
                   onChange={(e) => setNewTerritoryName(e.target.value)}
                   style={{

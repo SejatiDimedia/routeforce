@@ -269,6 +269,7 @@ func main() {
 	app := fiber.New(fiber.Config{
 		DisableStartupMessage: true,
 		AppName:               "RouteForce OrderService",
+		ReadBufferSize:        32 * 1024,
 	})
 
 	// 1. Global Middlewares

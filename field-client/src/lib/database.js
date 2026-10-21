@@ -485,6 +485,16 @@ class OfflineDatabase {
     return this._getItem('conflicts') || [];
   }
 
+  clearConflicts() {
+    this._setItem('conflicts', []);
+  }
+
+  removeConflict(conflictId) {
+    const conflicts = this._getItem('conflicts') || [];
+    const updated = conflicts.filter((c) => c.id !== conflictId);
+    this._setItem('conflicts', updated);
+  }
+
   // Payment operations
   createPayment(payment) {
     const payments = this._getItem('payments') || [];

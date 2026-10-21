@@ -1,11 +1,7 @@
 import React from 'react';
 import BrandLogo from './BrandLogo.jsx';
-import {
-  RefreshCw,
-  LogOut,
-  MapPin,
-  CheckCircle2,
-} from 'lucide-react';
+import { RefreshCw, LogOut, MapPin } from 'lucide-react';
+import { formatTerritoryName } from '../services/dashboardLogic.js';
 
 export default function Navbar({
   staff,
@@ -14,14 +10,21 @@ export default function Navbar({
   onRefresh,
   onLogout,
   loading,
+  selectedTerritory = 'ALL',
+  onSelectTerritory,
+  territories = [],
 }) {
+  const isOwner = staff?.role === 'owner';
+  const roleLabel = isOwner ? 'Owner' : 'Supervisor';
+  const staffInitial = (staff?.name || (isOwner ? 'O' : 'S'))[0]?.toUpperCase();
+
   return (
     <header
       style={{
-        backgroundColor: '#0b192c',
+        backgroundColor: '#090d16',
         color: '#ffffff',
-        height: '60px',
-        padding: '0 1.75rem',
+        height: '56px',
+        padding: '0 1.5rem',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -29,154 +32,189 @@ export default function Navbar({
         top: 0,
         zIndex: 50,
         borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
       }}
     >
-      {/* Brand & Context */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-        <BrandLogo
-          variant="horizontal"
-          size={32}
-          theme="dark"
-          subtitle="Supervisor Portal"
-        />
-
-        <div style={{ height: '18px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.15)' }} />
-
-        {/* Territory Scope Indicator */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#cbd5e1', fontSize: '0.8rem' }}>
-          <MapPin size={14} color="#38bdf8" />
-          <span style={{ fontWeight: '600' }}>East Bandung Territory</span>
-        </div>
-      </div>
-
-      {/* Right Controls */}
+      {/* Left: Brand & Territory Context */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-        {/* System Online Status */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            fontSize: '0.72rem',
-            fontWeight: '600',
-            color: '#34d399',
-            backgroundColor: 'rgba(16, 185, 129, 0.12)',
-            border: '1px solid rgba(16, 185, 129, 0.25)',
-            padding: '0.25rem 0.6rem',
-            borderRadius: '9999px',
-          }}
-        >
-          <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10b981' }} />
-          <span>Server Connected</span>
-        </div>
-
-        {/* Period Selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: '#94a3b8' }}>
-          <span>Period:</span>
-          <select
-            value={period}
-            onChange={(e) => onPeriodChange(e.target.value)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <BrandLogo variant="mark" size={26} theme="dark" />
+          <span
             style={{
-              backgroundColor: '#1e293b',
+              fontSize: '1rem',
+              fontWeight: '700',
               color: '#ffffff',
-              border: '1px solid #334155',
-              padding: '0.3rem 0.65rem',
-              borderRadius: '6px',
-              fontSize: '0.8rem',
-              fontWeight: '600',
-              outline: 'none',
-              cursor: 'pointer',
+              letterSpacing: '-0.02em',
             }}
           >
-            <option value="2026-09">Sep 2026</option>
-            <option value="2026-08">Aug 2026</option>
-            <option value="2026-10">Oct 2026</option>
-          </select>
+            Route<span style={{ color: '#38bdf8' }}>Force</span>
+          </span>
         </div>
 
-        {/* Sync Button */}
+        <div style={{ height: '14px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.15)' }} />
+
+        {/* Territory Scope / Context */}
+        {isOwner ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <MapPin size={13} color="#94a3b8" />
+            <select
+              value={selectedTerritory}
+              onChange={(e) => onSelectTerritory && onSelectTerritory(e.target.value)}
+              title="Filter distribution territory"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                color: '#f1f5f9',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                padding: '0.25rem 0.6rem',
+                borderRadius: '6px',
+                fontSize: '0.8rem',
+                fontWeight: '600',
+                outline: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              <option value="ALL">All Territories</option>
+              {territories.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {formatTerritoryName(t.name)}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              fontSize: '0.8rem',
+              color: '#cbd5e1',
+              fontWeight: '600',
+            }}
+          >
+            <MapPin size={13} color="#38bdf8" />
+            <span>Bandung East</span>
+          </div>
+        )}
+      </div>
+
+      {/* Right: Controls & Account */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        {/* Connection status indicator */}
+        <span
+          title="Server connected"
+          style={{
+            width: '7px',
+            height: '7px',
+            borderRadius: '50%',
+            backgroundColor: '#10b981',
+            display: 'inline-block',
+          }}
+        />
+
+        {/* Reporting Period */}
+        <select
+          value={period}
+          onChange={(e) => onPeriodChange(e.target.value)}
+          title="Reporting period"
+          style={{
+            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+            color: '#e2e8f0',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            padding: '0.25rem 0.6rem',
+            borderRadius: '6px',
+            fontSize: '0.78rem',
+            fontWeight: '600',
+            outline: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          <option value="2026-09">Sep 2026</option>
+          <option value="2026-08">Aug 2026</option>
+          <option value="2026-10">Oct 2026</option>
+        </select>
+
+        {/* Refresh button */}
         <button
           onClick={onRefresh}
           disabled={loading}
-          title="Sync Server Transactional Data"
+          title="Refresh dashboard data"
           style={{
-            backgroundColor: '#1e293b',
-            color: '#38bdf8',
-            border: '1px solid #334155',
-            padding: '0.35rem 0.8rem',
+            backgroundColor: 'transparent',
+            color: '#94a3b8',
+            border: '1px solid rgba(255, 255, 255, 0.1)',
+            width: '30px',
+            height: '30px',
             borderRadius: '6px',
             display: 'flex',
             alignItems: 'center',
-            gap: '0.4rem',
-            fontSize: '0.8rem',
-            fontWeight: '600',
+            justifyContent: 'center',
             cursor: loading ? 'not-allowed' : 'pointer',
             transition: 'all 0.15s ease',
           }}
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-          <span>{loading ? 'Syncing...' : 'Sync Data'}</span>
         </button>
 
-        {/* Staff Profile Pill */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.65rem',
-            padding: '0.25rem 0.75rem 0.25rem 0.35rem',
-            backgroundColor: '#1e293b',
-            borderRadius: '9999px',
-            border: '1px solid #334155',
-          }}
-        >
+        <div style={{ height: '14px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.12)' }} />
+
+        {/* User Identity */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <div
             style={{
-              width: '28px',
-              height: '28px',
+              width: '26px',
+              height: '26px',
               borderRadius: '50%',
-              backgroundColor: '#0284c7',
+              backgroundColor: '#1e293b',
+              border: '1px solid rgba(255, 255, 255, 0.15)',
               color: '#ffffff',
-              fontSize: '0.8rem',
+              fontSize: '0.75rem',
               fontWeight: '700',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            {(staff?.name || 'Siti')[0]}
+            {staffInitial}
           </div>
-
-          <div style={{ lineHeight: '1.2' }}>
-            <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#ffffff' }}>
-              {staff?.name || 'Siti Supervisor'}
-            </div>
-            <div style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'capitalize' }}>
-              {staff?.role === 'owner' ? 'Principal Owner' : 'Area Manager (Supervisor)'}
-            </div>
-          </div>
+          <span style={{ fontSize: '0.8rem', fontWeight: '600', color: '#f1f5f9' }}>
+            {staff?.name?.split(' ')[0] || (isOwner ? 'Owner' : 'Supervisor')}
+          </span>
+          <span
+            style={{
+              fontSize: '0.68rem',
+              fontWeight: '600',
+              color: isOwner ? '#c084fc' : '#38bdf8',
+              backgroundColor: isOwner ? 'rgba(192, 132, 252, 0.12)' : 'rgba(56, 189, 248, 0.12)',
+              padding: '0.1rem 0.45rem',
+              borderRadius: '4px',
+            }}
+          >
+            {roleLabel}
+          </span>
         </div>
 
-        {/* Logout Button */}
+        {/* Sign Out */}
         <button
           onClick={onLogout}
           title="Sign out of Dashboard"
           style={{
-            background: 'none',
+            backgroundColor: 'transparent',
             border: 'none',
-            color: '#f87171',
+            color: '#94a3b8',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
             gap: '0.3rem',
-            padding: '0.35rem 0.5rem',
+            padding: '0.25rem 0.45rem',
             borderRadius: '6px',
             fontSize: '0.78rem',
             fontWeight: '600',
+            transition: 'color 0.15s ease',
           }}
+          onMouseEnter={(e) => (e.currentTarget.style.color = '#f87171')}
+          onMouseLeave={(e) => (e.currentTarget.style.color = '#94a3b8')}
         >
-          <LogOut size={15} />
+          <LogOut size={14} />
           <span>Sign Out</span>
         </button>
       </div>

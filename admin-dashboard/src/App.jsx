@@ -8,9 +8,10 @@ import StoreDirectoryView from './components/StoreDirectoryView.jsx';
 import WarehouseView from './components/WarehouseView.jsx';
 import ProductCatalogView from './components/ProductCatalogView.jsx';
 import FieldMapView from './components/FieldMapView.jsx';
-import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
+import ExecutiveFinancialsView from './components/ExecutiveFinancialsView.jsx';
+import { login, getTerritoryReports, getOrders, getStores, getTerritories, approveOrder } from './services/api.js';
 import { calculateKPISummary, formatNumber } from './services/dashboardLogic.js';
-import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin, Building2, TrendingUp, Shield } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -22,8 +23,17 @@ export default function App() {
     }
   });
 
+  const isOwner = staff?.role === 'owner';
+
   const [period, setPeriod] = useState('2026-09');
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'reports' | 'stores' | 'warehouse'
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('rf_admin_staff'));
+      return s?.role === 'owner' ? 'executive' : 'orders';
+    } catch {
+      return 'orders';
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -33,6 +43,8 @@ export default function App() {
   const [reports, setReports] = useState([]);
   const [orders, setOrders] = useState([]);
   const [stores, setStores] = useState([]);
+  const [territories, setTerritories] = useState([]);
+  const [selectedTerritory, setSelectedTerritory] = useState('ALL');
 
   // Login form state
   const [email, setEmail] = useState('supervisor@routeforce.local');
@@ -55,6 +67,14 @@ export default function App() {
       localStorage.setItem('rf_admin_token', res.token);
       localStorage.setItem('rf_admin_staff', JSON.stringify(res.staff));
       showToast(`Welcome, ${res.staff?.name || 'Staff'}!`);
+
+      if (res.staff?.role === 'owner') {
+        setActiveTab('executive');
+        setSelectedTerritory('ALL');
+      } else {
+        setActiveTab('orders');
+        setSelectedTerritory(res.staff?.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
+      }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your email & password.');
     } finally {
@@ -69,6 +89,8 @@ export default function App() {
     localStorage.removeItem('rf_admin_staff');
     setReports([]);
     setOrders([]);
+    setStores([]);
+    setTerritories([]);
   };
 
   const loadDashboardData = useCallback(async () => {
@@ -76,7 +98,7 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [reportsData, ordersData, storesData] = await Promise.all([
+      const [reportsData, ordersData, storesData, territoriesData] = await Promise.all([
         getTerritoryReports(period, token).catch((e) => {
           console.warn('Reports load failed:', e);
           return { reports: [] };
@@ -89,11 +111,16 @@ export default function App() {
           console.warn('Stores load failed:', e);
           return [];
         }),
+        getTerritories(token).catch((e) => {
+          console.warn('Territories load failed:', e);
+          return [];
+        }),
       ]);
 
       setReports(reportsData.reports || []);
       setOrders(Array.isArray(ordersData) ? ordersData : []);
       setStores(Array.isArray(storesData) ? storesData : []);
+      setTerritories(Array.isArray(territoriesData) ? territoriesData : []);
     } catch (err) {
       setError('Failed to load dashboard data: ' + err.message);
     } finally {
@@ -127,8 +154,38 @@ export default function App() {
     }
   };
 
-  const summary = calculateKPISummary(reports, orders);
-  const pendingCount = orders.filter((o) => o.status === 'pending').length;
+  // Territory-scoped filtering logic
+  const effectiveTerritory = !isOwner
+    ? (staff?.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')
+    : selectedTerritory;
+
+  const storeMap = React.useMemo(() => {
+    const map = new Map();
+    stores.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [stores]);
+
+  const filteredStores = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') return stores;
+    return stores.filter((s) => s.territory_id === effectiveTerritory);
+  }, [stores, effectiveTerritory]);
+
+  const filteredOrders = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') return orders;
+    return orders.filter((o) => {
+      if (o.territory_id && o.territory_id === effectiveTerritory) return true;
+      const store = storeMap.get(o.store_id);
+      return store?.territory_id === effectiveTerritory;
+    });
+  }, [orders, storeMap, effectiveTerritory]);
+
+  const filteredReports = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') return reports;
+    return reports.filter((r) => r.territory_id === effectiveTerritory);
+  }, [reports, effectiveTerritory]);
+
+  const summary = calculateKPISummary(filteredReports, filteredOrders);
+  const pendingCount = filteredOrders.filter((o) => o.status === 'pending').length;
 
   // Unauthenticated screen
   if (!token) {
@@ -262,17 +319,23 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#eff6ff',
-                    color: '#0284c7',
-                    border: '1px solid #bfdbfe',
-                    padding: '0.45rem',
+                    backgroundColor: email === 'supervisor@routeforce.local' ? '#f0f9ff' : '#f8fafc',
+                    color: email === 'supervisor@routeforce.local' ? '#0369a1' : '#64748b',
+                    border: email === 'supervisor@routeforce.local' ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                    padding: '0.5rem',
                     borderRadius: '6px',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
+                    fontSize: '0.8rem',
+                    fontWeight: '600',
                     cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  Area Supervisor
+                  <MapPin size={14} />
+                  <span>Area Supervisor</span>
                 </button>
                 <button
                   type="button"
@@ -282,17 +345,23 @@ export default function App() {
                   }}
                   style={{
                     flex: 1,
-                    backgroundColor: '#f8fafc',
-                    color: '#475569',
-                    border: '1px solid #e2e8f0',
-                    padding: '0.45rem',
+                    backgroundColor: email === 'owner@routeforce.local' ? '#f8fafc' : '#ffffff',
+                    color: email === 'owner@routeforce.local' ? '#0f172a' : '#64748b',
+                    border: email === 'owner@routeforce.local' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                    padding: '0.5rem',
                     borderRadius: '6px',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
+                    fontSize: '0.8rem',
+                    fontWeight: '600',
                     cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  Distributor Owner
+                  <Building2 size={14} color={email === 'owner@routeforce.local' ? '#0f172a' : '#64748b'} />
+                  <span>Distributor Owner</span>
                 </button>
               </div>
             </div>
@@ -319,6 +388,9 @@ export default function App() {
         onRefresh={handleManualSync}
         onLogout={handleLogout}
         loading={loading}
+        selectedTerritory={selectedTerritory}
+        onSelectTerritory={setSelectedTerritory}
+        territories={territories}
       />
 
       {/* Toast Alert */}
@@ -390,8 +462,45 @@ export default function App() {
             gap: '0.5rem',
             borderBottom: '1px solid #e2e8f0',
             marginBottom: '1.5rem',
+            overflowX: 'auto',
           }}
         >
+          {isOwner && (
+            <button
+              onClick={() => setActiveTab('executive')}
+              style={{
+                padding: '0.65rem 1rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: activeTab === 'executive' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+                color: activeTab === 'executive' ? '#0284c7' : '#64748b',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <TrendingUp size={16} />
+              <span>Executive Financials</span>
+              <span
+                style={{
+                  backgroundColor: '#f1f5f9',
+                  color: '#475569',
+                  border: '1px solid #e2e8f0',
+                  fontSize: '0.68rem',
+                  padding: '0.05rem 0.4rem',
+                  borderRadius: '4px',
+                  fontWeight: '600',
+                }}
+              >
+                Owner
+              </span>
+            </button>
+          )}
+
           <button
             onClick={() => setActiveTab('orders')}
             style={{
@@ -406,6 +515,7 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <ShoppingBag size={17} />
@@ -440,6 +550,7 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <BarChart2 size={17} />
@@ -460,6 +571,7 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <Store size={17} />
@@ -480,6 +592,7 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <Package size={17} />
@@ -500,6 +613,7 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <Warehouse size={17} />
@@ -520,6 +634,7 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <MapPin size={17} />
@@ -529,22 +644,34 @@ export default function App() {
 
         {/* 4. Tab Content Views */}
         <div>
-          {activeTab === 'orders' && (
-            <OrderApprovalTable
+          {isOwner && activeTab === 'executive' && (
+            <ExecutiveFinancialsView
+              token={token}
+              reports={reports}
               orders={orders}
               stores={stores}
+              showToast={showToast}
+              selectedTerritory={selectedTerritory}
+              onSelectTerritory={setSelectedTerritory}
+            />
+          )}
+
+          {activeTab === 'orders' && (
+            <OrderApprovalTable
+              orders={filteredOrders}
+              stores={filteredStores}
               onApprove={handleApproveOrder}
               approvingId={approvingId}
             />
           )}
 
           {activeTab === 'reports' && (
-            <ReportsView reports={reports} />
+            <ReportsView reports={filteredReports} />
           )}
 
           {activeTab === 'stores' && (
             <StoreDirectoryView
-              stores={stores}
+              stores={filteredStores}
               token={token}
               onRefresh={loadDashboardData}
               showToast={showToast}

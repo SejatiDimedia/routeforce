@@ -766,7 +766,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Toko Berkah Mandiri"
+                  placeholder="e.g. Berkah Mandiri Grocery"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   style={{
