@@ -60,6 +60,11 @@ export default function SyncCenterScreen() {
     loadData();
   };
 
+  const handleClearConflicts = () => {
+    db.clearConflicts();
+    loadData();
+  };
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.contentContainer}>
       <View style={styles.header}>
@@ -154,9 +159,14 @@ export default function SyncCenterScreen() {
       {/* Conflicts List */}
       {conflicts.length > 0 && (
         <View style={styles.conflictSection}>
-          <View style={styles.sectionHeader}>
-            <ShieldAlert size={18} color="#dc2626" />
-            <Text style={styles.sectionTitle}>Transaction Conflicts</Text>
+          <View style={[styles.sectionHeader, { justifyContent: 'space-between', alignItems: 'center' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <ShieldAlert size={18} color="#dc2626" />
+              <Text style={styles.sectionTitle}>Transaction Conflicts</Text>
+            </View>
+            <TouchableOpacity onPress={handleClearConflicts} style={styles.clearBtn}>
+              <Text style={styles.clearBtnText}>Dismiss All</Text>
+            </TouchableOpacity>
           </View>
           <Text style={styles.conflictIntro}>
             The following transactions require supervisor review (e.g. insufficient warehouse stock during sync):
@@ -166,8 +176,19 @@ export default function SyncCenterScreen() {
             <View key={c.id} style={styles.conflictCard}>
               <View style={styles.conflictHeader}>
                 <Text style={styles.conflictType}>Type: {c.entity_type.toUpperCase()}</Text>
-                <View style={styles.conflictBadge}>
-                  <Text style={styles.conflictBadgeText}>Needs Review</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={styles.conflictBadge}>
+                    <Text style={styles.conflictBadgeText}>Needs Review</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      db.removeConflict(c.id);
+                      loadData();
+                    }}
+                    style={styles.deleteIconBtn}
+                  >
+                    <Text style={styles.deleteIconText}>✕</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
               <Text style={styles.conflictUlid}>Transaction ID: {c.entity_id}</Text>
@@ -426,6 +447,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#b45309',
     fontWeight: '600',
+  },
+  clearBtn: {
+    backgroundColor: '#fee2e2',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  clearBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#dc2626',
+  },
+  deleteIconBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 4,
+  },
+  deleteIconText: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: 'bold',
   },
   queueSection: {
     marginBottom: 30,

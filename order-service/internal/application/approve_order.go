@@ -2,9 +2,13 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"time"
 
 	"routeforce/order-service/internal/domain"
+
+	"github.com/google/uuid"
 )
 
 type ApproveOrderInput struct {
@@ -15,6 +19,7 @@ type ApproveOrderInput struct {
 type ApproveOrderUseCase struct {
 	orderRepo   domain.OrderRepository
 	productRepo domain.ProductRepository
+	outboxRepo  domain.OutboxRepository
 }
 
 func NewApproveOrderUseCase(orderRepo domain.OrderRepository) *ApproveOrderUseCase {
@@ -23,6 +28,11 @@ func NewApproveOrderUseCase(orderRepo domain.OrderRepository) *ApproveOrderUseCa
 
 func (uc *ApproveOrderUseCase) WithProductRepo(productRepo domain.ProductRepository) *ApproveOrderUseCase {
 	uc.productRepo = productRepo
+	return uc
+}
+
+func (uc *ApproveOrderUseCase) WithOutboxRepo(outboxRepo domain.OutboxRepository) *ApproveOrderUseCase {
+	uc.outboxRepo = outboxRepo
 	return uc
 }
 
@@ -41,6 +51,31 @@ func (uc *ApproveOrderUseCase) Execute(ctx context.Context, input ApproveOrderIn
 
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return nil, fmt.Errorf("failed to persist approved order: %w", err)
+	}
+
+	// Terbitkan outbox event 'order.confirmed' untuk pemrosesan asinkron (PDF Invoice & Notifikasi)
+	if uc.outboxRepo != nil {
+		eventPayload := map[string]interface{}{
+			"order_id":     order.ID,
+			"store_id":     order.StoreID,
+			"sales_rep_id": order.SalesRepID,
+			"total_amount": order.TotalAmount,
+			"status":       string(order.Status),
+			"confirmed_at": time.Now().UTC(),
+		}
+		payloadBytes, err := json.Marshal(eventPayload)
+		if err == nil {
+			outboxEvent, err := domain.NewOutboxEvent(
+				uuid.New().String(),
+				"order",
+				order.ID,
+				"order.confirmed",
+				payloadBytes,
+			)
+			if err == nil {
+				_ = uc.outboxRepo.Save(ctx, outboxEvent)
+			}
+		}
 	}
 
 	items := make([]OrderItemDetail, 0, len(order.Items))

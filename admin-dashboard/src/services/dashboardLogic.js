@@ -135,3 +135,18 @@ export function calculateGeofenceCompliance(stores = [], thresholdMeters = 100) 
     complianceRate,
   };
 }
+
+export function formatTerritoryName(rawName) {
+  if (!rawName) return '';
+  let name = String(rawName).trim();
+  // Strip "Wilayah " prefix if present
+  name = name.replace(/^wilayah\s+/i, '');
+  // Map Indonesian directional terms to clean English
+  name = name.replace(/\bTimur\b/gi, 'East');
+  name = name.replace(/\bBarat\b/gi, 'West');
+  name = name.replace(/\bSelatan\b/gi, 'South');
+  name = name.replace(/\bUtara\b/gi, 'North');
+  name = name.replace(/\bPusat\b/gi, 'Central');
+  return name;
+}
+

@@ -1,10 +1,17 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Store, MapPin, CheckCircle, Clock, Plus, Edit3, Trash2, X, Search, SlidersHorizontal, AlertCircle, Save } from 'lucide-react';
-import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber, formatTerritoryName } from '../services/dashboardLogic.js';
 import { getTerritories, getStaff, createStore, updateStore, deleteStore } from '../services/api.js';
 import TerritoryManagementModal from './TerritoryManagementModal.jsx';
 
-export default function StoreDirectoryView({ stores = [], token = '', onRefresh = () => {}, showToast = () => {} }) {
+export default function StoreDirectoryView({
+  stores = [],
+  token = '',
+  onRefresh = () => {},
+  showToast = () => {},
+  isOwner = false,
+  effectiveTerritory = 'ALL',
+}) {
   // Master data for dropdowns
   const [territories, setTerritories] = useState([]);
   const [salesReps, setSalesReps] = useState([]);
@@ -48,12 +55,28 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
         getTerritories(token).catch(() => []),
         getStaff(token, 'sales_rep').catch(() => []),
       ]);
-      setTerritories(Array.isArray(terrs) ? terrs : []);
-      setSalesReps(Array.isArray(reps) ? reps : []);
+      const terrList = Array.isArray(terrs) ? terrs : [];
+      const repList = Array.isArray(reps) ? reps : [];
+
+      let filteredTerrs = terrList;
+      let filteredReps = repList;
+
+      if (!isOwner && effectiveTerritory && effectiveTerritory !== 'ALL') {
+        filteredTerrs = terrList.filter((t) => (t.id || t.ID) === effectiveTerritory);
+        filteredReps = repList.filter((r) => (r.territory_id || r.TerritoryID) === effectiveTerritory);
+        setTerritoryFilter(effectiveTerritory);
+      } else if (isOwner && effectiveTerritory && effectiveTerritory !== 'ALL') {
+        setTerritoryFilter(effectiveTerritory);
+      } else {
+        setTerritoryFilter('');
+      }
+
+      setTerritories(filteredTerrs);
+      setSalesReps(filteredReps);
     } catch (err) {
       console.warn('Failed to load store master data:', err);
     }
-  }, [token]);
+  }, [token, isOwner, effectiveTerritory]);
 
   // Fetch territories and sales reps when token is available
   useEffect(() => {
@@ -131,7 +154,9 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
-    const defaultTerritory = territories[0]?.ID || territories[0]?.id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
+    const defaultTerritory = (!isOwner && effectiveTerritory && effectiveTerritory !== 'ALL')
+      ? effectiveTerritory
+      : (territories[0]?.ID || territories[0]?.id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
     setFormData({
       name: '',
       address: '',
@@ -292,28 +317,30 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => setIsTerritoryModalOpen(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              padding: '0.55rem 0.95rem',
-              backgroundColor: '#f8fafc',
-              color: '#0f172a',
-              border: '1px solid #cbd5e1',
-              borderRadius: '8px',
-              fontWeight: '600',
-              fontSize: '0.85rem',
-              cursor: 'pointer',
-              boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <MapPin size={16} color="#0284c7" />
-            <span>Manage Territories</span>
-          </button>
+          {isOwner && (
+            <button
+              type="button"
+              onClick={() => setIsTerritoryModalOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.55rem 0.95rem',
+                backgroundColor: '#f8fafc',
+                color: '#0f172a',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                fontWeight: '600',
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <MapPin size={16} color="#0284c7" />
+              <span>Manage Territories</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -382,29 +409,49 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
           />
         </div>
 
-        <select
-          value={territoryFilter}
-          onChange={(e) => {
-            setTerritoryFilter(e.target.value);
-            setCurrentPage(1);
-          }}
-          style={{
-            padding: '0.5rem 0.75rem',
-            borderRadius: '8px',
-            border: '1px solid #cbd5e1',
-            fontSize: '0.82rem',
-            color: '#334155',
-            backgroundColor: '#ffffff',
-            outline: 'none',
-          }}
-        >
-          <option value="">All Territories</option>
-          {territories.map((t) => (
-            <option key={t.ID || t.id} value={t.ID || t.id}>
-              {t.Name || t.name}
-            </option>
-          ))}
-        </select>
+        {isOwner ? (
+          <select
+            value={territoryFilter}
+            onChange={(e) => {
+              setTerritoryFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            style={{
+              padding: '0.5rem 0.75rem',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              fontSize: '0.82rem',
+              color: '#334155',
+              backgroundColor: '#ffffff',
+              outline: 'none',
+            }}
+          >
+            <option value="">All Territories</option>
+            {territories.map((t) => (
+              <option key={t.ID || t.id} value={t.ID || t.id}>
+                {formatTerritoryName(t.Name || t.name)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.45rem 0.75rem',
+              borderRadius: '8px',
+              backgroundColor: '#f8fafc',
+              border: '1px solid #cbd5e1',
+              fontSize: '0.82rem',
+              fontWeight: '600',
+              color: '#0f172a',
+            }}
+          >
+            <MapPin size={13} color="#0284c7" />
+            <span>{formatTerritoryName(territories[0]?.Name || territories[0]?.name || 'Bandung East')}</span>
+          </div>
+        )}
 
         <select
           value={statusFilter}
@@ -766,7 +813,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Toko Berkah Mandiri"
+                  placeholder="e.g. Berkah Mandiri Grocery"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   style={{
@@ -808,6 +855,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                   </label>
                   <select
                     value={formData.territory_id}
+                    disabled={!isOwner}
                     onChange={(e) => setFormData({ ...formData, territory_id: e.target.value, assigned_sales_rep_id: '' })}
                     style={{
                       width: '100%',
@@ -815,13 +863,14 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                       borderRadius: '6px',
                       border: '1px solid #cbd5e1',
                       fontSize: '0.85rem',
-                      backgroundColor: '#ffffff',
+                      backgroundColor: !isOwner ? '#f1f5f9' : '#ffffff',
                       boxSizing: 'border-box',
+                      cursor: !isOwner ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {territories.map((t) => (
                       <option key={t.ID || t.id} value={t.ID || t.id}>
-                        {t.Name || t.name}
+                        {formatTerritoryName(t.Name || t.name)}
                       </option>
                     ))}
                   </select>
@@ -1128,6 +1177,7 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                   </label>
                   <select
                     value={formData.territory_id}
+                    disabled={!isOwner}
                     onChange={(e) => setFormData({ ...formData, territory_id: e.target.value, assigned_sales_rep_id: 'unassigned' })}
                     style={{
                       width: '100%',
@@ -1135,8 +1185,9 @@ export default function StoreDirectoryView({ stores = [], token = '', onRefresh 
                       borderRadius: '6px',
                       border: '1px solid #cbd5e1',
                       fontSize: '0.85rem',
-                      backgroundColor: '#ffffff',
+                      backgroundColor: !isOwner ? '#f1f5f9' : '#ffffff',
                       boxSizing: 'border-box',
+                      cursor: !isOwner ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {territories.map((t) => (

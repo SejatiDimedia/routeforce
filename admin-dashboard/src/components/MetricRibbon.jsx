@@ -1,9 +1,23 @@
 import React from 'react';
 import { DollarSign, Clock, Store, Warehouse } from 'lucide-react';
-import { formatCurrency, formatPercentage, formatNumber } from '../services/dashboardLogic.js';
+import { formatCurrency, formatPercentage, formatNumber, formatTerritoryName } from '../services/dashboardLogic.js';
 
-export default function MetricRibbon({ summary, onFilterPending }) {
+export default function MetricRibbon({
+  summary,
+  onFilterPending,
+  isOwner = false,
+  effectiveTerritory = 'ALL',
+  territories = [],
+}) {
   const isPending = (summary?.pendingOrdersCount || 0) > 0;
+
+  const warehouseLabel = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') {
+      return 'Consolidated Hubs (10)';
+    }
+    const match = territories.find((t) => (t.id || t.ID) === effectiveTerritory);
+    return match ? `${formatTerritoryName(match.name || match.Name)} Hub` : 'Bandung East Hub';
+  }, [effectiveTerritory, territories]);
 
   return (
     <div
@@ -181,10 +195,10 @@ export default function MetricRibbon({ summary, onFilterPending }) {
         </div>
         <div>
           <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>
-            Distribution Warehouse
+            Distribution Hub
           </div>
           <div style={{ fontSize: '0.95rem', fontWeight: '700', color: '#0f172a', marginTop: '0.15rem' }}>
-            Bandung Central Warehouse
+            {warehouseLabel}
           </div>
           <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: '600' }}>
             ● Active Allocation Protection (30m)

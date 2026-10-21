@@ -3,7 +3,7 @@ import { Package, Plus, Edit3, Trash2, X, Search, AlertCircle, Save, CheckCircle
 import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
 import { getProducts, createProduct, updateProduct, deleteProduct } from '../services/api.js';
 
-export default function ProductCatalogView({ token = '', showToast = () => {} }) {
+export default function ProductCatalogView({ token = '', showToast = () => {}, isOwner = false }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -309,26 +309,28 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
             </p>
           </div>
 
-          <button
-            onClick={handleOpenCreateModal}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              padding: '0.55rem 1rem',
-              backgroundColor: '#0284c7',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '8px',
-              fontWeight: '600',
-              fontSize: '0.85rem',
-              cursor: 'pointer',
-              boxShadow: '0 1px 2px rgba(2, 132, 199, 0.2)',
-            }}
-          >
-            <Plus size={16} />
-            <span>Add New Product</span>
-          </button>
+          {isOwner && (
+            <button
+              onClick={handleOpenCreateModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.55rem 1rem',
+                backgroundColor: '#0284c7',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                fontWeight: '600',
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                boxShadow: '0 1px 2px rgba(2, 132, 199, 0.2)',
+              }}
+            >
+              <Plus size={16} />
+              <span>Add New Product</span>
+            </button>
+          )}
         </div>
 
         {/* Filter and Search Bar */}
@@ -519,73 +521,79 @@ export default function ProductCatalogView({ token = '', showToast = () => {} })
                       </span>
                     </td>
                     <td style={{ padding: '1rem 1.25rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.45rem', whiteSpace: 'nowrap' }}>
-                        <button
-                          onClick={() => handleOpenEditModal(p)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            padding: '0.4rem 0.75rem',
-                            backgroundColor: '#ffffff',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '6px',
-                            fontSize: '0.78rem',
-                            fontWeight: '600',
-                            color: '#0f172a',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                            transition: 'all 0.15s ease',
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.borderColor = '#0284c7';
-                            e.currentTarget.style.color = '#0284c7';
-                            e.currentTarget.style.backgroundColor = '#f0f9ff';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.borderColor = '#cbd5e1';
-                            e.currentTarget.style.color = '#0f172a';
-                            e.currentTarget.style.backgroundColor = '#ffffff';
-                          }}
-                        >
-                          <Edit3 size={13} />
-                          <span>Edit</span>
-                        </button>
+                      {isOwner ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.45rem', whiteSpace: 'nowrap' }}>
+                          <button
+                            onClick={() => handleOpenEditModal(p)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.4rem 0.75rem',
+                              backgroundColor: '#ffffff',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: '6px',
+                              fontSize: '0.78rem',
+                              fontWeight: '600',
+                              color: '#0f172a',
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                              transition: 'all 0.15s ease',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.borderColor = '#0284c7';
+                              e.currentTarget.style.color = '#0284c7';
+                              e.currentTarget.style.backgroundColor = '#f0f9ff';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.borderColor = '#cbd5e1';
+                              e.currentTarget.style.color = '#0f172a';
+                              e.currentTarget.style.backgroundColor = '#ffffff';
+                            }}
+                          >
+                            <Edit3 size={13} />
+                            <span>Edit</span>
+                          </button>
 
-                        <button
-                          onClick={() => {
-                            setDeletingProduct(p);
-                            setDeleteError('');
-                          }}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            padding: '0.4rem 0.65rem',
-                            backgroundColor: '#ffffff',
-                            border: '1px solid #fecaca',
-                            borderRadius: '6px',
-                            fontSize: '0.78rem',
-                            fontWeight: '600',
-                            color: '#dc2626',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                            transition: 'all 0.15s ease',
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = '#fef2f2';
-                            e.currentTarget.style.borderColor = '#dc2626';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = '#ffffff';
-                            e.currentTarget.style.borderColor = '#fecaca';
-                          }}
-                          title="Delete or Archive Product"
-                        >
-                          <Trash2 size={13} />
-                          <span>Delete</span>
-                        </button>
-                      </div>
+                          <button
+                            onClick={() => {
+                              setDeletingProduct(p);
+                              setDeleteError('');
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.4rem 0.65rem',
+                              backgroundColor: '#ffffff',
+                              border: '1px solid #fecaca',
+                              borderRadius: '6px',
+                              fontSize: '0.78rem',
+                              fontWeight: '600',
+                              color: '#dc2626',
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap',
+                              transition: 'all 0.15s ease',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = '#fef2f2';
+                              e.currentTarget.style.borderColor = '#dc2626';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = '#ffffff';
+                              e.currentTarget.style.borderColor = '#fecaca';
+                            }}
+                            title="Delete or Archive Product"
+                          >
+                            <Trash2 size={13} />
+                            <span>Delete</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: '500' }}>
+                          Standard Master
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))

@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Warehouse, CheckCircle2, ShieldCheck, RefreshCw, Plus, Search, AlertTriangle, XCircle, ArrowUpRight, X, Save, AlertCircle } from 'lucide-react';
-import { formatCurrency, formatNumber } from '../services/dashboardLogic.js';
+import { formatCurrency, formatNumber, formatTerritoryName } from '../services/dashboardLogic.js';
 import { getWarehouses, getWarehouseStocks, adjustWarehouseStock } from '../services/api.js';
 
-export default function WarehouseView({ token = '', showToast = () => {} }) {
+export default function WarehouseView({
+  token = '',
+  showToast = () => {},
+  isOwner = false,
+  effectiveTerritory = 'ALL',
+}) {
   const [warehouses, setWarehouses] = useState([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState('');
   const [stocks, setStocks] = useState([]);
@@ -34,8 +39,18 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
       try {
         const whs = await getWarehouses(token);
         if (isMounted && Array.isArray(whs) && whs.length > 0) {
-          setWarehouses(whs);
-          setSelectedWarehouseId(whs[0].id);
+          let filtered = whs;
+          if (!isOwner && effectiveTerritory && effectiveTerritory !== 'ALL') {
+            filtered = whs.filter((w) => (w.territory_id || w.TerritoryID) === effectiveTerritory);
+          } else if (isOwner && effectiveTerritory && effectiveTerritory !== 'ALL') {
+            filtered = whs.filter((w) => (w.territory_id || w.TerritoryID) === effectiveTerritory);
+          }
+          const listToUse = !isOwner ? filtered : (filtered.length > 0 ? filtered : whs);
+          setWarehouses(listToUse);
+          setSelectedWarehouseId((prev) => {
+            const stillExists = listToUse.some((w) => w.id === prev);
+            return stillExists ? prev : listToUse[0]?.id || '';
+          });
         }
       } catch (err) {
         if (isMounted) setError(err.message || 'Failed to fetch warehouses');
@@ -46,7 +61,7 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
     return () => {
       isMounted = false;
     };
-  }, [token]);
+  }, [token, isOwner, effectiveTerritory]);
 
   // 2. Fetch Stocks for Selected Warehouse
   const loadWarehouseStocks = async (whId) => {
@@ -190,27 +205,48 @@ export default function WarehouseView({ token = '', showToast = () => {} }) {
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-              <select
-                value={selectedWarehouseId}
-                onChange={(e) => setSelectedWarehouseId(e.target.value)}
-                style={{
-                  fontSize: '1.05rem',
-                  fontWeight: '700',
-                  color: '#0f172a',
-                  padding: '0.35rem 0.65rem',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  outline: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name} ({w.territory_name || 'Territory'})
-                  </option>
-                ))}
-              </select>
+              {isOwner && warehouses.length > 1 ? (
+                <select
+                  value={selectedWarehouseId}
+                  onChange={(e) => setSelectedWarehouseId(e.target.value)}
+                  style={{
+                    fontSize: '1.05rem',
+                    fontWeight: '700',
+                    color: '#0f172a',
+                    padding: '0.35rem 0.65rem',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#f8fafc',
+                    outline: 'none',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({formatTerritoryName(w.territory_name || 'Territory')})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{ fontSize: '1.1rem', fontWeight: '700', color: '#0f172a' }}>
+                    {currentWarehouse?.name || 'Assigned Logistics Warehouse'}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '0.72rem',
+                      fontWeight: '600',
+                      color: '#0284c7',
+                      backgroundColor: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      padding: '0.15rem 0.5rem',
+                      borderRadius: '4px',
+                    }}
+                  >
+                    {formatTerritoryName(currentWarehouse?.territory_name || 'Bandung East')}
+                  </span>
+                </div>
+              )}
             </div>
             <p style={{ margin: '0.25rem 0 0', fontSize: '0.78rem', color: '#64748b' }}>
               Territory Distribution Hub • Live Stock Allocation & Atomic Reservation Tracking

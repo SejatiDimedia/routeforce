@@ -8,9 +8,10 @@ import StoreDirectoryView from './components/StoreDirectoryView.jsx';
 import WarehouseView from './components/WarehouseView.jsx';
 import ProductCatalogView from './components/ProductCatalogView.jsx';
 import FieldMapView from './components/FieldMapView.jsx';
-import { login, getTerritoryReports, getOrders, getStores, approveOrder } from './services/api.js';
+import ExecutiveFinancialsView from './components/ExecutiveFinancialsView.jsx';
+import { login, getTerritoryReports, getOrders, getStores, getTerritories, approveOrder } from './services/api.js';
 import { calculateKPISummary, formatNumber } from './services/dashboardLogic.js';
-import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ShoppingBag, BarChart2, Store, Warehouse, Package, MapPin, Building2, TrendingUp, Shield } from 'lucide-react';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -22,8 +23,20 @@ export default function App() {
     }
   });
 
+  const isOwner = staff?.role === 'owner';
+  const isWarehouseStaff = staff?.role === 'warehouse_staff';
+
   const [period, setPeriod] = useState('2026-09');
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'reports' | 'stores' | 'warehouse'
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('rf_admin_staff'));
+      if (s?.role === 'owner') return 'executive';
+      if (s?.role === 'warehouse_staff') return 'warehouse';
+      return 'orders';
+    } catch {
+      return 'orders';
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -33,6 +46,8 @@ export default function App() {
   const [reports, setReports] = useState([]);
   const [orders, setOrders] = useState([]);
   const [stores, setStores] = useState([]);
+  const [territories, setTerritories] = useState([]);
+  const [selectedTerritory, setSelectedTerritory] = useState('ALL');
 
   // Login form state
   const [email, setEmail] = useState('supervisor@routeforce.local');
@@ -55,6 +70,17 @@ export default function App() {
       localStorage.setItem('rf_admin_token', res.token);
       localStorage.setItem('rf_admin_staff', JSON.stringify(res.staff));
       showToast(`Welcome, ${res.staff?.name || 'Staff'}!`);
+
+      if (res.staff?.role === 'owner') {
+        setActiveTab('executive');
+        setSelectedTerritory('ALL');
+      } else if (res.staff?.role === 'warehouse_staff') {
+        setActiveTab('warehouse');
+        setSelectedTerritory(res.staff?.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
+      } else {
+        setActiveTab('orders');
+        setSelectedTerritory(res.staff?.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11');
+      }
     } catch (err) {
       setError(err.message || 'Login failed. Please check your email & password.');
     } finally {
@@ -69,6 +95,8 @@ export default function App() {
     localStorage.removeItem('rf_admin_staff');
     setReports([]);
     setOrders([]);
+    setStores([]);
+    setTerritories([]);
   };
 
   const loadDashboardData = useCallback(async () => {
@@ -76,7 +104,7 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const [reportsData, ordersData, storesData] = await Promise.all([
+      const [reportsData, ordersData, storesData, territoriesData] = await Promise.all([
         getTerritoryReports(period, token).catch((e) => {
           console.warn('Reports load failed:', e);
           return { reports: [] };
@@ -89,11 +117,16 @@ export default function App() {
           console.warn('Stores load failed:', e);
           return [];
         }),
+        getTerritories(token).catch((e) => {
+          console.warn('Territories load failed:', e);
+          return [];
+        }),
       ]);
 
       setReports(reportsData.reports || []);
       setOrders(Array.isArray(ordersData) ? ordersData : []);
       setStores(Array.isArray(storesData) ? storesData : []);
+      setTerritories(Array.isArray(territoriesData) ? territoriesData : []);
     } catch (err) {
       setError('Failed to load dashboard data: ' + err.message);
     } finally {
@@ -127,8 +160,38 @@ export default function App() {
     }
   };
 
-  const summary = calculateKPISummary(reports, orders);
-  const pendingCount = orders.filter((o) => o.status === 'pending').length;
+  // Territory-scoped filtering logic
+  const effectiveTerritory = !isOwner
+    ? (staff?.territory_id || 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11')
+    : selectedTerritory;
+
+  const storeMap = React.useMemo(() => {
+    const map = new Map();
+    stores.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [stores]);
+
+  const filteredStores = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') return stores;
+    return stores.filter((s) => s.territory_id === effectiveTerritory);
+  }, [stores, effectiveTerritory]);
+
+  const filteredOrders = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') return orders;
+    return orders.filter((o) => {
+      if (o.territory_id && o.territory_id === effectiveTerritory) return true;
+      const store = storeMap.get(o.store_id);
+      return store?.territory_id === effectiveTerritory;
+    });
+  }, [orders, storeMap, effectiveTerritory]);
+
+  const filteredReports = React.useMemo(() => {
+    if (effectiveTerritory === 'ALL') return reports;
+    return reports.filter((r) => r.territory_id === effectiveTerritory);
+  }, [reports, effectiveTerritory]);
+
+  const summary = calculateKPISummary(filteredReports, filteredOrders);
+  const pendingCount = filteredOrders.filter((o) => o.status === 'pending').length;
 
   // Unauthenticated screen
   if (!token) {
@@ -253,7 +316,7 @@ export default function App() {
               <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.5rem' }}>
                 Or select quick demo role:
               </div>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.45rem' }}>
                 <button
                   type="button"
                   onClick={() => {
@@ -261,19 +324,51 @@ export default function App() {
                     setPassword('Password123!');
                   }}
                   style={{
-                    flex: 1,
-                    backgroundColor: '#eff6ff',
-                    color: '#0284c7',
-                    border: '1px solid #bfdbfe',
-                    padding: '0.45rem',
+                    backgroundColor: email === 'supervisor@routeforce.local' ? '#f0f9ff' : '#f8fafc',
+                    color: email === 'supervisor@routeforce.local' ? '#0369a1' : '#64748b',
+                    border: email === 'supervisor@routeforce.local' ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                    padding: '0.5rem 0.25rem',
                     borderRadius: '6px',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
+                    fontSize: '0.74rem',
+                    fontWeight: '600',
                     cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.25rem',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  Area Supervisor
+                  <MapPin size={13} />
+                  <span>Supervisor</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('warehouse@routeforce.local');
+                    setPassword('Password123!');
+                  }}
+                  style={{
+                    backgroundColor: email === 'warehouse@routeforce.local' ? '#f0fdf4' : '#f8fafc',
+                    color: email === 'warehouse@routeforce.local' ? '#15803d' : '#64748b',
+                    border: email === 'warehouse@routeforce.local' ? '1.5px solid #16a34a' : '1px solid #e2e8f0',
+                    padding: '0.5rem 0.25rem',
+                    borderRadius: '6px',
+                    fontSize: '0.74rem',
+                    fontWeight: '600',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.25rem',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <Warehouse size={13} />
+                  <span>Warehouse</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -281,18 +376,23 @@ export default function App() {
                     setPassword('Password123!');
                   }}
                   style={{
-                    flex: 1,
-                    backgroundColor: '#f8fafc',
-                    color: '#475569',
-                    border: '1px solid #e2e8f0',
-                    padding: '0.45rem',
+                    backgroundColor: email === 'owner@routeforce.local' ? '#f8fafc' : '#ffffff',
+                    color: email === 'owner@routeforce.local' ? '#0f172a' : '#64748b',
+                    border: email === 'owner@routeforce.local' ? '1.5px solid #0f172a' : '1px solid #e2e8f0',
+                    padding: '0.5rem 0.25rem',
                     borderRadius: '6px',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
+                    fontSize: '0.74rem',
+                    fontWeight: '600',
                     cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.25rem',
+                    transition: 'all 0.15s ease',
                   }}
                 >
-                  Distributor Owner
+                  <Building2 size={13} color={email === 'owner@routeforce.local' ? '#0f172a' : '#64748b'} />
+                  <span>Owner</span>
                 </button>
               </div>
             </div>
@@ -319,6 +419,9 @@ export default function App() {
         onRefresh={handleManualSync}
         onLogout={handleLogout}
         loading={loading}
+        selectedTerritory={selectedTerritory}
+        onSelectTerritory={setSelectedTerritory}
+        territories={territories}
       />
 
       {/* Toast Alert */}
@@ -376,11 +479,16 @@ export default function App() {
           </div>
         )}
 
-        {/* 2. Operational KPI Metric Ribbon */}
-        <MetricRibbon
-          summary={summary}
-          onFilterPending={() => setActiveTab('orders')}
-        />
+        {/* 2. Operational KPI Metric Ribbon (Hidden for warehouse staff) */}
+        {!isWarehouseStaff && (
+          <MetricRibbon
+            summary={summary}
+            onFilterPending={() => setActiveTab('orders')}
+            isOwner={isOwner}
+            effectiveTerritory={effectiveTerritory}
+            territories={territories}
+          />
+        )}
 
         {/* 3. Primary Section Navigation Tabs */}
         <div
@@ -390,80 +498,147 @@ export default function App() {
             gap: '0.5rem',
             borderBottom: '1px solid #e2e8f0',
             marginBottom: '1.5rem',
+            overflowX: 'auto',
           }}
         >
-          <button
-            onClick={() => setActiveTab('orders')}
-            style={{
-              padding: '0.65rem 1rem',
-              background: 'none',
-              border: 'none',
-              borderBottom: activeTab === 'orders' ? '2.5px solid #0284c7' : '2.5px solid transparent',
-              color: activeTab === 'orders' ? '#0284c7' : '#64748b',
-              fontWeight: '700',
-              fontSize: '0.88rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-            }}
-          >
-            <ShoppingBag size={17} />
-            <span>Order Approvals</span>
-            {pendingCount > 0 && (
+          {isOwner && (
+            <button
+              onClick={() => setActiveTab('executive')}
+              style={{
+                padding: '0.65rem 1rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: activeTab === 'executive' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+                color: activeTab === 'executive' ? '#0284c7' : '#64748b',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <TrendingUp size={16} />
+              <span>Executive Financials</span>
               <span
                 style={{
-                  backgroundColor: activeTab === 'orders' ? '#eff6ff' : '#f1f5f9',
-                  color: '#0284c7',
-                  fontSize: '0.7rem',
-                  padding: '0.1rem 0.45rem',
-                  borderRadius: '9999px',
-                  fontWeight: '800',
+                  backgroundColor: '#f1f5f9',
+                  color: '#475569',
+                  border: '1px solid #e2e8f0',
+                  fontSize: '0.68rem',
+                  padding: '0.05rem 0.4rem',
+                  borderRadius: '4px',
+                  fontWeight: '600',
                 }}
               >
-                {formatNumber(pendingCount)}
+                Owner
               </span>
-            )}
-          </button>
+            </button>
+          )}
+
+          {!isWarehouseStaff && (
+            <button
+              onClick={() => setActiveTab('orders')}
+              style={{
+                padding: '0.65rem 1rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: activeTab === 'orders' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+                color: activeTab === 'orders' ? '#0284c7' : '#64748b',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <ShoppingBag size={17} />
+              <span>Order Approvals</span>
+              {pendingCount > 0 && (
+                <span
+                  style={{
+                    backgroundColor: activeTab === 'orders' ? '#eff6ff' : '#f1f5f9',
+                    color: '#0284c7',
+                    fontSize: '0.7rem',
+                    padding: '0.1rem 0.45rem',
+                    borderRadius: '9999px',
+                    fontWeight: '800',
+                  }}
+                >
+                  {formatNumber(pendingCount)}
+                </span>
+              )}
+            </button>
+          )}
+
+          {!isWarehouseStaff && (
+            <button
+              onClick={() => setActiveTab('reports')}
+              style={{
+                padding: '0.65rem 1rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: activeTab === 'reports' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+                color: activeTab === 'reports' ? '#0284c7' : '#64748b',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <BarChart2 size={17} />
+              <span>Territory & Product Reports</span>
+            </button>
+          )}
+
+          {!isWarehouseStaff && (
+            <button
+              onClick={() => setActiveTab('stores')}
+              style={{
+                padding: '0.65rem 1rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: activeTab === 'stores' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+                color: activeTab === 'stores' ? '#0284c7' : '#64748b',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Store size={17} />
+              <span>Outlets & Field Routes</span>
+            </button>
+          )}
 
           <button
-            onClick={() => setActiveTab('reports')}
+            onClick={() => setActiveTab('warehouse')}
             style={{
               padding: '0.65rem 1rem',
               background: 'none',
               border: 'none',
-              borderBottom: activeTab === 'reports' ? '2.5px solid #0284c7' : '2.5px solid transparent',
-              color: activeTab === 'reports' ? '#0284c7' : '#64748b',
+              borderBottom: activeTab === 'warehouse' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              color: activeTab === 'warehouse' ? '#0284c7' : '#64748b',
               fontWeight: '700',
               fontSize: '0.88rem',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
-            <BarChart2 size={17} />
-            <span>Territory & Product Reports</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('stores')}
-            style={{
-              padding: '0.65rem 1rem',
-              background: 'none',
-              border: 'none',
-              borderBottom: activeTab === 'stores' ? '2.5px solid #0284c7' : '2.5px solid transparent',
-              color: activeTab === 'stores' ? '#0284c7' : '#64748b',
-              fontWeight: '700',
-              fontSize: '0.88rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-            }}
-          >
-            <Store size={17} />
-            <span>Outlets & Field Routes</span>
+            <Warehouse size={17} />
+            <span>Warehouse & Stock</span>
           </button>
 
           <button
@@ -480,74 +655,72 @@ export default function App() {
               display: 'flex',
               alignItems: 'center',
               gap: '0.45rem',
+              whiteSpace: 'nowrap',
             }}
           >
             <Package size={17} />
             <span>Product Catalog</span>
           </button>
 
-          <button
-            onClick={() => setActiveTab('warehouse')}
-            style={{
-              padding: '0.65rem 1rem',
-              background: 'none',
-              border: 'none',
-              borderBottom: activeTab === 'warehouse' ? '2.5px solid #0284c7' : '2.5px solid transparent',
-              color: activeTab === 'warehouse' ? '#0284c7' : '#64748b',
-              fontWeight: '700',
-              fontSize: '0.88rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-            }}
-          >
-            <Warehouse size={17} />
-            <span>Warehouse & Stock</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('fieldmap')}
-            style={{
-              padding: '0.65rem 1rem',
-              background: 'none',
-              border: 'none',
-              borderBottom: activeTab === 'fieldmap' ? '2.5px solid #0284c7' : '2.5px solid transparent',
-              color: activeTab === 'fieldmap' ? '#0284c7' : '#64748b',
-              fontWeight: '700',
-              fontSize: '0.88rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-            }}
-          >
-            <MapPin size={17} />
-            <span>Field Map & Routes</span>
-          </button>
+          {!isWarehouseStaff && (
+            <button
+              onClick={() => setActiveTab('fieldmap')}
+              style={{
+                padding: '0.65rem 1rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: activeTab === 'fieldmap' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+                color: activeTab === 'fieldmap' ? '#0284c7' : '#64748b',
+                fontWeight: '700',
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <MapPin size={17} />
+              <span>Field Map & Routes</span>
+            </button>
+          )}
         </div>
 
         {/* 4. Tab Content Views */}
         <div>
-          {activeTab === 'orders' && (
-            <OrderApprovalTable
+          {isOwner && activeTab === 'executive' && (
+            <ExecutiveFinancialsView
+              token={token}
+              reports={reports}
               orders={orders}
               stores={stores}
+              showToast={showToast}
+              selectedTerritory={selectedTerritory}
+              onSelectTerritory={setSelectedTerritory}
+            />
+          )}
+
+          {activeTab === 'orders' && (
+            <OrderApprovalTable
+              orders={filteredOrders}
+              stores={filteredStores}
               onApprove={handleApproveOrder}
               approvingId={approvingId}
             />
           )}
 
           {activeTab === 'reports' && (
-            <ReportsView reports={reports} />
+            <ReportsView reports={filteredReports} />
           )}
 
           {activeTab === 'stores' && (
             <StoreDirectoryView
-              stores={stores}
+              stores={filteredStores}
               token={token}
               onRefresh={loadDashboardData}
               showToast={showToast}
+              isOwner={isOwner}
+              effectiveTerritory={effectiveTerritory}
             />
           )}
 
@@ -555,6 +728,7 @@ export default function App() {
             <ProductCatalogView
               token={token}
               showToast={showToast}
+              isOwner={isOwner}
             />
           )}
 
@@ -562,6 +736,8 @@ export default function App() {
             <WarehouseView
               token={token}
               showToast={showToast}
+              isOwner={isOwner}
+              effectiveTerritory={effectiveTerritory}
             />
           )}
 
@@ -569,6 +745,8 @@ export default function App() {
             <FieldMapView
               token={token}
               showToast={showToast}
+              isOwner={isOwner}
+              effectiveTerritory={effectiveTerritory}
             />
           )}
         </div>
