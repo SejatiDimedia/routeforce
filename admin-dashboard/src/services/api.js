@@ -495,3 +495,37 @@ export async function getRouteTracking(salesRepId, date, token, threshold = 100)
   return data;
 }
 
+// ==========================================
+// Phase 12: Omnichannel Notification Service
+// ==========================================
+const NOTIFICATION_BASE_URL = typeof window !== 'undefined'
+  ? (window.__NOTIFICATION_API_URL__ || 'http://localhost:3002')
+  : 'http://localhost:3002';
+
+export async function getNotifications(limit = 20) {
+  const resp = await fetch(`${NOTIFICATION_BASE_URL}/api/v1/notifications?limit=${limit}`);
+  if (!resp.ok) {
+    throw new Error('Failed to fetch notifications');
+  }
+  return resp.json();
+}
+
+export async function markNotificationAsRead(id) {
+  const resp = await fetch(`${NOTIFICATION_BASE_URL}/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'PATCH',
+  });
+  if (!resp.ok) {
+    throw new Error('Failed to mark notification as read');
+  }
+  return resp.json();
+}
+
+export async function markAllNotificationsAsRead() {
+  const resp = await fetch(`${NOTIFICATION_BASE_URL}/api/v1/notifications/read-all`, {
+    method: 'PATCH',
+  });
+  if (!resp.ok) {
+    throw new Error('Failed to mark all notifications as read');
+  }
+  return resp.json();
+}

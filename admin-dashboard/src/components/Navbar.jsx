@@ -1,7 +1,9 @@
 import React from 'react';
 import BrandLogo from './BrandLogo.jsx';
+import NotificationBell from './NotificationBell.jsx';
 import { RefreshCw, LogOut, MapPin } from 'lucide-react';
 import { formatTerritoryName } from '../services/dashboardLogic.js';
+
 
 export default function Navbar({
   staff,
@@ -13,6 +15,7 @@ export default function Navbar({
   selectedTerritory = 'ALL',
   onSelectTerritory,
   territories = [],
+  onSelectOrder,
 }) {
   const isOwner = staff?.role === 'owner';
   const isWarehouseStaff = staff?.role === 'warehouse_staff';
@@ -155,6 +158,9 @@ export default function Navbar({
         >
           <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
         </button>
+
+        {/* Phase 12: Notification Bell */}
+        <NotificationBell onSelectOrder={onSelectOrder} />
 
         <div style={{ height: '14px', width: '1px', backgroundColor: 'rgba(255, 255, 255, 0.12)' }} />
 
