@@ -21,6 +21,8 @@ test:
 	cd order-service && go test -v -race ./internal/application/...
 	@echo "Running inventory-service unit tests..."
 	cd inventory-service && go test -v -race ./internal/application/...
+	@echo "Running notification-service build check..."
+	cd notification-service && npm run build
 	@echo "Running field-client unit tests..."
 	cd field-client && npm test
 	@echo "Running admin-dashboard unit tests..."

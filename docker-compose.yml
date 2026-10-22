@@ -202,6 +202,39 @@ services:
       ai-service:
         condition: service_started
 
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: routeforce-notification-service
+    restart: unless-stopped
+    environment:
+      PORT: ${NOTIFICATION_HTTP_PORT:-3002}
+      RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@rabbitmq:5672/}
+      RABBITMQ_QUEUE: routeforce.notifications
+      RABBITMQ_EXCHANGE: routeforce.events
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      SMTP_FROM: "RouteForce Operations <notifications@routeforce.local>"
+      ORDER_SERVICE_URL: http://order-service:${ORDER_HTTP_PORT:-8081}
+      ADMIN_DASHBOARD_URL: http://localhost:${ADMIN_DASHBOARD_PORT:-3000}
+    ports:
+      - "${NOTIFICATION_HTTP_PORT:-3002}:${NOTIFICATION_HTTP_PORT:-3002}"
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3002/healthz || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+
   admin-dashboard:
     build:
       context: ./admin-dashboard
@@ -217,6 +250,8 @@ services:
       retries: 3
     depends_on:
       order-service:
+        condition: service_healthy
+      notification-service:
         condition: service_healthy
 
   field-client:
