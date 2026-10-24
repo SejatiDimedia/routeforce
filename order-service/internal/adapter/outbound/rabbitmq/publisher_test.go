@@ -21,7 +21,7 @@ func TestRabbitMQPublisher_Connect(t *testing.T) {
 
 	pub, err := NewRabbitMQPublisher(url, exchange)
 	if err != nil {
-		t.Fatalf("failed to connect to rabbitmq: %v", err)
+		t.Skipf("skipping test: rabbitmq not available (%v)", err)
 	}
 	defer pub.Close()
 
@@ -39,7 +39,7 @@ func TestRabbitMQPublisher_Publish(t *testing.T) {
 
 	pub, err := NewRabbitMQPublisher(url, exchange)
 	if err != nil {
-		t.Fatalf("failed to connect to rabbitmq: %v", err)
+		t.Skipf("skipping test: rabbitmq not available (%v)", err)
 	}
 	defer pub.Close()
 

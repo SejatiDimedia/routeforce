@@ -110,14 +110,52 @@ func (c *InvoiceConsumer) consumeLoop(ctx context.Context) error {
 		return fmt.Errorf("exchange declare error: %w", err)
 	}
 
-	// Deklarasikan Queue durable untuk background invoice generation
+	// 1. Setup Dead Letter Exchange (DLX) & Dead Letter Queue (DLQ)
+	dlxExchange := "routeforce.dlx"
+	dlqName := "routeforce.invoices.dlq"
+	dlqRoutingKey := "invoices.dead"
+
+	err = ch.ExchangeDeclare(
+		dlxExchange,
+		"direct",
+		true,  // durable
+		false, // auto-delete
+		false, // internal
+		false, // no-wait
+		nil,
+	)
+	if err != nil {
+		return fmt.Errorf("dlx exchange declare error: %w", err)
+	}
+
+	_, err = ch.QueueDeclare(
+		dlqName,
+		true,  // durable
+		false, // auto-delete
+		false, // exclusive
+		false, // no-wait
+		nil,
+	)
+	if err != nil {
+		return fmt.Errorf("dlq declare error: %w", err)
+	}
+
+	if err := ch.QueueBind(dlqName, dlqRoutingKey, dlxExchange, false, nil); err != nil {
+		return fmt.Errorf("dlq bind error: %w", err)
+	}
+
+	// 2. Deklarasikan Queue durable dengan argument x-dead-letter-*
+	args := amqp.Table{
+		"x-dead-letter-exchange":    dlxExchange,
+		"x-dead-letter-routing-key": dlqRoutingKey,
+	}
 	q, err := ch.QueueDeclare(
 		c.queueName,
 		true,  // durable
 		false, // auto-delete
 		false, // exclusive
 		false, // no-wait
-		nil,
+		args,  // <-- Pasang args DLQ di sini
 	)
 	if err != nil {
 		return fmt.Errorf("queue declare error: %w", err)
@@ -192,7 +230,7 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 	}
 	if p.OrderID == "" {
 		log.Printf("[InvoiceConsumer] Missing order_id in event payload: %s", string(msg.Body))
-		_ = msg.Ack(false)
+		_ = msg.Nack(false, false)
 		return
 	}
 
@@ -284,7 +322,7 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 	if err != nil {
 		log.Printf("[InvoiceConsumer] Failed to render PDF for order %s: %v", order.ID, err)
 		_ = c.invoiceRepo.UpdateFailed(ctx, order.ID)
-		_ = msg.Nack(false, true) // Retry
+		_ = msg.Nack(false, false) // Retry
 		return
 	}
 
