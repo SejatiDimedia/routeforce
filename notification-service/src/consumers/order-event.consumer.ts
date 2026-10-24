@@ -67,15 +67,37 @@ export class OrderEventConsumer implements OnModuleInit, OnModuleDestroy {
                 if (!msg) return;
                 const routingKey = msg.fields.routingKey;
 
+                // 1. Validasi Format Data (Fail-fast: jika JSON rusak, langsung lempar ke DLQ tanpa retry)
+                let data: any;
                 try {
-                    const data = JSON.parse(msg.content.toString());
-                    await this.routeMessage(routingKey, data);
-                    this.channel?.ack(msg);
-                } catch (err) {
-                    this.logger.error(`Error processing message (${routingKey}): ${err.message}`, err.stack);
+                    data = JSON.parse(msg.content.toString());
+                } catch (parseErr) {
+                    this.logger.error(`❌ [Permanent Error] Malformed JSON in message (${routingKey}). Sending directly to DLQ: ${parseErr.message}`);
                     this.channel?.nack(msg, false, false);
+                    return;
+                }
+
+                // 2. Pemrosesan Notifikasi dengan Retry (Maksimal 3x jika server email/WA/Telegram down)
+                const maxRetries = 3;
+
+                for (let attempt = 1; attempt <= maxRetries; attempt++) {
+                    try {
+                        await this.routeMessage(routingKey, data);
+                        this.channel?.ack(msg); // ✅ Sukses kirim notifikasi
+                        break;
+                    } catch (err) {
+                        this.logger.warn(`⚠️ [Attempt ${attempt}/${maxRetries}] Failed to route notification (${routingKey}): ${err.message}`);
+                        if (attempt < maxRetries) {
+                            // Jeda waktu bertahap: 1 detik, 2 detik...
+                            await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+                        } else {
+                            this.logger.error(`❌ [Max Retries Reached] Permanent failure processing message (${routingKey}). Sending to DLQ...`, err.stack);
+                            this.channel?.nack(msg, false, false); // ❌ Menyerah setelah 3x gagal -> masuk DLQ
+                        }
+                    }
                 }
             });
+
         } catch (err) {
             this.logger.error(`Failed to connect to RabbitMQ broker: ${err.message}`, err.stack);
         }

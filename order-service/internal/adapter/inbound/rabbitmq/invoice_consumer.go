@@ -3,6 +3,7 @@ package rabbitmq
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -248,11 +249,32 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 		}
 	}
 
-	// 2. Ambil detail order
-	order, err := c.orderRepo.FindByID(ctx, p.OrderID)
-	if err != nil {
-		log.Printf("[InvoiceConsumer] Order %s not found: %v", p.OrderID, err)
-		_ = msg.Nack(false, false)
+	// 2. Ambil detail order dengan mekanisme Retry (maksimal 3x)
+	var order *domain.Order
+	var err error
+	const maxRetries = 3
+
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		order, err = c.orderRepo.FindByID(ctx, p.OrderID)
+		if err == nil && order != nil {
+			break // ✅ Sukses, keluar dari loop retry
+		}
+
+		// Jika error karena data memang tidak ditemukan (bukan server mati), langsung berhenti
+		if errors.Is(err, domain.ErrOrderNotFound) {
+			break
+		}
+
+		log.Printf("[InvoiceConsumer] [Attempt %d/%d] Fetch order %s failed: %v", attempt, maxRetries, p.OrderID, err)
+		if attempt < maxRetries {
+			// Progressive backoff: jeda 1 detik, 2 detik...
+			time.Sleep(time.Duration(attempt) * time.Second)
+		}
+	}
+
+	if err != nil || order == nil {
+		log.Printf("[InvoiceConsumer] Order %s not found or query failed after retries: %v. Sending to DLQ...", p.OrderID, err)
+		_ = msg.Nack(false, false) // ❌ Menyerah setelah 3x gagal -> masuk DLQ
 		return
 	}
 
@@ -318,11 +340,26 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 		Items:         invoiceItems,
 	}
 
-	filePath, fileSize, err := pdf.GenerateInvoicePDF(docData, c.outputDir)
+	// 5. Render PDF dokumen dengan Retry (jika storage/memory sempat sibuk)
+	var filePath string
+	var fileSize int64
+
+	for attempt := 1; attempt <= maxRetries; attempt++ {
+		filePath, fileSize, err = pdf.GenerateInvoicePDF(docData, c.outputDir)
+		if err == nil {
+			break // ✅ Sukses render PDF
+		}
+
+		log.Printf("[InvoiceConsumer] [Attempt %d/%d] Failed to render PDF for order %s: %v", attempt, maxRetries, order.ID, err)
+		if attempt < maxRetries {
+			time.Sleep(time.Duration(attempt) * time.Second)
+		}
+	}
+
 	if err != nil {
-		log.Printf("[InvoiceConsumer] Failed to render PDF for order %s: %v", order.ID, err)
+		log.Printf("[InvoiceConsumer] Permanent PDF failure for order %s after %d retries. Sending to DLQ...", order.ID, maxRetries)
 		_ = c.invoiceRepo.UpdateFailed(ctx, order.ID)
-		_ = msg.Nack(false, false) // Retry
+		_ = msg.Nack(false, false) // ❌ Gagal setelah 3x coba -> masuk DLQ
 		return
 	}
 
