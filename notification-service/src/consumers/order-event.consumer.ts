@@ -23,12 +23,28 @@ export class OrderEventConsumer implements OnModuleInit, OnModuleDestroy {
         const queue = process.env.RABBITMQ_QUEUE || 'routeforce.notifications';
         const exchange = process.env.RABBITMQ_EXCHANGE || 'routeforce.events';
 
+        // 1. Deklarasi DLX (Dead Letter Exchange) & DLQ (Dead Letter Queue)
+        const dlxExchange = 'routeforce.dlx';
+        const dlqQueue = 'routeforce.notifications.dlq';
+        const dlqRoutingKey = 'notifications.dead';
+
         try {
             this.conn = await amqp.connect(rmqUrl);
             this.channel = await this.conn.createChannel();
 
+            // Buat DLX bertipe 'direct'
+            await this.channel.assertExchange(dlxExchange, 'direct', { durable: true });
+            // Buat antrean penampung (DLQ) dan ikat (bind) ke DLX
+            await this.channel.assertQueue(dlqQueue, { durable: true });
+            await this.channel.bindQueue(dlqQueue, dlxExchange, dlqRoutingKey);
+
             await this.channel.assertExchange(exchange, 'topic', { durable: true });
-            await this.channel.assertQueue(queue, { durable: true });
+            await this.channel.assertQueue(queue, {
+                durable: true, arguments: {
+                    'x-dead-letter-exchange': dlxExchange,
+                    'x-dead-letter-routing-key': dlqRoutingKey
+                }
+            });
 
             const bindingKeys = [
                 'order.created',
@@ -57,7 +73,7 @@ export class OrderEventConsumer implements OnModuleInit, OnModuleDestroy {
                     this.channel?.ack(msg);
                 } catch (err) {
                     this.logger.error(`Error processing message (${routingKey}): ${err.message}`, err.stack);
-                    this.channel?.ack(msg);
+                    this.channel?.nack(msg, false, false);
                 }
             });
         } catch (err) {
