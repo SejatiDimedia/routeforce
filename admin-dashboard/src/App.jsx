@@ -22,6 +22,7 @@ import {
   getTerritories,
 } from './services/api.js';
 
+const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true';
 
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('rf_admin_token') || '');
@@ -61,7 +62,7 @@ export default function App() {
 
   // Login form state
   const [email, setEmail] = useState('supervisor@routeforce.local');
-  const [password, setPassword] = useState('Password123!');
+  const [password, setPassword] = useState(publicDemo ? '' : 'Password123!');
   const [loginLoading, setLoginLoading] = useState(false);
 
   const showToast = (msg) => {
@@ -341,7 +342,7 @@ export default function App() {
             </button>
 
             {/* Quick Demo Logins */}
-            <div style={{ marginTop: '1.25rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem', textAlign: 'center' }}>
+            <div hidden={publicDemo} style={{ marginTop: '1.25rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem', textAlign: 'center' }}>
               <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.5rem' }}>
                 Or select quick demo role:
               </div>

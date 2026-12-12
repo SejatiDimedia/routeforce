@@ -11,6 +11,7 @@ RUN npm ci --prefer-offline
 
 # Copy source files and build
 COPY . .
+ARG VITE_PUBLIC_DEMO=false
 RUN npm run build
 
 # Stage 2: Serve with Nginx Alpine

@@ -11,6 +11,8 @@ import {
 import { User, Lock, ShieldCheck, Wifi, Users } from 'lucide-react';
 import BrandLogo from '../components/BrandLogo.jsx';
 
+const publicDemo = import.meta.env.VITE_PUBLIC_DEMO === 'true';
+
 export default function LoginScreen({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -154,7 +156,7 @@ export default function LoginScreen({ onLoginSuccess }) {
       </View>
 
       {/* Quick Demo Accounts */}
-      <View style={styles.demoSection}>
+      <View style={[styles.demoSection, publicDemo && { display: 'none' }]}>
         <View style={styles.demoHeader}>
           <Users size={15} color="#0284c7" />
           <Text style={styles.demoTitle}>Quick Demo Sign In (1-Tap):</Text>

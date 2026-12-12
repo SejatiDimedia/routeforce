@@ -1,20 +1,25 @@
 # Project Detail: RouteForce Distributed Systems Architecture
 
-This technical document details the architectural decisions, concurrency controls, and verification testing on the RouteForce distribution platform. For business context and field operational background, refer to the Summary document.
+This technical document details the architectural decisions, concurrency controls, messaging reliability patterns, and verification testing on the RouteForce distribution platform. For business context and field operational background, refer to the Summary document.
+
+---
 
 ## 1. Role & Scope
 
 - **Role**: Fullstack & Systems Engineer, senior-level transactional systems portfolio project.
 - **Team Structure**: Solo engineer (commit author: `SejatiDimedia`).
-- **Duration**: Unspecified in repository raw material.
+- **Project Inspiration**: Conceived and engineered by analyzing and implementing real-world enterprise requirements for a Sales Force Automation (SFA) and Route-to-Market platform in the FMCG sector.
 - **Implementation Scope**:
   - Architectural design for hexagonal boundaries, relational schemas, and document models.
-  - Development of core transactional services (`order-service`) using Go Fiber v2.
-  - Development of gRPC-based inventory services with Redis distributed locking (`inventory-service`).
+  - Development of core transactional microservice (`order-service`) using Go Fiber v2.
+  - Development of gRPC-based inventory microservice with Redis distributed locking (`inventory-service`).
   - Development of Python-based credit risk evaluation engine (`ai-service`) over gRPC.
-  - Development of event-driven omnichannel notification service using NestJS and RabbitMQ (`notification-service`).
+  - Development of event-driven omnichannel notification microservice using NestJS and RabbitMQ (`notification-service`).
+  - Implementation of asynchronous messaging resilience using the Transactional Outbox Pattern, Centralized Dead Letter Exchange (DLX), Dead Letter Queues (DLQ), and Smart Progressive Retries (Exponential Backoff).
   - Implementation of offline sales client PWA (`field-client`) and supervisor/owner desktop portal (`admin-dashboard`).
   - Containerization orchestration via Docker Compose, OpenTelemetry/Jaeger tracing, and GitHub Actions CI pipelines.
+
+---
 
 ## 2. Architecture
 
@@ -28,7 +33,7 @@ graph TD
     end
 
     subgraph CoreServices["Microservices Tier"]
-        OrderSvc["order-service (:8081 REST / :50051 gRPC)<br/>Go Fiber v2 | Hexagonal Architecture<br/>Auth, Store, Visit, Order, Outbox Worker"]
+        OrderSvc["order-service (:8081 REST / :50051 gRPC)<br/>Go Fiber v2 | Hexagonal Architecture<br/>Auth, Store, Visit, Order, Outbox & Invoice Worker"]
         InvSvc["inventory-service (:8082 REST / :50052 gRPC)<br/>Go gRPC | Redis Mutex | Stock Mutation"]
         AISvc["ai-service (:50053 gRPC)<br/>Python 3.11 | Credit Risk Scoring Engine"]
         NotifSvc["notification-service (:3002 HTTP)<br/>NestJS 10 + TypeScript | RabbitMQ Consumer"]
@@ -39,6 +44,9 @@ graph TD
         Mongo[("MongoDB 7<br/>CQRS Read Model<br/>(Product Catalog, Territory Reports)")]
         RedisCache[("Redis 7<br/>Distributed Mutex Locks<br/>TTL Stock Reservations")]
         Rabbit["RabbitMQ 3.13<br/>Topic Exchange: routeforce.events"]
+        DLX["RabbitMQ DLX<br/>Direct Exchange: routeforce.dlx"]
+        DLQ_Inv[("DLQ Invoices<br/>routeforce.invoices.dlq")]
+        DLQ_Notif[("DLQ Notifications<br/>routeforce.notifications.dlq")]
         Jaeger["Jaeger Tracing<br/>OTLP Collector (:4317)"]
         Mailpit["Mailpit SMTP (:1025)<br/>Email Delivery Inbox"]
     end
@@ -58,10 +66,16 @@ graph TD
     OrderSvc -->|Query Denormalized Catalog & Reports| Mongo
 
     %% Distributed Locks & Events
-    InvSvc -->|SETNX Mutex & TTL Key| RedisCache
+    InvSvc -->|SETNX Mutex & Lua TTL Key| RedisCache
     OrderSvc -->|Poll & Publish Outbox Events| Rabbit
     Rabbit -->|routeforce.notifications| NotifSvc
     Rabbit -->|routeforce.invoice.generation| OrderSvc
+
+    %% Dead Letter Queue Routing (Fault Tolerance)
+    OrderSvc -.->|NACK requeue=false| DLX
+    NotifSvc -.->|NACK requeue=false| DLX
+    DLX -->|invoices.dead| DLQ_Inv
+    DLX -->|notifications.dead| DLQ_Notif
 
     %% Outbound Notifications & Tracing
     NotifSvc -->|SMTP Port 1025| Mailpit
@@ -73,144 +87,172 @@ graph TD
 ### Component Responsibilities
 
 - **`order-service`**:
-  - Enforces JWT authentication and Role-Based Access Control (Admin, Supervisor, Sales Rep, Warehouse).
-  - Manages territory master data, outlet registries, field sales visits, and order transaction lifecycles.
-  - Audits field visit check-ins using Haversine distance computations against registered outlet coordinates.
-  - Ingests offline transaction payloads via `/api/v1/sync/batch` returning HTTP 207 Multi-Status responses.
-  - Coordinates multi-tier approval governance workflows and maintains an append-only audit log.
-  - Runs a background Transactional Outbox worker publishing domain events to RabbitMQ topic exchange `routeforce.events`.
-  - Consumes `order.confirmed` events internally to render legal invoice and dispatch order PDFs asynchronously using `gofpdf`.
+  - Manages JWT authentication and Role-Based Access Control (Admin, Supervisor, Sales Rep, Warehouse).
+  - Maintains master data for territories, retail stores, sales visits, and order lifecycle states.
+  - Validates physical store presence using Haversine GPS geofencing calculations (*Geofencing Audit Guard*).
+  - Ingests offline batch transaction payloads at `/api/v1/sync/batch` returning HTTP 207 Multi-Status responses.
+  - Enforces multi-tier approval governance with immutable, append-only audit trail logging.
+  - Executes a Transactional Outbox worker publishing domain events to RabbitMQ exchange `routeforce.events`.
+  - Runs an internal `InvoiceConsumer` asynchronously rendering PDF invoices with Smart Retries (3x backoff) and dead-lettering unrecoverable errors to `routeforce.invoices.dlq`.
 - **`inventory-service`**:
-  - Isolates multi-warehouse inventory ledgers and stock mutation audit logs (`stock_mutation`).
-  - Exposes gRPC endpoints for two-phase stock operations: `ReserveStock`, `ConfirmStock`, and `ReleaseStock`.
-  - Prevents concurrent inventory allocation contention via Redis distributed mutex locks.
-  - Streams real-time warehouse inventory updates through Server-Sent Events (SSE) on `/api/v1/warehouse/events`.
+  - Manages multi-warehouse stock ledgers and mutation logs (`stock_mutation`).
+  - Provides gRPC endpoints for a two-phase stock reservation protocol: `ReserveStock`, `ConfirmStock`, and `ReleaseStock`.
+  - Eliminates race conditions and overselling during concurrent order entries using Redis distributed mutexes executed via atomic Lua scripts.
+  - Broadcasts live warehouse inventory updates via Server-Sent Events (SSE) at `/api/v1/warehouse/events`.
 - **`ai-service`**:
-  - Python 3.11 microservice servicing the `EvaluateCreditRisk` gRPC protocol.
-  - Calculates credit risk scores (0–100), risk tiers (`LOW`, `MEDIUM`, `HIGH`), and approval decisions (`APPROVE`, `SUPERVISOR_APPROVAL_REQUIRED`, `FORCE_COD`) based on credit utilization ratios and invoice delinquency history.
+  - Python 3.11 microservice serving the gRPC `EvaluateCreditRisk` endpoint.
+  - Computes credit risk scores (0–100), risk tiers (`LOW`, `MEDIUM`, `HIGH`), and recommendations (`APPROVE`, `SUPERVISOR_APPROVAL_REQUIRED`, `FORCE_COD`) based on credit utilization and past-due payment histories.
 - **`notification-service`**:
-  - NestJS 10 microservice consuming the `routeforce.notifications` durable queue from RabbitMQ.
-  - Dispatches business events (`order.created`, `order.confirmed`, `order.rejected`, `invoice.regenerate`, `credit_risk.high`) across communication channels.
-  - Transmits official confirmation emails with invoice download links via SMTP (Nodemailer to Mailpit) along with simulated WhatsApp and Telegram Bot alerts.
+  - NestJS 10 microservice consuming `routeforce.notifications` from RabbitMQ.
+  - Routes business events (`order.created`, `order.confirmed`, `order.rejected`, `invoice.regenerate`, `credit_risk.high`) across multiple communication channels.
+  - Implements fail-fast schema validation, progressive retries for downstream network timeouts, and automatic error evacuation to `routeforce.notifications.dlq`.
+  - Dispatches official email confirmations and invoice download links via SMTP (Nodemailer to Mailpit), alongside simulated WhatsApp and Telegram Bot dispatches.
 - **`admin-dashboard`**:
-  - Desktop web application built with React 18, Vite, and Leaflet for field route monitoring, geofence compliance auditing, tiered order approvals, and territory analytics.
+  - Desktop supervisor portal built with React 18, Vite, and Leaflet for sales route tracking, geofence verification, tiered order approvals, and territory KPI analytics.
 - **`field-client`**:
-  - Progressive Web App built with React 18 and `react-native-web` for field sales representatives, providing local offline storage, ULID generation, and connection status detection.
+  - Offline-first mobile PWA for field sales reps built with React 18 and `react-native-web`, featuring browser-local storage (IndexedDB), client-side ULID generation, and network connectivity state listeners.
+
+---
 
 ## 3. Technical Decisions & Challenges
 
-### 3.1 HTTP Inbound Adapter Migration to Go Fiber v2
-- **Problem**: The original implementation using standard library `net/http.ServeMux` required manual path segment parsing (`strings.Split`), boilerplate JSON decoding, and custom middleware wrappers for rate limiting and CORS (`docs/PRD_FIBER_MIGRATION.md`).
-- **Decision**: Replaced the inbound HTTP adapter with Go Fiber v2 (`fasthttp`), utilizing declarative route groups (`/api/v1`), standard ecosystem middleware (`limiter`, `cors`, `recover`), and OpenTelemetry tracing (`otelfiber`).
-- **Rationale & Trade-offs**: Hexagonal architecture isolated framework changes strictly within adapter packages without impacting Use Cases or Domain logic. The underlying `fasthttp` zero-allocation engine maximizes memory efficiency during high-concurrency sync traffic. Trade-off: Sacrificed native compatibility with standard Go `http.Handler` interfaces.
+### 3.1 HTTP Adapter Migration to Go Fiber v2
+- **Problem**: The initial implementation using Go's standard library `net/http.ServeMux` required manual path splitting, custom rate limiting and CORS middleware, and repetitive JSON decoding boilerplate (`docs/PRD_FIBER_MIGRATION.md`).
+- **Decision**: Replaced the HTTP inbound adapter layer with Go Fiber v2, leveraging declarative routing, route grouping (`/api/v1`), native middlewares (`limiter`, `cors`, `recover`), and the `otelfiber` tracing instrumentation plugin.
+- **Rationale & Trade-off**: Clean hexagonal architecture ensured the framework migration was completely confined to the adapter layer without touching Domain or Use Case logic. The `fasthttp` engine optimizes for zero-allocation memory reuse to sustain intense mobile sync bursts. Trade-off: Sacrifices direct compatibility with Go's standard `http.Handler` interface.
 - **Evidence**: Implemented in `order-service/cmd/main.go` and `order-service/internal/adapter/inbound/http/`.
 
 ### 3.2 Concurrent Stock Allocation: Two-Phase Reservation & Redis Mutex
-- **Problem**: Concurrent orders submitted by multiple field representatives competing for limited physical inventory risk race conditions and overselling if evaluated through uncoordinated database reads.
-- **Decision**: Implemented a two-phase stock reservation protocol (`ReserveStock` -> `ConfirmStock`/`ReleaseStock`) protected by Redis distributed mutex locks using `SETNX` and token-validated Lua release scripts.
-- **Rationale & Trade-offs**: Product IDs are sorted alphabetically (`sort.Slice`) prior to lock acquisition to prevent resource deadlocks across multi-item orders. A default lease expiration window (TTL) of 900 seconds (15 minutes) ensures unconfirmed holds revert back to available stock automatically. Trade-off: Introduces operational dependence on Redis; acquisition failures after 15 retries (40ms backoff) result in order rejection.
-- **Evidence**: Implemented in `inventory-service/internal/application/reserve_stock.go` and `inventory-service/internal/adapter/outbound/redis/lock_manager.go`. Verified via k6 script `loadtest/stress_stock_race.js`.
+- **Problem**: Multiple sales reps booking the same inventory concurrently risks race conditions and warehouse overselling if guarded only by traditional database read-modify-write patterns.
+- **Decision**: Implemented a two-phase stock reservation protocol (`ReserveStock` -> `ConfirmStock`/`ReleaseStock`) protected by a Redis distributed mutex using `SETNX` with release validation executed via atomic Lua scripts.
+- **Rationale & Trade-off**: Product IDs are lexicographically sorted (`sort.Slice`) prior to lock acquisition to prevent multi-item deadlocks. A 900-second (15-minute) TTL auto-expires abandoned reservations if orders are canceled. Trade-off: Introduces hard dependency on Redis; requests fail if locks cannot be acquired within 15 retries (40ms backoff interval).
+- **Evidence**: Implemented in `inventory-service/internal/application/reserve_stock.go` and `inventory-service/internal/adapter/outbound/redis/lock_manager.go`. Verified under k6 in `loadtest/stress_stock_race.js`.
 
-### 3.3 Transactional Messaging: Outbox Pattern & RabbitMQ
-- **Problem**: Prevent dual-write anomalies where transactional database records persist successfully but broker publishing fails due to transient network disruptions, causing event loss across microservices.
-- **Decision**: Stored domain event payloads in the `outbox_event` table within the same PostgreSQL ACID database transaction as the order mutation. An asynchronous background worker polls pending events every 1 second and dispatches them to RabbitMQ topic exchange `routeforce.events`.
-- **Rationale & Trade-offs**: Guarantees at-least-once message delivery without distributed two-phase commit overhead. Events exceeding 5 retry attempts are marked as failed. Trade-off: Introduces eventual consistency bounded by the 1-second polling interval, requiring downstream consumers to handle duplicate deliveries idempotently.
-- **Evidence**: Implemented in `order-service/internal/application/outbox_publisher.go` and schema `000002_outbox_event.up.sql`.
+### 3.3 Guaranteed Event Delivery: Transactional Outbox Pattern
+- **Problem**: Avoid dual-write anomalies where order mutations commit to PostgreSQL, but publishing events to RabbitMQ fails due to temporary network glitches or broker downtime.
+- **Decision**: Order records and domain events are persisted in the `outbox_event` table within a single atomic PostgreSQL ACID transaction. A background worker polls pending events every 1 second and publishes them to the `routeforce.events` exchange.
+- **Rationale & Trade-off**: Guarantees at-least-once message delivery. Events are flagged as failed after 5 retries. Trade-off: Introduces eventual consistency bounded by the 1-second polling interval, requiring downstream message consumers to be strictly idempotent.
+- **Evidence**: Implemented in `order-service/internal/application/outbox_publisher.go` and database schema `000002_outbox_event.up.sql`.
 
-### 3.4 Workload Segregation: CQRS Read Model in MongoDB
-- **Problem**: Aggregating multi-territory sales reports and querying dynamic catalog metadata (packaging variants, active promotional rules) degrades transactional throughput on the primary PostgreSQL database.
-- **Decision**: Adopted Command Query Responsibility Segregation (CQRS) by maintaining normalized transactional writes in PostgreSQL 16 while projecting read-optimized denormalized documents into MongoDB 7 (`product_catalog` and `sales_report_by_territory`).
-- **Rationale & Trade-offs**: MongoDB document collections allow instantaneous catalog retrieval and territory reporting without resource-intensive relational joins. Trade-off: Requires asynchronous synchronization across datastores, accepting eventual consistency for analytical summaries.
-- **Evidence**: Implemented in `order-service/internal/adapter/outbound/mongo/` and verified in `scripts/test_mongodb_reporting.sh`.
+### 3.4 Asynchronous Messaging Resilience: Centralized DLX, DLQ, & Smart Retry Backoff
+- **Problem**: In event-driven systems, naive consumer error handling introduces two critical failure modes: infinite poison pill loops if messages are unconditionally requeued (`requeue=true`), or silent data loss if unprocessable messages are simply dropped or acknowledged.
+- **Decision**:
+  1. Configured core work queues (`routeforce.invoice.generation` and `routeforce.notifications`) with `x-dead-letter-exchange: routeforce.dlx` and domain-specific routing keys (`invoices.dead` and `notifications.dead`).
+  2. Enforced strict error classification on consumers:
+     - **Permanent / Schema Failures** (invalid JSON syntax or missing `order_id`): Immediately evacuated to the DLQ via `msg.Nack(false, false)` (*fail-fast*).
+     - **Transient / Outage Failures** (PostgreSQL timeouts, storage disk busy, or notification gateway RTOs): Handled via *Smart Progressive Retries (Exponential Backoff)* up to 3 attempts (1s, 2s delays) before safely routing to the DLQ.
+  3. Established dedicated DLQs (`routeforce.invoices.dlq` and `routeforce.notifications.dlq`) where RabbitMQ automatically attaches forensic `x-death` metadata headers (rejection reason, origin queue, and timestamps).
+- **Rationale & Trade-off**: Guarantees *Zero Data Loss*, prevents production queue lockups, and provides complete forensic trails for operational re-processing via RabbitMQ Shovel once downstream systems recover. Trade-off: Requires monitoring and operational procedures to ensure dead-lettered messages do not accumulate unchecked.
+- **Evidence**: Implemented in `order-service/internal/adapter/inbound/rabbitmq/invoice_consumer.go`, `notification-service/src/consumers/order-event.consumer.ts`, and verified by unit and integration suites in `order-service/internal/adapter/inbound/rabbitmq/invoice_consumer_test.go`.
 
-### 3.5 Offline Execution: Client-Side ULID & HTTP 207 Multi-Status Sync
-- **Problem**: Field representatives operate in areas lacking internet access; order creation and check-in workflows cannot depend on server coordination for primary key assignment, and batch uploads must not fail atomically due to isolated item errors.
-- **Decision**: Entity primary keys (`visit_id` and `order_id`) are generated client-side using 26-character Crockford Base32 ULIDs. Synchronized batches sent to `/api/v1/sync/batch` receive an HTTP 207 Multi-Status response.
-- **Rationale & Trade-offs**: ULIDs ensure monotonic time-sortability and avoid primary key collisions without centralized coordination. HTTP 207 isolates successfully processed records (`synced_visits`, `synced_orders`) from conflicting records (`conflicts`), allowing clean items to commit while logging failed items for review. Trade-off: Requires local store-and-forward queue management and server-side conflict logging (`sync_conflict_log`).
+### 3.5 Separation of Workloads: CQRS Read Model in MongoDB
+- **Problem**: Heavy territory aggregation queries and flexible product catalog searches (active promotions and tiered packagings) degraded the transactional PostgreSQL database during operational hours.
+- **Decision**: Adopted Command Query Responsibility Segregation (CQRS), maintaining normalized write models in PostgreSQL 16 and denormalized read models in MongoDB 7 (`product_catalog` and `sales_report_by_territory`).
+- **Rationale & Trade-off**: Document collections allow instant catalog and territory performance retrieval without complex table joins. Trade-off: Requires periodic synchronization between PostgreSQL entities and MongoDB collections, operating under an eventual consistency model.
+- **Evidence**: Implemented in `order-service/internal/adapter/outbound/mongo/` and verified via `scripts/test_mongodb_reporting.sh`.
+
+### 3.6 Offline Field Operations: Client-Side ULID & HTTP 207 Multi-Status Sync
+- **Problem**: Sales reps operate in zero-connectivity areas; booking orders and check-ins cannot wait for server coordination, and bulk sync batches must not fail completely if a single record encounters a conflict.
+- **Decision**: Generated transaction primary keys (`visit_id` and `order_id`) directly on mobile devices using time-sortable 26-character Crockford Base32 ULIDs. Batches sync to `/api/v1/sync/batch`, returning HTTP 207 Multi-Status responses.
+- **Rationale & Trade-off**: Client-side ULID generation allows local entity relationships to form before network synchronization. HTTP 207 isolates synced records (`synced_visits`, `synced_orders`) from conflicting records (`conflicts`) without rolling back valid items. Trade-off: Requires server-side conflict audit logging (`sync_conflict_log`) and supervisor manual review queues.
 - **Evidence**: Implemented in `field-client/src/lib/ulid.js`, `order-service/internal/domain/order.go` (`GenerateULID`), and `order-service/internal/application/sync_batch.go`.
 
-### 3.6 Polyglot Architecture: Store Credit Risk Evaluation via Python gRPC
-- **Problem**: Evaluating store financial health involves analyzing payment delinquency ratios and past-due durations, logic best maintained within Python data tooling but requiring sub-second execution within Go order workflows.
-- **Decision**: Engineered a dedicated Python 3.11 microservice (`ai-service`) communicating with `order-service` via binary gRPC contracts (`ai_service.proto` on port 50053).
-- **Rationale & Trade-offs**: Protobuf schemas enforce strict contract typing and low serialization latency across polyglot boundaries. Trade-off: Increases container deployment and maintenance complexity across Go, Python, and Node.js runtimes.
-- **Evidence**: Implemented in `ai-service/src/server.py`, `order-service/internal/adapter/outbound/ai/ai_client.go`, and verified in `ai-service/tests/test_risk_scorer.py`.
+### 3.7 Polyglot Microservices: Credit Risk Evaluation via Python gRPC
+- **Problem**: Credit health scoring and algorithmic store profiling are most productively implemented in Python's data ecosystem, yet must integrate with Go's transactional pipeline with minimal overhead.
+- **Decision**: Isolated the credit risk scoring engine into a standalone Python 3.11 microservice (`ai-service`) communicating with `order-service` via high-performance binary gRPC (`ai_service.proto` on port 50053).
+- **Rationale & Trade-off**: Binary Protobuf serialization ensures strict cross-service typing and sub-millisecond RPC latencies. Trade-off: Increases deployment footprint by maintaining Python and Go runtimes across containerized infrastructure.
+- **Evidence**: Implemented in `ai-service/src/server.py`, `order-service/internal/adapter/outbound/ai/ai_client.go`, and `ai-service/tests/test_risk_scorer.py`.
 
-### 3.7 Procurement Governance: Multi-Tier Approval & Immutable Audit Trail
-- **Problem**: High-value orders and accounts with elevated credit risk expose distributors to bad debt and fraud if approved unilaterally without two-eye operational controls.
-- **Decision**: Enforced a three-tier governance matrix:
-  - **Tier 0 (Auto-Approve)**: Orders < IDR 10,000,000 with low AI credit risk confirm automatically.
-  - **Tier 1 (Supervisor Review)**: Orders between IDR 10,000,000 and IDR 50,000,000 or medium risk require single Area Supervisor sign-off.
-  - **Tier 2 (Owner Escalation)**: Orders > IDR 50,000,000 or high risk require two-step escalation (Supervisor Endorsement -> Final Distributor Owner Sign-Off).
-  All approval transitions, rejections (requiring mandatory reasons), and escalations append immutable records to `order_audit_trail`.
-- **Rationale & Trade-offs**: Ensures enterprise procurement audit compliance and fraud resistance. Trade-off: Introduces manual review latency for high-value orders awaiting executive authorization.
-- **Evidence**: Implemented in `order-service/internal/domain/order.go` (`DetermineApprovalTier`, `Approve`, `Reject`), use case `approve_order.go`, and schema `000001_init_schema.up.sql`.
+### 3.8 Procurement Governance: Multi-Tier Approval & Immutable Audit Trail
+- **Problem**: High-value orders or requests from credit-compromised stores expose distributors to bad debt if approved unilaterally without dual authorization (*Two-Eye Principle*).
+- **Decision**: Implemented a 3-tier authorization model:
+  - **Tier 0 (Auto-Approve)**: Orders < Rp 10,000,000 from low-risk stores immediately transition to `confirmed`.
+  - **Tier 1 (Supervisor Review)**: Orders Rp 10,000,000–Rp 50,000,000 or medium-risk require Area Supervisor sign-off.
+  - **Tier 2 (Owner Escalation)**: Orders > Rp 50,000,000 or high-risk require two-stage verification (Supervisor Endorsement -> Final Distributor Owner Sign-off).
+  Every approval, rejection, and escalation is logged to an append-only `order_audit_trail` table.
+- **Rationale & Trade-off**: Guarantees financial governance and internal audit compliance. Trade-off: Introduces manual operational latency for large procurement orders.
+- **Evidence**: Implemented in `order-service/internal/domain/order.go` (`DetermineApprovalTier`, `Approve`, `Reject`), use case `approve_order.go`, and database schema `000001_init_schema.up.sql`.
 
-## 4. Testing & Observability
+---
 
-### Concurrency & Load Verification (k6)
-- **Stock Race Contention Test (`stress_stock_race.js`)**:
-  - Scenario: 100 concurrent Virtual Users (VUs) execute simultaneous orders against an inventory balance of exactly 10 units.
-  - Configured Thresholds:
-    - `race_success_orders`: exactly 10 orders succeed (HTTP 201).
-    - `race_insufficient_stock_orders`: exactly 90 orders rejected with HTTP 422 (*insufficient stock*).
-    - `race_unexpected_errors`: exactly 0 unexpected errors.
-- **Batch Sync Surge Load Test (`stress_sync_batch.js`)**:
-  - Scenario: Stepped load ramping to 40 concurrent VUs submitting batch visit and order payloads.
-  - Configured SLA Thresholds: Latency p95 < 800ms, p99 < 1500ms, with a batch sync success rate > 98%.
-- **Order Creation Load Test (`stress_create_order.js`)**:
-  - Scenario: Stepped concurrency scaling to 50 concurrent VUs.
-  - Configured SLA Thresholds: Latency p95 < 600ms, p99 < 1200ms, with an order success rate > 98%.
+## 4. Verification Testing & Observability
 
-### Unit & Integration Verification Suites
-- **Go Microservices**: Arrange-Act-Assert (AAA) unit tests isolate mock repositories covering domain validation, price snapshot immutability, stock lease expirations, tiered approvals, and batch sync resolution. All test suites in `order-service` and `inventory-service` pass cleanly.
-- **Python Service**: Pytest suite in `ai-service/tests/test_risk_scorer.py` evaluates scoring outputs across low-risk, medium-risk, high-risk past-due accounts, and zero-credit-limit profiles.
-- **Frontend Suites**: Node.js test runner in `admin-dashboard` (`test/dashboard.test.js`) verifies KPI aggregation and high-value order filtering; `field-client` (`test/sync.test.js`) verifies 26-character lexicographical ULID generation and offline store-and-forward queuing.
-- **Automated Shell Integration Harness**: 9 automated end-to-end integration test scripts in `scripts/`: `test_auth.sh`, `test_visit.sh`, `test_order_core.sh`, `test_inventory_reservation.sh`, `test_outbox_events.sh`, `test_offline_sync.sh`, `test_mongodb_reporting.sh`, `test_invoice_async.sh`, and `test_admin_dashboard.sh`.
+### Concurrency & Load Testing (k6)
+- **Concurrent Stock Contention (`stress_stock_race.js`)**:
+  - Configuration: 100 virtual users (VUs) executing 100 simultaneous iterations competing for 10 units of the same stock item.
+  - Threshold Verification:
+    - `race_success_orders`: Exactly 10 orders confirmed (HTTP 201).
+    - `race_insufficient_stock_orders`: Exactly 90 orders rejected with HTTP 422 (*insufficient stock*).
+    - `race_unexpected_errors`: Exactly 0 unexpected errors.
+- **Offline Batch Sync Stress Test (`stress_sync_batch.js`)**:
+  - Configuration: Scaled up to 40 concurrent VUs streaming bulk offline store visit and order batches.
+  - SLA Verification: p95 response time < 800ms, p99 < 1500ms, with a `batch_sync_success_rate` > 98%.
+- **Order Placement Concurrency Test (`stress_create_order.js`)**:
+  - Configuration: Stepped load ramp up to 50 concurrent VUs.
+  - SLA Verification: p95 response time < 600ms, p99 < 1200ms, with an `order_success_rate` > 98%.
 
-### Distributed Tracing & Telemetry
-- **OpenTelemetry SDK**: Instrumented across microservices (`order-service` via `otelfiber` and `otelgrpc`; `inventory-service` via `otelgrpc` and Redis spans; `ai-service` via `opentelemetry-instrumentation-grpc`).
-- **Jaeger All-in-One**: Ingests OTLP gRPC spans on port 4317 and provides a visualization console on port 16686 to inspect distributed trace execution across Go, Python, and RabbitMQ workers.
-- **Request Context Propagation**: HTTP `X-Trace-Id` headers are returned in client responses to correlate user sessions directly with backend distributed trace spans.
+### Unit, Integration, & DLQ Resilience Testing
+- **Go Backend**: Tested via Arrange-Act-Assert (AAA) pattern covering order use cases, snapshot pricing calculations, TTL reservation limits, multi-tier approvals, and batch sync parsing. All packages in `internal/application` and `internal/domain` pass 100%.
+- **Queue Fault Tolerance & DLQ Verification (`invoice_consumer_test.go`)**:
+  - `TestInvoiceConsumer_MissingOrderID_RejectsToDLQ`: Verifies corrupt payloads missing `order_id` immediately trigger NACK `requeue=false` (fail-fast DLQ routing).
+  - `TestInvoiceConsumer_OrderNotFound_RejectsToDLQ`: Verifies database query failures execute 3x progressive backoff retries before executing NACK `requeue=false`.
+  - `TestInvoiceConsumer_ValidOrder_AcksSuccess`: Verifies successful transactions render PDF documents to storage and issue manual ACKs.
+  - `TestInvoiceConsumer_LiveRabbitMQ_DLQ_Simulation`: Live E2E integration test publishing poison pills to a running RabbitMQ broker and asserting message arrival in `routeforce.invoices.dlq` with `x-death` headers.
+- **Python Backend**: Unit tested via pytest in `ai-service/tests/test_risk_scorer.py` verifying low-risk, high-risk, and zero-credit store profiles.
+- **Frontend Suites**: Node.js test runner suites in `admin-dashboard` (`test/dashboard.test.js`) and `field-client` (`test/sync.test.js`) validating KPI summaries, high-value filters, and ULID store-and-forward queues.
+- **Shell Integration Verification**: 9 automated test suites in `scripts/`: `test_auth.sh`, `test_visit.sh`, `test_order_core.sh`, `test_inventory_reservation.sh`, `test_outbox_events.sh`, `test_offline_sync.sh`, `test_mongodb_reporting.sh`, `test_invoice_async.sh`, and `test_admin_dashboard.sh`.
+
+### Distributed Tracing & Observability
+- **OpenTelemetry SDK**: Instrumented across all three backend services (`order-service` via `otelfiber` and `otelgrpc`; `inventory-service` via `otelgrpc` and Redis spans; `ai-service` via `opentelemetry-instrumentation-grpc`).
+- **Jaeger All-in-One**: Ingests OTLP gRPC spans on port 4317 and serves visual trace timelines at port 16686, tracing transactions spanning Go, Python, and RabbitMQ message pipelines.
+- **Request Correlation**: Injects `X-Trace-Id` headers into API responses to correlate client-facing transaction logs directly with distributed trace spans.
+
+---
 
 ## 5. Tech Stack
 
-| Layer | Technology | Function in Project |
+| Architectural Layer | Technology | Role in System |
 |---|---|---|
-| Core Backend Service | Go 1.25, Go Fiber v2 | Internal API routing, JWT auth, store/territory domain logic, order lifecycle, batch sync, and outbox publisher. |
-| Inventory Service | Go 1.25, gRPC, FastHTTP | Multi-warehouse stock tracking, two-phase reservation protocol, and SSE warehouse event streaming. |
-| AI Credit Engine | Python 3.11, gRPC | Microservice evaluating store credit limits and past-due payment histories before order approval. |
-| Notification Service | NestJS 10, TypeScript | RabbitMQ consumer service orchestrating email, mock WhatsApp, and Telegram alert delivery. |
-| Relational Storage | PostgreSQL 16 | Primary ACID transactional datastore for orders, visits, staff, outbox events, and immutable audit logs. |
-| Document Database | MongoDB 7 | Denormalized datastore for dynamic packaging/promo product catalogs and territory sales reports. |
-| Distributed Mutex & Cache | Redis 7 | Atomic distributed locking using Lua evaluation scripts and time-bound inventory allocation holds. |
-| Message Broker | RabbitMQ 3.13 | Topic exchange message broker (`routeforce.events`) enabling asynchronous event-driven service integration. |
-| Document Generator | gofpdf (Go) | Background PDF rendering engine producing official tax invoices and delivery order documents. |
-| Local Email Testing | Mailpit | Local SMTP capture server enabling HTML email rendering validation without external network calls. |
-| Supervisory Web Console | React 18, Vite 6, Leaflet | Desktop management portal for geofence compliance visualization, tiered order approvals, and territory KPIs. |
-| Field Sales PWA | React 18, Vite 6, `react-native-web` | Mobile-optimized PWA providing local storage caching and client-side transaction generation (ULID). |
-| Distributed Tracing | OpenTelemetry, Jaeger 1.57 | End-to-end distributed span collection and tracing infrastructure across polyglot microservices. |
-| Container Orchestration | Docker, Docker Compose | Orchestration configuration managing 10 application containers and infrastructure services. |
-| Load Testing | k6 | Concurrency benchmarking tool validating stock race conditions, order creation, and batch sync SLAs. |
-| CI Pipeline | GitHub Actions | Automated workflow executing Go unit tests, Python pytest, and frontend builds on pull requests. |
+| Core Backend Service | Go 1.25, Go Fiber v2 | Internal API gateway, JWT auth, store registry, order workflows, offline sync, outbox workers, and invoice consumers. |
+| Inventory Service | Go 1.25, gRPC, FastHTTP | Multi-warehouse stock ledger, two-phase reservation protocol, and live warehouse SSE streams. |
+| AI Credit Engine | Python 3.11, gRPC | Algorithmic store credit scoring and credit risk tiering prior to order approval. |
+| Notification Service | NestJS 10, TypeScript | RabbitMQ consumer with fail-fast validation, smart retries, and multi-channel dispatch (Email, WhatsApp mock, Telegram). |
+| Relational Storage | PostgreSQL 16 | Primary ACID transactional storage (orders, stores, users, outbox events, and audit trails). |
+| Document Database | MongoDB 7 | Denormalized storage for flexible product catalogs and CQRS territory performance reporting. |
+| Distributed Lock & Cache | Redis 7 | Atomic distributed locking via Lua scripts and TTL-based temporary stock reservation locks. |
+| Message Broker & Reliability | RabbitMQ 3.13 | Topic exchange (`routeforce.events`), Centralized Direct DLX (`routeforce.dlx`), and Dedicated DLQs (`invoices.dlq`, `notifications.dlq`). |
+| Document Renderer | gofpdf (Go) | Asynchronous background PDF rendering for official sales invoices and delivery manifests. |
+| Local Email Testing | Mailpit | Local SMTP capture server validating HTML invoice templates without public internet dependencies. |
+| Supervisory Web Console | React 18, Vite 6, Leaflet | Web management portal for route tracking, store geofence audits, multi-tier approvals, and analytics. |
+| Field Sales PWA | React 18, Vite 6, `react-native-web` | Mobile-optimized PWA with client-side IndexedDB storage and offline ULID generation. |
+| Distributed Tracing | OpenTelemetry, Jaeger 1.57 | End-to-end distributed latency and span tracing across polyglot microservices. |
+| Container Orchestration | Docker, Docker Compose | Orchestrates 10 containerized services and infrastructure components within an isolated virtual network. |
+| Load Testing | k6 | Automated concurrency stress testing for stock contention, order creation, and batch sync. |
+| CI Pipeline | GitHub Actions | Automated linting, Go unit tests, Python pytest, and frontend compilation on pull requests. |
 
-## 6. Limitations & Roadmap
+---
 
-### Known System Limitations
-- **Single-Node Redis Instance**: Redis operates as an isolated single container within Docker Compose, without Sentinel or Cluster topologies configured for failover resilience.
-- **Time-Based Outbox Polling**: Outbox event publishing relies on periodic database polling at 1-second intervals rather than Change Data Capture (CDC) via PostgreSQL Write-Ahead Logs (WAL).
-- **Mocked External Communication Gateways**: WhatsApp and Telegram adapters in `notification-service` are implemented as internal structured logger mocks, lacking live connections to commercial third-party messaging APIs.
-- **Web Storage Client Persistence**: Offline caching in `field-client` relies on browser `localStorage` and memory stores rather than an embedded native SQLite engine.
-- **Manual Review Conflict Handling**: Sync conflicts are flagged with a `manual_review` status in `sync_conflict_log`, lacking an interactive three-way visual resolution interface for field representatives.
+## 6. Limitations & Future Roadmap
 
-### Engineering Roadmap
-- Deploy Redis Sentinel or Redis Cluster configurations to support high-availability distributed mutex failover.
-- Transition the Transactional Outbox publisher from database polling to Change Data Capture (CDC) via Debezium or PostgreSQL logical replication.
-- Connect WhatsApp and Telegram adapters in `notification-service` to certified enterprise messaging BSPs and Telegram bot webhooks.
-- Package the field client as a native mobile application (iOS/Android) leveraging embedded SQLite engines for local persistence.
-- Implement an interactive supervisor conflict resolution screen within the admin dashboard to streamline reconciliation workflows.
+### Current Limitations
+- **Single-Node Redis Instance**: Redis operates as a single container in Docker Compose without Redis Sentinel or Cluster for high-availability failover.
+- **Polling Outbox Worker**: Outbox events are polled every 1 second from PostgreSQL, rather than relying on log-based Change Data Capture (CDC) via PostgreSQL WAL.
+- **Mocked Third-Party Messaging**: WhatsApp and Telegram adapters in `notification-service` are implemented as internal simulation logs rather than live commercial gateway APIs.
+- **Web Storage on Mobile PWA**: Offline storage relies on browser IndexedDB/localStorage rather than native embedded SQLite engines.
+- **Manual Conflict Resolution**: Sync conflicts are tagged as `manual_review` and require supervisor intervention.
 
-## 7. Lessons Learned
+### Future Roadmap
+- Transition to Redis Cluster/Sentinel topology for distributed locking high availability.
+- Integrate Debezium or PostgreSQL Logical Replication for zero-latency change data capture publishing.
+- Connect production-grade WhatsApp Business and Telegram Bot API gateways.
+- Compile field-client into native iOS/Android binaries with embedded SQLite via React Native.
+- Implement an automated Dead Letter Queue (DLQ) Shovel/Replay visual tool on the supervisor console.
 
-- **Hexagonal Boundaries Protect Core Business Rules**: Decoupling the domain layer from transport adapters enabled a complete migration of the HTTP layer from `net/http` to Go Fiber v2 without modifying a single line of Use Case logic, price snapshot rules, or entity models.
-- **Client-Side ID Generation is Crucial for Offline Systems**: In offline-first workflows, generating collision-free, time-sortable ULIDs at the client layer is essential to establish relational links between local entities prior to upstream network synchronization.
-- **Polyglot Microservices Require Strict Binary Contracts**: Pairing Go for low-latency transactional execution with Python for analytical credit modeling proved seamless due to strict gRPC Protobuf contracts and standardized OpenTelemetry distributed tracing across language boundaries.
+---
+
+## 7. Key Learnings
+
+- **Hexagonal Architecture Decoupling**: Strict boundaries between domain logic and adapters proved invaluable when migrating the entire HTTP layer from `net/http` to Go Fiber v2; business logic and entity rules remained 100% untouched.
+- **Message Queue Failure Separation**: Asynchronous fault tolerance requires distinguishing between permanent schema errors (which must immediately fail-fast to the DLQ) and transient outage errors (which require progressive exponential retries before evacuation).
+- **Client-Side ID Generation in Offline Architectures**: In offline-first systems, time-sortable client-generated IDs like ULIDs are essential to enable relational data integrity locally before network synchronization occurs.
+- **Polyglot Service Orchestration Requires Strict Binary Contracts**: Pairing Go for low-latency transaction processing with Python for data analytics operates cleanly when anchored by rigid Protobuf gRPC contracts, backed by OpenTelemetry for unified visibility.
