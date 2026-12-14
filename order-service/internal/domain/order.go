@@ -347,7 +347,7 @@ func (o *Order) DetermineApprovalTier(aiDecision string) {
 
 // Approve menjalankan aturan transisi state berjenjang (Two-Eye Principle).
 func (o *Order) Approve(approverRole StaffRole, approverName string, reason string) (action string, newState ApprovalLevel, isFullyConfirmed bool, err error) {
-	if o.Status != OrderStatusPending && o.CurrentApprovalLevel != ApprovalLevelPendingOwner {
+	if o.Status != OrderStatusPending {
 		return "", "", false, ErrOrderCannotBeModified
 	}
 
@@ -364,6 +364,9 @@ func (o *Order) Approve(approverRole StaffRole, approverName string, reason stri
 	// Supervisor approval
 	if approverRole == RoleSupervisor {
 		if o.ApprovalTier == ApprovalTier2Owner {
+			if o.CurrentApprovalLevel == ApprovalLevelPendingOwner {
+				return "", "", false, ErrOrderCannotBeModified
+			}
 			// Tier 1 selesai oleh Supervisor, dinaikkan ke Tier 2 (Owner)
 			o.CurrentApprovalLevel = ApprovalLevelPendingOwner
 			return "TIER1_ENDORSED", ApprovalLevelPendingOwner, false, nil

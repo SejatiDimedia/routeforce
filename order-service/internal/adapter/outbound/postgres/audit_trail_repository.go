@@ -19,6 +19,12 @@ func NewAuditTrailRepository(db *sql.DB) *AuditTrailRepository {
 
 // Save menyimpan satu entri log audit secara permanen (immutable).
 func (r *AuditTrailRepository) Save(ctx context.Context, entry *domain.AuditTrailEntry) error {
+	return insertAuditTrail(ctx, r.db, entry)
+}
+
+func insertAuditTrail(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, entry *domain.AuditTrailEntry) error {
 	query := `
 		INSERT INTO order_audit_trail (
 			order_id,
@@ -37,9 +43,11 @@ func (r *AuditTrailRepository) Save(ctx context.Context, entry *domain.AuditTrai
 
 	metadataJSON := []byte("{}")
 	if entry.Metadata != nil {
-		if b, err := json.Marshal(entry.Metadata); err == nil {
-			metadataJSON = b
+		b, err := json.Marshal(entry.Metadata)
+		if err != nil {
+			return fmt.Errorf("failed to marshal order audit metadata: %w", err)
 		}
+		metadataJSON = b
 	}
 
 	actorIDStr := ""
@@ -47,7 +55,7 @@ func (r *AuditTrailRepository) Save(ctx context.Context, entry *domain.AuditTrai
 		actorIDStr = *entry.ActorID
 	}
 
-	err := r.db.QueryRowContext(
+	err := db.QueryRowContext(
 		ctx,
 		query,
 		entry.OrderID,

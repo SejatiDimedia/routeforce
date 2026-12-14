@@ -20,13 +20,11 @@ type ApproveOrderInput struct {
 }
 
 type ApproveOrderUseCase struct {
-	orderRepo      domain.OrderRepository
-	productRepo    domain.ProductRepository
-	outboxRepo     domain.OutboxRepository
-	auditTrailRepo domain.AuditTrailRepository
+	orderRepo   domain.OrderApprovalRepository
+	productRepo domain.ProductRepository
 }
 
-func NewApproveOrderUseCase(orderRepo domain.OrderRepository) *ApproveOrderUseCase {
+func NewApproveOrderUseCase(orderRepo domain.OrderApprovalRepository) *ApproveOrderUseCase {
 	return &ApproveOrderUseCase{orderRepo: orderRepo}
 }
 
@@ -35,20 +33,10 @@ func (uc *ApproveOrderUseCase) WithProductRepo(productRepo domain.ProductReposit
 	return uc
 }
 
-func (uc *ApproveOrderUseCase) WithOutboxRepo(outboxRepo domain.OutboxRepository) *ApproveOrderUseCase {
-	uc.outboxRepo = outboxRepo
-	return uc
-}
-
-func (uc *ApproveOrderUseCase) WithAuditTrailRepo(auditTrailRepo domain.AuditTrailRepository) *ApproveOrderUseCase {
-	uc.auditTrailRepo = auditTrailRepo
-	return uc
-}
-
 func (uc *ApproveOrderUseCase) Execute(ctx context.Context, input ApproveOrderInput) (*OrderDetailOutput, error) {
 	order, err := uc.orderRepo.FindByID(ctx, input.OrderID)
 	if err != nil {
-		return nil, domain.ErrOrderNotFound
+		return nil, err
 	}
 
 	approverRole := input.ApproverRole
@@ -60,61 +48,49 @@ func (uc *ApproveOrderUseCase) Execute(ctx context.Context, input ApproveOrderIn
 		approverName = "Authorized Approver"
 	}
 
-	previousState := string(order.CurrentApprovalLevel)
+	previous := domain.OrderApprovalSnapshot{
+		Status: order.Status, Tier: order.ApprovalTier, Level: order.CurrentApprovalLevel, TotalAmount: order.TotalAmount,
+	}
+	previousState := string(previous.Level)
 	if previousState == "" {
-		previousState = string(order.Status)
+		previousState = string(previous.Status)
 	}
 
-	// Jalankan multi-tier state machine di domain
 	action, newState, isFullyConfirmed, err := order.Approve(approverRole, approverName, input.Reason)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := uc.orderRepo.Update(ctx, order); err != nil {
-		return nil, fmt.Errorf("failed to persist approved order: %w", err)
+	now := time.Now().UTC()
+	audit := &domain.AuditTrailEntry{
+		OrderID:       order.ID,
+		ActorID:       &input.ApproverID,
+		ActorName:     approverName,
+		ActorRole:     string(approverRole),
+		Action:        action,
+		PreviousState: previousState,
+		NewState:      string(newState),
+		Reason:        input.Reason,
+		CreatedAt:     now,
 	}
 
-	// Simpan ke riwayat audit trail (immutable)
-	if uc.auditTrailRepo != nil {
-		actorID := input.ApproverID
-		_ = uc.auditTrailRepo.Save(ctx, &domain.AuditTrailEntry{
-			OrderID:       order.ID,
-			ActorID:       &actorID,
-			ActorName:     approverName,
-			ActorRole:     string(approverRole),
-			Action:        action,
-			PreviousState: previousState,
-			NewState:      string(newState),
-			Reason:        input.Reason,
-			CreatedAt:     time.Now().UTC(),
+	var event *domain.OutboxEvent
+	if isFullyConfirmed {
+		payload, err := json.Marshal(map[string]any{
+			"order_id": order.ID, "store_id": order.StoreID, "sales_rep_id": order.SalesRepID,
+			"total_amount": order.TotalAmount, "status": string(order.Status), "confirmed_at": now,
 		})
+		if err != nil {
+			return nil, fmt.Errorf("marshal order confirmation: %w", err)
+		}
+		event, err = domain.NewOutboxEvent(uuid.NewString(), "order", order.ID, "order.confirmed", payload)
+		if err != nil {
+			return nil, fmt.Errorf("build order confirmation event: %w", err)
+		}
 	}
 
-	// Terbitkan outbox event 'order.confirmed' HANYA jika sudah disetujui penuh (Final Sign-off)
-	// Jika baru Tier-1 Supervisor yang menaikkan ke Owner, jangan terbitkan invoice dulu.
-	if isFullyConfirmed && uc.outboxRepo != nil {
-		eventPayload := map[string]interface{}{
-			"order_id":     order.ID,
-			"store_id":     order.StoreID,
-			"sales_rep_id": order.SalesRepID,
-			"total_amount": order.TotalAmount,
-			"status":       string(order.Status),
-			"confirmed_at": time.Now().UTC(),
-		}
-		payloadBytes, err := json.Marshal(eventPayload)
-		if err == nil {
-			outboxEvent, err := domain.NewOutboxEvent(
-				uuid.New().String(),
-				"order",
-				order.ID,
-				"order.confirmed",
-				payloadBytes,
-			)
-			if err == nil {
-				_ = uc.outboxRepo.Save(ctx, outboxEvent)
-			}
-		}
+	if err := uc.orderRepo.SaveApproval(ctx, order, previous, audit, event); err != nil {
+		return nil, fmt.Errorf("persist order approval: %w", err)
 	}
 
 	items := make([]OrderItemDetail, 0, len(order.Items))

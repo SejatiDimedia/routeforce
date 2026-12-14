@@ -211,9 +211,7 @@ func main() {
 	// Inbound Adapters
 	auditTrailRepo := postgresadapter.NewAuditTrailRepository(db)
 	approveOrderUseCase := application.NewApproveOrderUseCase(orderRepo).
-		WithProductRepo(productRepo).
-		WithOutboxRepo(outboxRepo).
-		WithAuditTrailRepo(auditTrailRepo)
+		WithProductRepo(productRepo)
 	rejectOrderUseCase := application.NewRejectOrderUseCase(orderRepo, auditTrailRepo).
 		WithInventory(inventoryClient).
 		WithOutboxRepo(outboxRepo)

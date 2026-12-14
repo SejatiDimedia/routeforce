@@ -209,35 +209,54 @@ func writeOrderWithOutbox(ctx context.Context, tx *sql.Tx, order *domain.Order, 
 	}
 
 	if event != nil {
-		queryOutbox := `
-			INSERT INTO outbox_event (
-				id,
-				aggregate_type,
-				aggregate_id,
-				event_type,
-				payload,
-				status,
-				retry_count,
-				created_at
-			) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		`
-		_, err = tx.ExecContext(
-			ctx,
-			queryOutbox,
-			event.ID,
-			event.AggregateType,
-			event.AggregateID,
-			event.EventType,
-			event.Payload,
-			string(event.Status),
-			event.RetryCount,
-			event.CreatedAt,
-		)
-		if err != nil {
-			return fmt.Errorf("failed to insert outbox_event record: %w", err)
-		}
+		return insertOutboxEvent(ctx, tx, event)
 	}
 
+	return nil
+}
+
+// SaveApproval applies the transition only if the approval inputs still match the snapshot.
+func (r *OrderRepository) SaveApproval(ctx context.Context, order *domain.Order, previous domain.OrderApprovalSnapshot, audit *domain.AuditTrailEntry, event *domain.OutboxEvent) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin approval transaction: %w", err)
+	}
+	defer tx.Rollback()
+
+	const query = `
+		UPDATE "order"
+		SET status = $1, current_approval_level = $2
+		WHERE id = $3
+		  AND status = $4
+		  AND COALESCE(approval_tier, '') = $5
+		  AND COALESCE(current_approval_level, '') = $6
+		  AND total_amount = $7
+	`
+	result, err := tx.ExecContext(ctx, query,
+		string(order.Status), string(order.CurrentApprovalLevel), order.ID,
+		string(previous.Status), string(previous.Tier), string(previous.Level), previous.TotalAmount,
+	)
+	if err != nil {
+		return fmt.Errorf("write approval state: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check approval update: %w", err)
+	}
+	if affected == 0 {
+		return domain.ErrOrderCannotBeModified
+	}
+	if err := insertAuditTrail(ctx, tx, audit); err != nil {
+		return err
+	}
+	if event != nil {
+		if err := insertOutboxEvent(ctx, tx, event); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit approval transaction: %w", err)
+	}
 	return nil
 }
 

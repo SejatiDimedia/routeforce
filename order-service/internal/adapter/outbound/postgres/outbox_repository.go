@@ -18,12 +18,18 @@ func NewOutboxPostgresRepository(db *sql.DB) *OutboxPostgresRepository {
 }
 
 func (r *OutboxPostgresRepository) Save(ctx context.Context, event *domain.OutboxEvent) error {
+	return insertOutboxEvent(ctx, r.db, event)
+}
+
+func insertOutboxEvent(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, event *domain.OutboxEvent) error {
 	query := `
 		INSERT INTO outbox_event (
 			id, aggregate_type, aggregate_id, event_type, payload, status, retry_count, created_at, sent_at
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 	`
-	_, err := r.db.ExecContext(
+	_, err := db.ExecContext(
 		ctx,
 		query,
 		event.ID,

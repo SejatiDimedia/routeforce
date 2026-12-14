@@ -26,6 +26,19 @@ type OrderRepository interface {
 	Update(ctx context.Context, order *Order) error
 }
 
+type OrderApprovalSnapshot struct {
+	Status      OrderStatus
+	Tier        ApprovalTier
+	Level       ApprovalLevel
+	TotalAmount float64
+}
+
+// OrderApprovalRepository commits one approval transition together with its audit entry and optional event.
+type OrderApprovalRepository interface {
+	FindByID(ctx context.Context, id string) (*Order, error)
+	SaveApproval(ctx context.Context, order *Order, previous OrderApprovalSnapshot, audit *AuditTrailEntry, event *OutboxEvent) error
+}
+
 // AuditTrailRepository mendefinisikan port outbound untuk riwayat audit trail immutable.
 type AuditTrailRepository interface {
 	Save(ctx context.Context, entry *AuditTrailEntry) error
