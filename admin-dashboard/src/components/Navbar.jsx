@@ -103,18 +103,6 @@ export default function Navbar({
 
       {/* Right: Controls & Account */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-        {/* Connection status indicator */}
-        <span
-          title="Server connected"
-          style={{
-            width: '7px',
-            height: '7px',
-            borderRadius: '50%',
-            backgroundColor: '#10b981',
-            display: 'inline-block',
-          }}
-        />
-
         {/* Reporting Period */}
         <select
           value={period}

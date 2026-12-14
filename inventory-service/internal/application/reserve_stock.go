@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -57,15 +58,36 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 		ttlSeconds = 900 // Default 15 minutes TTL
 	}
 
-	// Sort product IDs to prevent deadlocks when locking multiple resources
-	sortedItems := make([]StockItemInput, len(input.Items))
-	copy(sortedItems, input.Items)
-	sort.Slice(sortedItems, func(i, j int) bool {
-		return sortedItems[i].ProductID < sortedItems[j].ProductID
-	})
+	// Aggregate demand before locking so each stock row is locked and checked once.
+	qtyByProduct := make(map[string]float64, len(input.Items))
+	productIDs := make([]string, 0, len(input.Items))
+	for _, item := range input.Items {
+		if strings.TrimSpace(item.ProductID) == "" {
+			return &ReserveStockOutput{Success: false, Reason: "product_id_empty"}, errors.New("product ID cannot be empty")
+		}
+		if item.Qty <= 0 || math.IsNaN(item.Qty) || math.IsInf(item.Qty, 0) {
+			return &ReserveStockOutput{Success: false, Reason: "invalid_quantity"}, domain.ErrInvalidReservationQty
+		}
+
+		productID := item.ProductID
+		if id, err := uuid.Parse(productID); err == nil {
+			productID = id.String()
+		}
+		qty, exists := qtyByProduct[productID]
+		if !exists {
+			productIDs = append(productIDs, productID)
+		}
+		qty += item.Qty
+		if math.IsInf(qty, 0) {
+			return &ReserveStockOutput{Success: false, Reason: "invalid_quantity"}, domain.ErrInvalidReservationQty
+		}
+		qtyByProduct[productID] = qty
+	}
+	// Keep lock ordering stable across orders containing different SKUs.
+	sort.Strings(productIDs)
 
 	// Acquire distributed locks for each product in the warehouse
-	unlocks := make([]func(), 0, len(sortedItems))
+	unlocks := make([]func(), 0, len(productIDs))
 	defer func() {
 		for _, unlock := range unlocks {
 			unlock()
@@ -73,15 +95,8 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 	}()
 
 	lockTTL := 10 * time.Second
-	for _, item := range sortedItems {
-		if strings.TrimSpace(item.ProductID) == "" {
-			return &ReserveStockOutput{Success: false, Reason: "product_id_empty"}, errors.New("product ID cannot be empty")
-		}
-		if item.Qty <= 0 {
-			return &ReserveStockOutput{Success: false, Reason: "invalid_quantity"}, domain.ErrInvalidReservationQty
-		}
-
-		lockKey := fmt.Sprintf("lock:stock:%s:%s", input.WarehouseID, item.ProductID)
+	for _, productID := range productIDs {
+		lockKey := fmt.Sprintf("lock:stock:%s:%s", input.WarehouseID, productID)
 		unlock, err := uc.lockManager.AcquireLock(ctx, lockKey, lockTTL)
 		if err != nil {
 			return &ReserveStockOutput{Success: false, Reason: "lock_failed"}, fmt.Errorf("%w: %v", domain.ErrLockAcquisitionFailed, err)
@@ -94,10 +109,11 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 		stock *domain.WarehouseStock
 		qty   float64
 	}
-	checks := make([]stockCheck, 0, len(sortedItems))
+	checks := make([]stockCheck, 0, len(productIDs))
 
-	for _, item := range sortedItems {
-		stock, err := uc.stockRepo.GetStock(ctx, input.WarehouseID, item.ProductID)
+	for _, productID := range productIDs {
+		qty := qtyByProduct[productID]
+		stock, err := uc.stockRepo.GetStock(ctx, input.WarehouseID, productID)
 		if err != nil {
 			return &ReserveStockOutput{Success: false, Reason: "stock_not_found"}, domain.ErrStockNotFound
 		}
@@ -107,14 +123,14 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 			return &ReserveStockOutput{Success: false, Reason: "database_error"}, err
 		}
 
-		if !stock.CanReserve(item.Qty, activeReserved) {
+		if !stock.CanReserve(qty, activeReserved) {
 			return &ReserveStockOutput{
 				Success: false,
-				Reason:  fmt.Sprintf("insufficient_stock for product %s (requested: %.2f, available: %.2f)", item.ProductID, item.Qty, stock.AvailableStock(activeReserved)),
+				Reason:  fmt.Sprintf("insufficient_stock for product %s (requested: %.2f, available: %.2f)", productID, qty, stock.AvailableStock(activeReserved)),
 			}, domain.ErrInsufficientStock
 		}
 
-		checks = append(checks, stockCheck{stock: stock, qty: item.Qty})
+		checks = append(checks, stockCheck{stock: stock, qty: qty})
 	}
 
 	// 2. All items can be reserved -> persist reservations with TTL

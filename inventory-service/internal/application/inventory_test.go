@@ -3,6 +3,8 @@ package application_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -282,6 +284,94 @@ func TestReserveStock_InsufficientStock(t *testing.T) {
 	reservations, _ := repo.FindReservationsByOrderID(context.Background(), input.OrderID)
 	if len(reservations) != 0 {
 		t.Fatalf("expected 0 reservations stored, got %d", len(reservations))
+	}
+}
+
+type recordStockLocks struct {
+	acquired []string
+	released []string
+}
+
+func (m *recordStockLocks) AcquireLock(_ context.Context, key string, _ time.Duration) (func(), error) {
+	if slices.Contains(m.acquired, key) && !slices.Contains(m.released, key) {
+		return nil, domain.ErrLockAcquisitionFailed
+	}
+	m.acquired = append(m.acquired, key)
+	return func() { m.released = append(m.released, key) }, nil
+}
+
+func TestReserveStock_DuplicateProducts(t *testing.T) {
+	const productID = "d0eebc99-9c0b-4ef8-bb6d-6bb9bd380a44"
+	const orderID = "01HZY3K9P2XR8YW3N5G9E7U6Q1"
+	expectedLocks := []string{"lock:stock:wh-1:" + productID, "lock:stock:wh-1:prod-beras"}
+
+	for _, tt := range []struct {
+		name      string
+		secondQty float64
+		uppercase bool
+		wantError error
+	}{
+		{name: "reserve the combined quantity once", secondQty: 40},
+		{name: "combine alternate UUID casing", secondQty: 40, uppercase: true},
+		{name: "reject when combined quantity exceeds stock", secondQty: 41, wantError: domain.ErrInsufficientStock},
+		{name: "reject invalid lines before acquiring locks", secondQty: -1, wantError: domain.ErrInvalidReservationQty},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo, _ := setupInventory()
+			stock, err := domain.NewWarehouseStock("stock-duplicate-test", "wh-1", productID, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo.stocks["wh-1:"+productID] = stock
+			secondProductID := productID
+			if tt.uppercase {
+				secondProductID = strings.ToUpper(productID)
+			}
+
+			locks := &recordStockLocks{}
+			out, err := application.NewReserveStockUseCase(repo, locks).Execute(ctx, application.ReserveStockInput{
+				OrderID:     orderID,
+				WarehouseID: "wh-1",
+				Items: []application.StockItemInput{
+					{ProductID: "prod-beras", Qty: 5},
+					{ProductID: productID, Qty: 60},
+					{ProductID: secondProductID, Qty: tt.secondQty},
+				},
+			})
+			if !errors.Is(err, tt.wantError) || out.Success != (tt.wantError == nil) {
+				t.Fatalf("got output %+v and error %v, want error %v", out, err, tt.wantError)
+			}
+
+			wantLocks := expectedLocks
+			if tt.wantError == domain.ErrInvalidReservationQty {
+				wantLocks = nil
+			}
+			if !slices.Equal(locks.acquired, wantLocks) || !slices.Equal(locks.released, wantLocks) {
+				t.Fatalf("got acquired %v and released %v, want %v for both", locks.acquired, locks.released, wantLocks)
+			}
+
+			reservations, err := repo.FindReservationsByOrderID(ctx, orderID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantError != nil {
+				if len(reservations) != 0 {
+					t.Fatalf("expected no reservations after rejection, got %d", len(reservations))
+				}
+				return
+			}
+			if len(reservations) != 2 {
+				t.Fatalf("expected one reservation per SKU, got %d", len(reservations))
+			}
+			quantities := make(map[string]float64, len(reservations))
+			for _, reservation := range reservations {
+				quantities[reservation.WarehouseStockID] = reservation.QtyReserved
+			}
+			if quantities[stock.ID] != 100 || quantities["stock-2"] != 5 {
+				t.Fatalf("unexpected reserved quantities %v", quantities)
+			}
+		})
 	}
 }
 
