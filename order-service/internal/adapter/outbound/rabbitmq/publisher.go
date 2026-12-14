@@ -3,176 +3,172 @@ package rabbitmq
 import (
 	"context"
 	"fmt"
-	"log"
+	"net"
 	"sync"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+
+	"routeforce/order-service/internal/domain"
 )
+
+const publishTimeout = 5 * time.Second
 
 type RabbitMQPublisher struct {
 	url      string
-	conn     *amqp.Connection
-	ch       *amqp.Channel
-	mu       sync.Mutex
 	exchange string
+
+	mu      sync.Mutex
+	socket  net.Conn
+	conn    *amqp.Connection
+	ch      *amqp.Channel
+	returns <-chan amqp.Return
+	closed  bool
 }
 
-func NewRabbitMQPublisher(url, exchange string) (*RabbitMQPublisher, error) {
+func NewRabbitMQPublisher(url, exchange string) *RabbitMQPublisher {
 	if exchange == "" {
 		exchange = "routeforce.events"
 	}
-
-	p := &RabbitMQPublisher{
-		url:      url,
-		exchange: exchange,
-	}
-
-	if err := p.connect(); err != nil {
-		return nil, err
-	}
-
-	return p, nil
+	return &RabbitMQPublisher{url: url, exchange: exchange}
 }
 
-// connect menginisialisasi koneksi AMQP dan mendeklarasikan Exchange
-// Tugas Anda:
-//  1. Dial koneksi ke RabbitMQ: conn, err := amqp.Dial(p.url)
-//  2. Buka Channel virtual: ch, err := conn.Channel()
-//  3. Deklarasikan Exchange tipe "topic" yang durable:
-//     ch.ExchangeDeclare(p.exchange, "topic", true, false, false, false, nil)
-//  4. Simpan ke struct: p.conn = conn, p.ch = ch
-func (p *RabbitMQPublisher) connect() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	conn, err := amqp.Dial(p.url)
+// connect is called with mu held and adds confirm mode to every new channel.
+func (p *RabbitMQPublisher) connect(ctx context.Context) error {
+	p.disconnect()
+	var socket net.Conn
+	deadline, _ := ctx.Deadline()
+	conn, err := amqp.DialConfig(p.url, amqp.Config{
+		Dial: func(network, addr string) (net.Conn, error) {
+			var dialer net.Dialer
+			raw, err := dialer.DialContext(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			if err := raw.SetDeadline(deadline); err != nil {
+				_ = raw.Close()
+				return nil, err
+			}
+			socket = raw
+			return socket, nil
+		},
+	})
 	if err != nil {
-		return fmt.Errorf("failed to connect to rabbitmq at %s: %w", p.url, err)
+		if socket != nil {
+			_ = socket.Close()
+		}
+		return fmt.Errorf("dial RabbitMQ: %w", err)
 	}
-
+	p.socket, p.conn = socket, conn
+	if err := socket.SetDeadline(deadline); err != nil {
+		p.disconnect()
+		return fmt.Errorf("set RabbitMQ setup deadline: %w", err)
+	}
 	ch, err := conn.Channel()
 	if err != nil {
-		_ = conn.Close()
-		return fmt.Errorf("failed to open rabbitMQ channel: %w", err)
+		p.disconnect()
+		return fmt.Errorf("open RabbitMQ channel: %w", err)
 	}
-
-	err = ch.ExchangeDeclare(
-		p.exchange,
-		"topic",
-		true,
-		false,
-		false,
-		false,
-		nil,
-	)
-
-	if err != nil {
-		_ = ch.Close()
-		_ = conn.Close()
-		return fmt.Errorf("failed to declare exchange %s : %w", p.exchange, err)
+	if err := ch.ExchangeDeclare(p.exchange, "topic", true, false, false, false, nil); err != nil {
+		p.disconnect()
+		return fmt.Errorf("declare RabbitMQ exchange %s: %w", p.exchange, err)
 	}
-
-	p.conn = conn
+	if err := ch.Confirm(false); err != nil {
+		p.disconnect()
+		return fmt.Errorf("enable RabbitMQ publisher confirms: %w", err)
+	}
 	p.ch = ch
-
+	p.returns = ch.NotifyReturn(make(chan amqp.Return, 1))
+	if err := socket.SetDeadline(time.Time{}); err != nil {
+		p.disconnect()
+		return fmt.Errorf("clear RabbitMQ setup deadline: %w", err)
+	}
 	return nil
 }
 
-func (p *RabbitMQPublisher) ensureChannel() (*amqp.Channel, error) {
+func (p *RabbitMQPublisher) Publish(ctx context.Context, exchange, routingKey, messageID string, payload []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.conn == nil || p.conn.IsClosed() || p.ch == nil || p.ch.IsClosed() {
-		log.Println("[RabbitMQPublisher] Connection or channel closed, reconnecting...")
-		conn, err := amqp.Dial(p.url)
-		if err != nil {
-			return nil, fmt.Errorf("reconnect dial failed: %w", err)
-		}
-		ch, err := conn.Channel()
-		if err != nil {
-			_ = conn.Close()
-			return nil, fmt.Errorf("reconnect channel failed: %w", err)
-		}
-		err = ch.ExchangeDeclare(
-			p.exchange,
-			"topic",
-			true,
-			false,
-			false,
-			false,
-			nil,
-		)
-		if err != nil {
-			_ = ch.Close()
-			_ = conn.Close()
-			return nil, fmt.Errorf("reconnect exchange declare failed: %w", err)
-		}
-		p.conn = conn
-		p.ch = ch
+	if p.closed {
+		return amqp.ErrClosed
 	}
-
-	return p.ch, nil
-}
-
-// Publish mengirim pesan event ke Exchange dengan Routing Key tertentu
-// Tugas Anda:
-// 1. Dapatkan channel yang sehat: ch, err := p.ensureChannel()
-// 2. Siapkan struct amqp.Publishing:
-//   - ContentType: "application/json"
-//   - DeliveryMode: amqp.Persistent (agar pesan tidak hilang jika broker restart)
-//   - Timestamp: time.Now().UTC()
-//   - Body: payload
-//
-// 3. Panggil ch.PublishWithContext(ctx, exchange, routingKey, false, false, msg)
-func (p *RabbitMQPublisher) Publish(ctx context.Context, exchange, routingKey string, payload []byte) error {
-	ch, err := p.ensureChannel()
-	if err != nil {
-		return fmt.Errorf("failed to obtain rabbitmq channel: %w", err)
-
+	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-
+	if p.ch == nil || p.ch.IsClosed() || p.conn.IsClosed() {
+		if err := p.connect(ctx); err != nil {
+			return err
+		}
+	}
 	if exchange == "" {
 		exchange = p.exchange
 	}
 
-	msg := amqp.Publishing{
+	deadline, _ := ctx.Deadline()
+	if err := p.socket.SetWriteDeadline(deadline); err != nil {
+		p.disconnect()
+		return fmt.Errorf("set RabbitMQ write deadline: %w", err)
+	}
+	confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, exchange, routingKey, true, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
+		MessageId:    messageID,
 		Timestamp:    time.Now().UTC(),
 		Body:         payload,
-	}
-
-	err = ch.PublishWithContext(
-		ctx,
-		exchange,
-		routingKey,
-		false,
-		false,
-		msg,
-	)
-
+	})
 	if err != nil {
-		return fmt.Errorf("failed to publish message to exchange %s (routingKey: %s): %w", exchange, routingKey, err)
+		p.disconnect()
+		return fmt.Errorf("publish RabbitMQ message: %w", err)
+	}
+	if confirmation == nil {
+		p.disconnect()
+		return fmt.Errorf("RabbitMQ publisher confirm was not enabled")
+	}
+	ack, err := confirmation.WaitContext(ctx)
+	if err != nil {
+		p.disconnect()
+		return fmt.Errorf("wait for RabbitMQ publisher confirm: %w", err)
+	}
+	if !ack {
+		p.disconnect()
+		return fmt.Errorf("RabbitMQ did not acknowledge publish to %s with routing key %s", exchange, routingKey)
+	}
+	returns := p.returns
+	if err := p.socket.SetWriteDeadline(time.Time{}); err != nil {
+		p.disconnect()
 	}
 
+	// For a mandatory publish, RabbitMQ sends basic.return before basic.ack.
+	// The mutex keeps one message in flight so a buffered return belongs to this publish.
+	select {
+	case returned, ok := <-returns:
+		if ok {
+			return fmt.Errorf("%w: exchange %s, routing key %s, %s", domain.ErrEventUnroutable, returned.Exchange, returned.RoutingKey, returned.ReplyText)
+		}
+	default:
+	}
 	return nil
+}
+
+func (p *RabbitMQPublisher) disconnect() {
+	if p.socket != nil {
+		_ = p.socket.Close()
+	}
+	p.socket, p.conn, p.ch, p.returns = nil, nil, nil, nil
 }
 
 func (p *RabbitMQPublisher) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	var firstErr error
-	if p.ch != nil && !p.ch.IsClosed() {
-		if err := p.ch.Close(); err != nil {
-			firstErr = err
-		}
+	p.closed = true
+	if p.conn == nil || p.conn.IsClosed() {
+		p.disconnect()
+		return nil
 	}
-	if p.conn != nil && !p.conn.IsClosed() {
-		if err := p.conn.Close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	return firstErr
+	defer p.disconnect()
+	return p.conn.CloseDeadline(time.Now().Add(time.Second))
 }

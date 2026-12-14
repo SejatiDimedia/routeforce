@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -44,15 +45,19 @@ func (p *OutboxPublisher) PublishPendingEvents(ctx context.Context, batchSize in
 
 	publishedCount := 0
 	for _, event := range events {
-		// routingKey is the event_type, e.g. "order.created"
-		routingKey := event.EventType
-		err := p.publisher.Publish(ctx, p.exchange, routingKey, event.Payload)
+		err := p.publisher.Publish(ctx, p.exchange, event.EventType, event.ID, event.Payload)
 		if err != nil {
+			if ctx.Err() != nil {
+				return publishedCount, ctx.Err()
+			}
 			log.Printf("[OutboxPublisher] Failed to publish event %s (type: %s): %v", event.ID, event.EventType, err)
-			event.IncrementRetry()
-			if event.RetryCount >= 5 {
-				log.Printf("[OutboxPublisher] Event %s exceeded max retries, marking failed", event.ID)
-				_ = p.outboxRepo.MarkFailed(ctx, event.ID)
+			if recordErr := p.outboxRepo.RecordPublishFailure(ctx, event.ID); recordErr != nil {
+				return publishedCount, fmt.Errorf("record publish failure for %s: %w", event.ID, recordErr)
+			}
+			// Keep unrelated events moving when a routing key has no bound queue.
+			// On a connection failure, retry on the next poll rather than dialing for every event.
+			if !errors.Is(err, domain.ErrEventUnroutable) {
+				break
 			}
 			continue
 		}

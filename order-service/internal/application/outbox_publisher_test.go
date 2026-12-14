@@ -13,17 +13,15 @@ import (
 
 // MockOutboxRepository for unit testing
 type mockOutboxRepository struct {
-	events       map[string]*domain.OutboxEvent
-	sentCalls    map[string]time.Time
-	failedCalls  map[string]bool
-	saveFunc     func(ctx context.Context, event *domain.OutboxEvent) error
+	events    map[string]*domain.OutboxEvent
+	sentCalls map[string]time.Time
+	saveFunc  func(ctx context.Context, event *domain.OutboxEvent) error
 }
 
 func newMockOutboxRepository() *mockOutboxRepository {
 	return &mockOutboxRepository{
-		events:      make(map[string]*domain.OutboxEvent),
-		sentCalls:   make(map[string]time.Time),
-		failedCalls: make(map[string]bool),
+		events:    make(map[string]*domain.OutboxEvent),
+		sentCalls: make(map[string]time.Time),
 	}
 }
 
@@ -57,10 +55,12 @@ func (m *mockOutboxRepository) MarkSent(ctx context.Context, id string, sentAt t
 }
 
 func (m *mockOutboxRepository) MarkFailed(ctx context.Context, id string) error {
-	m.failedCalls[id] = true
-	if e, ok := m.events[id]; ok {
-		e.MarkFailed()
-	}
+	m.events[id].MarkFailed()
+	return nil
+}
+
+func (m *mockOutboxRepository) RecordPublishFailure(ctx context.Context, id string) error {
+	m.events[id].IncrementRetry()
 	return nil
 }
 
@@ -74,9 +74,10 @@ type publishedCall struct {
 	Exchange   string
 	RoutingKey string
 	Payload    []byte
+	MessageID  string
 }
 
-func (m *mockEventPublisher) Publish(ctx context.Context, exchange, routingKey string, payload []byte) error {
+func (m *mockEventPublisher) Publish(ctx context.Context, exchange, routingKey, messageID string, payload []byte) error {
 	if m.publishErr != nil {
 		return m.publishErr
 	}
@@ -84,6 +85,7 @@ func (m *mockEventPublisher) Publish(ctx context.Context, exchange, routingKey s
 		Exchange:   exchange,
 		RoutingKey: routingKey,
 		Payload:    payload,
+		MessageID:  messageID,
 	})
 	return nil
 }
@@ -161,36 +163,28 @@ func TestOutboxPublisher_PublishPendingEvents_BrokerFailure(t *testing.T) {
 	}
 }
 
-// AAA Test 3: Edge Case - Max retries exceeded marks event failed
-func TestOutboxPublisher_PublishPendingEvents_MaxRetriesExceeded(t *testing.T) {
-	// Arrange
+func TestOutboxPublisher_RetriesAfterBrokerRecovery(t *testing.T) {
 	ctx := context.Background()
 	repo := newMockOutboxRepository()
-	publisher := &mockEventPublisher{
-		publishErr: errors.New("persistent network error"),
-	}
+	publisher := &mockEventPublisher{publishErr: errors.New("connection closed by broker")}
+	event, _ := domain.NewOutboxEvent("evt-1", "order", "ord-1", "order.created", []byte(`{"order_id":"ord-1"}`))
+	repo.events[event.ID] = event
+	worker := application.NewOutboxPublisher(repo, publisher, "routeforce.events")
 
-	evt1, _ := domain.NewOutboxEvent("evt-1", "order", "ord-1", "order.created", []byte(`{"order_id":"ord-1"}`))
-	evt1.RetryCount = 4 // 1 more failure will reach 5
-	repo.events["evt-1"] = evt1
-
-	outboxWorker := application.NewOutboxPublisher(repo, publisher, "routeforce.events")
-
-	// Act
-	count, err := outboxWorker.PublishPendingEvents(ctx, 10)
-
-	// Assert
-	if err != nil {
-		t.Fatalf("expected no fatal error, got %v", err)
+	for attempt := 1; attempt <= 6; attempt++ {
+		count, err := worker.PublishPendingEvents(ctx, 10)
+		if err != nil || count != 0 || event.Status != domain.OutboxStatusPending || event.RetryCount != attempt {
+			t.Fatalf("attempt %d should leave the event pending, got count=%d event=%+v err=%v", attempt, count, event, err)
+		}
 	}
-	if count != 0 {
-		t.Errorf("expected 0 published, got %d", count)
+	publisher.publishErr = nil
+
+	count, err := worker.PublishPendingEvents(ctx, 10)
+	if err != nil || count != 1 || event.Status != domain.OutboxStatusSent {
+		t.Fatalf("expected event sent after broker recovery, got count=%d event=%+v err=%v", count, event, err)
 	}
-	if !repo.failedCalls["evt-1"] {
-		t.Errorf("expected MarkFailed to be called for evt-1")
-	}
-	if evt1.Status != domain.OutboxStatusFailed {
-		t.Errorf("expected status 'failed', got %s", evt1.Status)
+	if len(publisher.publishedEvents) != 1 || publisher.publishedEvents[0].MessageID != event.ID {
+		t.Fatalf("expected stable outbox message ID, got %+v", publisher.publishedEvents)
 	}
 }
 

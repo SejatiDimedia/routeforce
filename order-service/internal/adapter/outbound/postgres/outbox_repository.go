@@ -57,7 +57,7 @@ func (r *OutboxPostgresRepository) FindPendingEvents(ctx context.Context, limit 
 		SELECT id, aggregate_type, aggregate_id, event_type, payload, status, retry_count, created_at, sent_at
 		FROM outbox_event
 		WHERE status = 'pending'
-		ORDER BY created_at ASC
+		ORDER BY retry_count ASC, created_at ASC, id ASC
 		LIMIT $1
 	`
 
@@ -125,8 +125,8 @@ func (r *OutboxPostgresRepository) FindPendingEvents(ctx context.Context, limit 
 func (r *OutboxPostgresRepository) MarkSent(ctx context.Context, id string, sentAt time.Time) error {
 	query := `
 		UPDATE outbox_event
-		SET status = 'sent', sent_at = $2
-		WHERE id = $1
+		SET status = 'sent', sent_at = COALESCE(sent_at, $2)
+		WHERE id = $1 AND status IN ('pending', 'sent')
 	`
 	res, err := r.db.ExecContext(ctx, query, id, sentAt.UTC())
 	if err != nil {
@@ -139,6 +139,14 @@ func (r *OutboxPostgresRepository) MarkSent(ctx context.Context, id string, sent
 	}
 	if rows == 0 {
 		return domain.ErrOutboxEventNotFound
+	}
+	return nil
+}
+
+func (r *OutboxPostgresRepository) RecordPublishFailure(ctx context.Context, id string) error {
+	const query = `UPDATE outbox_event SET retry_count = retry_count + 1 WHERE id = $1 AND status = 'pending'`
+	if _, err := r.db.ExecContext(ctx, query, id); err != nil {
+		return fmt.Errorf("failed to record outbox attempt: %w", err)
 	}
 	return nil
 }

@@ -163,31 +163,27 @@ func main() {
 	rabbitURL := getEnv("RABBITMQ_URL", "amqp://guest:guest@localhost:5672/")
 
 	workerCtx, workerCancel := context.WithCancel(context.Background())
-	defer workerCancel()
+	publisher := rabbitmqadapter.NewRabbitMQPublisher(rabbitURL, "routeforce.events")
+	defer func() {
+		workerCancel()
+		_ = publisher.Close()
+	}()
 
-	publisher, err := rabbitmqadapter.NewRabbitMQPublisher(rabbitURL, "routeforce.events")
-	if err != nil {
-		log.Printf("[OrderService] Warning: failed to connect to RabbitMQ at %s: %v (outbox publisher worker disabled until broker is available)", rabbitURL, err)
-	} else {
-		defer publisher.Close()
-		outboxPublisher := application.NewOutboxPublisher(outboxRepo, publisher, "routeforce.events")
-		go outboxPublisher.Start(workerCtx, 1*time.Second)
-		invoiceConsumer := rabbitmqinbound.NewInvoiceConsumer(
-			rabbitURL,
-			"routeforce.events",
-			"routeforce.invoice.generation",
-			"storage/invoices",
-			orderRepo,
-			storeRepo,
-			staffRepo,
-			productRepo,
-			invoiceRepo,
-		)
-		go invoiceConsumer.Start(workerCtx)
+	outboxPublisher := application.NewOutboxPublisher(outboxRepo, publisher, "routeforce.events")
+	go outboxPublisher.Start(workerCtx, time.Second)
 
-		log.Printf("[OrderService] Outbox Publisher connected to RabbitMQ at %s", rabbitURL)
-
-	}
+	invoiceConsumer := rabbitmqinbound.NewInvoiceConsumer(
+		rabbitURL,
+		"routeforce.events",
+		"routeforce.invoice.generation",
+		"storage/invoices",
+		orderRepo,
+		storeRepo,
+		staffRepo,
+		productRepo,
+		invoiceRepo,
+	)
+	go invoiceConsumer.Start(workerCtx)
 
 	loginUseCase := application.NewLoginUseCase(staffRepo, tokenService, 24*time.Hour)
 	assignStoreUseCase := application.NewAssignStoreUseCase(storeRepo, staffRepo)

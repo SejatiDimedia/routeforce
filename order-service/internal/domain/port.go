@@ -139,12 +139,13 @@ type OutboxRepository interface {
 	Save(ctx context.Context, event *OutboxEvent) error
 	FindPendingEvents(ctx context.Context, limit int) ([]*OutboxEvent, error)
 	MarkSent(ctx context.Context, id string, sentAt time.Time) error
+	RecordPublishFailure(ctx context.Context, id string) error
 	MarkFailed(ctx context.Context, id string) error
 }
 
-// EventPublisher defines the outbound port for publishing events to a message broker (RabbitMQ).
+// EventPublisher returns nil only after the broker acknowledges a routed message.
 type EventPublisher interface {
-	Publish(ctx context.Context, exchange, routingKey string, payload []byte) error
+	Publish(ctx context.Context, exchange, routingKey, messageID string, payload []byte) error
 }
 
 // ConflictRepository defines the outbound port for persisting and querying sync conflicts.

@@ -7,11 +7,12 @@ import (
 )
 
 var (
-	ErrEmptyAggregateType = errors.New("aggregate_type cannot be empty")
-	ErrEmptyAggregateID   = errors.New("aggregate_id cannot be empty")
-	ErrEmptyEventType     = errors.New("event_type cannot be empty")
-	ErrEmptyPayload       = errors.New("payload cannot be empty")
+	ErrEmptyAggregateType  = errors.New("aggregate_type cannot be empty")
+	ErrEmptyAggregateID    = errors.New("aggregate_id cannot be empty")
+	ErrEmptyEventType      = errors.New("event_type cannot be empty")
+	ErrEmptyPayload        = errors.New("payload cannot be empty")
 	ErrOutboxEventNotFound = errors.New("outbox event not found")
+	ErrEventUnroutable     = errors.New("event has no RabbitMQ route")
 )
 
 type OutboxStatus string
