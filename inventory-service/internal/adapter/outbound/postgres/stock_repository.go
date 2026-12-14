@@ -139,10 +139,18 @@ func (r *StockPostgresRepository) FindReservationsByOrderID(ctx context.Context,
 }
 
 func (r *StockPostgresRepository) UpdateReservationStatus(ctx context.Context, id string, status domain.ReservationStatus) error {
-	query := `UPDATE stock_reservation SET status = $1, updated_at = NOW() WHERE id = $2`
+	query := `UPDATE stock_reservation SET status = $1, updated_at = NOW() WHERE id = $2 AND status = 'reserved'`
 	_, err := r.db.ExecContext(ctx, query, string(status), id)
 	if err != nil {
 		return fmt.Errorf("failed to update reservation status: %w", err)
+	}
+	return nil
+}
+
+func (r *StockPostgresRepository) ReleaseReservationsByOrderID(ctx context.Context, orderID string) error {
+	const query = `UPDATE stock_reservation SET status = 'released', updated_at = NOW() WHERE order_id = $1 AND status = 'reserved'`
+	if _, err := r.db.ExecContext(ctx, query, orderID); err != nil {
+		return fmt.Errorf("failed to release stock reservations: %w", err)
 	}
 	return nil
 }
@@ -155,9 +163,24 @@ func (r *StockPostgresRepository) ConfirmReservationAndDeductStock(ctx context.C
 	defer tx.Rollback()
 
 	// 1. Update reservation status to confirmed
-	updateResQuery := `UPDATE stock_reservation SET status = 'confirmed', updated_at = NOW() WHERE id = $1`
-	if _, err := tx.ExecContext(ctx, updateResQuery, res.ID); err != nil {
+	updateResQuery := `UPDATE stock_reservation SET status = 'confirmed', updated_at = NOW() WHERE id = $1 AND status = 'reserved' AND expires_at > NOW()`
+	updateRes, err := tx.ExecContext(ctx, updateResQuery, res.ID)
+	if err != nil {
 		return fmt.Errorf("failed to update reservation to confirmed: %w", err)
+	}
+	affected, err := updateRes.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check reservation confirmation: %w", err)
+	}
+	if affected == 0 {
+		var status domain.ReservationStatus
+		if err := tx.QueryRowContext(ctx, `SELECT status FROM stock_reservation WHERE id = $1`, res.ID).Scan(&status); err != nil {
+			return fmt.Errorf("read reservation after confirmation attempt: %w", err)
+		}
+		if status == domain.ReservationStatusConfirmed {
+			return nil
+		}
+		return domain.ErrReservationNotActive
 	}
 
 	// 2. Deduct physical stock

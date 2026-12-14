@@ -17,6 +17,7 @@ var (
 	ErrInvalidQuantity         = errors.New("item quantity must be greater than zero")
 	ErrInvalidPrice            = errors.New("item price cannot be negative")
 	ErrOrderNotFound           = errors.New("order not found")
+	ErrOrderAlreadyExists      = errors.New("order already exists")
 	ErrOrderCannotBeModified   = errors.New("order cannot be modified in its current status")
 	ErrOrderCannotBeCancelled  = errors.New("order cannot be cancelled in its current status")
 	ErrUnauthorizedOrderAccess = errors.New("unauthorized: order belongs to a different sales rep")

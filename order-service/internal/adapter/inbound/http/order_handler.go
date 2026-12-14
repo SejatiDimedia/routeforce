@@ -125,6 +125,8 @@ func (h *OrderHandler) CreateOrder(c *fiber.Ctx) error {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		case errors.Is(err, domain.ErrProductNotFound):
 			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"error": err.Error()})
+		case errors.Is(err, domain.ErrOrderAlreadyExists):
+			return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": domain.ErrOrderAlreadyExists.Error()})
 		case errors.Is(err, domain.ErrInsufficientStock), errors.Is(err, domain.ErrCreditRiskRejected):
 			return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{"error": err.Error()})
 		default:

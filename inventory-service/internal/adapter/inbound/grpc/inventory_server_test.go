@@ -114,6 +114,17 @@ func (m *mockStockRepository) FindReservationsByOrderID(ctx context.Context, ord
 	return list, nil
 }
 
+func (m *mockStockRepository) ReleaseReservationsByOrderID(_ context.Context, orderID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, reservation := range m.reservations {
+		if reservation.OrderID == orderID && reservation.Status == domain.ReservationStatusReserved {
+			_ = reservation.Release(time.Now().UTC())
+		}
+	}
+	return nil
+}
+
 func (m *mockStockRepository) UpdateReservationStatus(ctx context.Context, id string, status domain.ReservationStatus) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

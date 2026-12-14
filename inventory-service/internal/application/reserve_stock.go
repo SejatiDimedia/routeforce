@@ -104,6 +104,28 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 		unlocks = append(unlocks, unlock)
 	}
 
+	// A retry after a lost response can find reservations created by the previous attempt.
+	previous, err := uc.stockRepo.FindReservationsByOrderID(ctx, input.OrderID)
+	if err != nil {
+		return &ReserveStockOutput{Success: false, Reason: "database_error"}, err
+	}
+	now := time.Now().UTC()
+	pending := make(map[string]float64)
+	for _, reservation := range previous {
+		switch reservation.Status {
+		case domain.ReservationStatusConfirmed:
+			return &ReserveStockOutput{Success: false, Reason: "reservation_already_confirmed"}, domain.ErrReservationNotActive
+		case domain.ReservationStatusReserved:
+			if _, exists := pending[reservation.WarehouseStockID]; !reservation.IsActive(now) || exists {
+				return &ReserveStockOutput{Success: false, Reason: "previous_reservation_incomplete"}, domain.ErrReservationNotActive
+			}
+			pending[reservation.WarehouseStockID] = reservation.QtyReserved
+		}
+	}
+	if len(pending) != 0 && len(pending) != len(productIDs) {
+		return &ReserveStockOutput{Success: false, Reason: "previous_reservation_incomplete"}, domain.ErrReservationNotActive
+	}
+
 	// 1. Verify stock availability for ALL items first
 	type stockCheck struct {
 		stock *domain.WarehouseStock
@@ -116,6 +138,12 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 		stock, err := uc.stockRepo.GetStock(ctx, input.WarehouseID, productID)
 		if err != nil {
 			return &ReserveStockOutput{Success: false, Reason: "stock_not_found"}, domain.ErrStockNotFound
+		}
+		if len(pending) != 0 {
+			if pending[stock.ID] != qty {
+				return &ReserveStockOutput{Success: false, Reason: "previous_reservation_incomplete"}, domain.ErrReservationNotActive
+			}
+			continue
 		}
 
 		activeReserved, err := uc.stockRepo.GetActiveReservedQty(ctx, stock.ID)
@@ -134,8 +162,7 @@ func (uc *ReserveStockUseCase) Execute(ctx context.Context, input ReserveStockIn
 	}
 
 	// 2. All items can be reserved -> persist reservations with TTL
-	now := time.Now().UTC()
-	expiresAt := now.Add(time.Duration(ttlSeconds) * time.Second)
+	expiresAt := time.Now().UTC().Add(time.Duration(ttlSeconds) * time.Second)
 
 	for _, c := range checks {
 		reservation, err := domain.NewStockReservation(

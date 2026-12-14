@@ -47,8 +47,17 @@ func (uc *ConfirmStockUseCase) Execute(ctx context.Context, input ConfirmStockIn
 
 	now := time.Now().UTC()
 
-	// 1. Validate all reservations
+	// Ignore released attempts and allow replays after a partial or full confirmation.
+	pending := make([]*domain.StockReservation, 0, len(reservations))
+	alreadyConfirmed := false
 	for _, res := range reservations {
+		if res.Status == domain.ReservationStatusReleased {
+			continue
+		}
+		if res.Status == domain.ReservationStatusConfirmed {
+			alreadyConfirmed = true
+			continue
+		}
 		if res.IsExpired(now) {
 			_ = uc.stockRepo.UpdateReservationStatus(ctx, res.ID, domain.ReservationStatusExpired)
 			return &ConfirmStockOutput{Success: false, Reason: "reservation_expired"}, domain.ErrReservationExpired
@@ -56,10 +65,13 @@ func (uc *ConfirmStockUseCase) Execute(ctx context.Context, input ConfirmStockIn
 		if res.Status != domain.ReservationStatusReserved {
 			return &ConfirmStockOutput{Success: false, Reason: "reservation_not_active"}, domain.ErrReservationNotActive
 		}
+		pending = append(pending, res)
+	}
+	if len(pending) == 0 && !alreadyConfirmed {
+		return &ConfirmStockOutput{Success: false, Reason: "reservation_not_active"}, domain.ErrReservationNotActive
 	}
 
-	// 2. Process confirmation for each reservation
-	for _, res := range reservations {
+	for _, res := range pending {
 		lockKey := fmt.Sprintf("lock:stock_id:%s", res.WarehouseStockID)
 		unlock, err := uc.lockManager.AcquireLock(ctx, lockKey, 10*time.Second)
 		if err != nil {

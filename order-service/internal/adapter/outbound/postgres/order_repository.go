@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"strings"
@@ -32,6 +33,86 @@ func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Orde
 	}
 	defer tx.Rollback()
 
+	if err := writeOrderWithOutbox(ctx, tx, order, event, false); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit transaction: %w", err)
+	}
+	return nil
+}
+
+func (r *OrderRepository) CreateWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent, beforeCommit, compensate func(context.Context) error) error {
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire order connection: %w", err)
+	}
+	defer conn.Close()
+
+	if beforeCommit != nil {
+		// A session lock keeps retries out until both the transaction and any compensation finish.
+		const lockKey = "hashtextextended('routeforce:order-create:' || $1::text, 0)"
+		discardConn := func() {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+		if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock("+lockKey+")", order.ID); err != nil {
+			discardConn()
+			return fmt.Errorf("lock order creation: %w", err)
+		}
+		defer func() {
+			unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			var unlocked bool
+			if unlockErr := conn.QueryRowContext(unlockCtx, "SELECT pg_advisory_unlock("+lockKey+")", order.ID).Scan(&unlocked); unlockErr != nil || !unlocked {
+				discardConn()
+			}
+		}()
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin order creation: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := writeOrderWithOutbox(ctx, tx, order, event, true); err != nil {
+		return err
+	}
+	if beforeCommit != nil {
+		if reserveErr := beforeCommit(ctx); reserveErr != nil {
+			_ = tx.Rollback()
+			return compensateOrderCreation(ctx, conn, order.ID, compensate, reserveErr)
+		}
+	}
+	if commitErr := tx.Commit(); commitErr != nil {
+		_ = tx.Rollback()
+		return compensateOrderCreation(ctx, conn, order.ID, compensate, fmt.Errorf("commit order creation: %w", commitErr))
+	}
+	return nil
+}
+
+func compensateOrderCreation(ctx context.Context, conn *sql.Conn, orderID string, compensate func(context.Context) error, cause error) error {
+	if compensate == nil {
+		return cause
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+
+	// A lost commit acknowledgement is not proof of rollback.
+	var persisted bool
+	if err := conn.QueryRowContext(cleanupCtx, `SELECT EXISTS (SELECT 1 FROM "order" WHERE id = $1)`, orderID).Scan(&persisted); err != nil {
+		return errors.Join(cause, fmt.Errorf("verify order %s before releasing stock: %w", orderID, err))
+	}
+	if persisted {
+		return cause
+	}
+	if err := compensate(cleanupCtx); err != nil {
+		return errors.Join(cause, fmt.Errorf("release stock for order %s: %w", orderID, err))
+	}
+	return cause
+}
+
+func writeOrderWithOutbox(ctx context.Context, tx *sql.Tx, order *domain.Order, event *domain.OutboxEvent, createOnly bool) error {
 	queryOrder := `
 		INSERT INTO "order" (
 			id,
@@ -48,17 +129,21 @@ func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Orde
 			created_at_client,
 			synced_at,
 			created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-		ON CONFLICT (id) DO UPDATE SET
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`
+	if createOnly {
+		queryOrder += ` ON CONFLICT (id) DO NOTHING`
+	} else {
+		queryOrder += ` ON CONFLICT (id) DO UPDATE SET
 			status = EXCLUDED.status,
 			synced_at = EXCLUDED.synced_at,
 			total_amount = EXCLUDED.total_amount,
 			approval_tier = EXCLUDED.approval_tier,
 			current_approval_level = EXCLUDED.current_approval_level,
 			rejection_reason = EXCLUDED.rejection_reason;
-	`
+		`
+	}
 
-	_, err = tx.ExecContext(
+	result, err := tx.ExecContext(
 		ctx,
 		queryOrder,
 		order.ID,
@@ -79,6 +164,15 @@ func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Orde
 
 	if err != nil {
 		return fmt.Errorf("failed to insert order record: %w", err)
+	}
+	if createOnly {
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("check order insertion: %w", err)
+		}
+		if affected == 0 {
+			return domain.ErrOrderAlreadyExists
+		}
 	}
 
 	queryItem := `
@@ -142,10 +236,6 @@ func (r *OrderRepository) SaveWithOutbox(ctx context.Context, order *domain.Orde
 		if err != nil {
 			return fmt.Errorf("failed to insert outbox_event record: %w", err)
 		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	return nil

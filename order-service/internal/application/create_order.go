@@ -137,32 +137,15 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 		}
 	}
 
-	// In Phase 4: Reserve stock with TTL if inventory service is connected
+	var warehouseID string
 	if uc.inventoryClient != nil && uc.warehouseRepo != nil && uc.storeRepo != nil {
 		store, err := uc.storeRepo.FindByID(ctx, order.StoreID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to retrieve store: %w", err)
 		}
-
-		warehouseID, err := uc.warehouseRepo.FindIDByTerritoryID(ctx, store.TerritoryID)
+		warehouseID, err = uc.warehouseRepo.FindIDByTerritoryID(ctx, store.TerritoryID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to find warehouse for territory %s: %w", store.TerritoryID, err)
-		}
-
-		stockItems := make([]domain.InventoryStockItem, len(order.Items))
-		for i, it := range order.Items {
-			stockItems[i] = domain.InventoryStockItem{
-				ProductID: it.ProductID,
-				Qty:       float64(it.Qty),
-			}
-		}
-
-		success, reason, err := uc.inventoryClient.ReserveStock(ctx, order.ID, warehouseID, stockItems, 900)
-		if err != nil {
-			return nil, fmt.Errorf("failed to call inventory service: %w", err)
-		}
-		if !success {
-			return nil, fmt.Errorf("%w: %s", domain.ErrInsufficientStock, reason)
 		}
 	}
 
@@ -209,7 +192,7 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 		return nil, fmt.Errorf("failed to create outbox event: %w", err)
 	}
 
-	if err := uc.orderRepo.SaveWithOutbox(ctx, order, outboxEvent); err != nil {
+	if err := saveNewOrderWithStock(ctx, uc.orderRepo, uc.inventoryClient, warehouseID, order, outboxEvent); err != nil {
 		return nil, fmt.Errorf("failed to persist order and outbox event: %w", err)
 	}
 

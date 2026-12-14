@@ -13,6 +13,7 @@ type StockRepository interface {
 	GetActiveReservedQty(ctx context.Context, warehouseStockID string) (float64, error)
 	CreateReservation(ctx context.Context, res *StockReservation) error
 	FindReservationsByOrderID(ctx context.Context, orderID string) ([]*StockReservation, error)
+	ReleaseReservationsByOrderID(ctx context.Context, orderID string) error
 	UpdateReservationStatus(ctx context.Context, id string, status ReservationStatus) error
 	ConfirmReservationAndDeductStock(ctx context.Context, res *StockReservation, mutation *StockMutation) error
 	ListWarehouseStocks(ctx context.Context, warehouseID string) ([]*WarehouseStock, error)

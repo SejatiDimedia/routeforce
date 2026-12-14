@@ -31,6 +31,19 @@ func (m *mockOrderRepository) SaveWithOutbox(ctx context.Context, order *domain.
 	return nil
 }
 
+func (m *mockOrderRepository) CreateWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent, beforeCommit, compensate func(context.Context) error) error {
+	if m.orders[order.ID] != nil {
+		return domain.ErrOrderAlreadyExists
+	}
+	if beforeCommit != nil {
+		if err := beforeCommit(ctx); err != nil {
+			_ = compensate(context.WithoutCancel(ctx))
+			return err
+		}
+	}
+	return m.SaveWithOutbox(ctx, order, event)
+}
+
 func (m *mockOrderRepository) FindByID(ctx context.Context, id string) (*domain.Order, error) {
 	o, exists := m.orders[id]
 	if !exists {

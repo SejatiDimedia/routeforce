@@ -18,6 +18,9 @@ type OrderFilter struct {
 type OrderRepository interface {
 	Save(ctx context.Context, order *Order) error
 	SaveWithOutbox(ctx context.Context, order *Order, event *OutboxEvent) error
+	// CreateWithOutbox stages a new order and event, runs beforeCommit, then commits.
+	// On failure after the hook starts, compensate runs only if the order did not commit.
+	CreateWithOutbox(ctx context.Context, order *Order, event *OutboxEvent, beforeCommit, compensate func(context.Context) error) error
 	FindByID(ctx context.Context, id string) (*Order, error)
 	FindAll(ctx context.Context, filter OrderFilter) ([]*Order, error)
 	Update(ctx context.Context, order *Order) error

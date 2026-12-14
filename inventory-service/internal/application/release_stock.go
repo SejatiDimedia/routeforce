@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"routeforce/inventory-service/internal/domain"
 )
@@ -34,22 +33,8 @@ func (uc *ReleaseStockUseCase) Execute(ctx context.Context, input ReleaseStockIn
 		return &ReleaseStockOutput{Success: false, Reason: "order_id_empty"}, errors.New("order ID cannot be empty")
 	}
 
-	reservations, err := uc.stockRepo.FindReservationsByOrderID(ctx, input.OrderID)
-	if err != nil {
+	if err := uc.stockRepo.ReleaseReservationsByOrderID(ctx, strings.TrimSpace(input.OrderID)); err != nil {
 		return &ReleaseStockOutput{Success: false, Reason: "database_error"}, err
-	}
-	if len(reservations) == 0 {
-		// Idempotent: already released or no reservations
-		return &ReleaseStockOutput{Success: true, Reason: ""}, nil
-	}
-
-	now := time.Now().UTC()
-	for _, res := range reservations {
-		if res.Status == domain.ReservationStatusReserved {
-			if err := res.Release(now); err == nil {
-				_ = uc.stockRepo.UpdateReservationStatus(ctx, res.ID, domain.ReservationStatusReleased)
-			}
-		}
 	}
 
 	return &ReleaseStockOutput{

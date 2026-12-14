@@ -88,6 +88,19 @@ func (r *inMemoryOrderRepo) SaveWithOutbox(ctx context.Context, order *domain.Or
 	return nil
 }
 
+func (r *inMemoryOrderRepo) CreateWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent, beforeCommit, compensate func(context.Context) error) error {
+	if r.orders[order.ID] != nil {
+		return domain.ErrOrderAlreadyExists
+	}
+	if beforeCommit != nil {
+		if err := beforeCommit(ctx); err != nil {
+			_ = compensate(context.WithoutCancel(ctx))
+			return err
+		}
+	}
+	return r.SaveWithOutbox(ctx, order, event)
+}
+
 func (r *inMemoryOrderRepo) FindByID(ctx context.Context, id string) (*domain.Order, error) {
 	o, ok := r.orders[id]
 	if !ok {
@@ -407,4 +420,3 @@ func TestSyncBatch_VisitWithCheckout(t *testing.T) {
 		t.Fatalf("expected 1 synced visit on second sync, got %d", len(outUpdate.SyncedVisits))
 	}
 }
-

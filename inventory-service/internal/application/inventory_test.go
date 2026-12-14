@@ -133,6 +133,17 @@ func (m *MockStockRepository) FindReservationsByOrderID(ctx context.Context, ord
 	return list, nil
 }
 
+func (m *MockStockRepository) ReleaseReservationsByOrderID(_ context.Context, orderID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, reservation := range m.reservations {
+		if reservation.OrderID == orderID && reservation.Status == domain.ReservationStatusReserved {
+			_ = reservation.Release(time.Now().UTC())
+		}
+	}
+	return nil
+}
+
 func (m *MockStockRepository) UpdateReservationStatus(ctx context.Context, id string, status domain.ReservationStatus) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -501,6 +512,55 @@ func TestReleaseStock_Success(t *testing.T) {
 	activeReserved, _ := repo.GetActiveReservedQty(context.Background(), stock.ID)
 	if stock.AvailableStock(activeReserved) != 100 {
 		t.Fatalf("expected available stock to be 100, got %v", stock.AvailableStock(activeReserved))
+	}
+}
+
+func TestReservationRetryAfterCompensation(t *testing.T) {
+	ctx := context.Background()
+	repo, locks := setupInventory()
+	reserve := application.NewReserveStockUseCase(repo, locks)
+	release := application.NewReleaseStockUseCase(repo)
+	confirm := application.NewConfirmStockUseCase(repo, locks)
+	input := application.ReserveStockInput{
+		OrderID:     "order-retry",
+		WarehouseID: "wh-1",
+		Items:       []application.StockItemInput{{ProductID: "prod-minyak", Qty: 10}},
+	}
+
+	if _, err := reserve.Execute(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reserve.Execute(ctx, input); err != nil {
+		t.Fatalf("reserve retry after a lost response: %v", err)
+	}
+	for range 2 {
+		if _, err := release.Execute(ctx, application.ReleaseStockInput{OrderID: input.OrderID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := reserve.Execute(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := confirm.Execute(ctx, application.ConfirmStockInput{OrderID: input.OrderID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := release.Execute(ctx, application.ReleaseStockInput{OrderID: input.OrderID}); err != nil {
+		t.Fatal(err)
+	}
+
+	stock, _ := repo.GetStock(ctx, "wh-1", "prod-minyak")
+	if stock.CurrentStock != 90 {
+		t.Fatalf("physical stock after one confirmed reservation = %v, want 90", stock.CurrentStock)
+	}
+	reservations, _ := repo.FindReservationsByOrderID(ctx, input.OrderID)
+	counts := make(map[domain.ReservationStatus]int)
+	for _, reservation := range reservations {
+		counts[reservation.Status]++
+	}
+	if len(reservations) != 2 || counts[domain.ReservationStatusReleased] != 1 || counts[domain.ReservationStatusConfirmed] != 1 {
+		t.Fatalf("unexpected reservation statuses: %v", counts)
 	}
 }
 

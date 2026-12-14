@@ -40,6 +40,24 @@ func (m *MockOrderRepository) SaveWithOutbox(ctx context.Context, order *domain.
 	return nil
 }
 
+func (m *MockOrderRepository) CreateWithOutbox(ctx context.Context, order *domain.Order, event *domain.OutboxEvent, beforeCommit, compensate func(context.Context) error) error {
+	if beforeCommit != nil {
+		if err := beforeCommit(ctx); err != nil {
+			if cleanupErr := compensate(context.WithoutCancel(ctx)); cleanupErr != nil {
+				return errors.Join(err, cleanupErr)
+			}
+			return err
+		}
+	}
+	err := m.SaveWithOutbox(ctx, order, event)
+	if err != nil && compensate != nil {
+		if cleanupErr := compensate(context.WithoutCancel(ctx)); cleanupErr != nil {
+			return errors.Join(err, cleanupErr)
+		}
+	}
+	return err
+}
+
 func (m *MockOrderRepository) FindByID(ctx context.Context, id string) (*domain.Order, error) {
 	if m.FindByIDFunc != nil {
 		return m.FindByIDFunc(ctx, id)
@@ -385,8 +403,47 @@ func TestCreateOrder_WithInventoryReservation_Success(t *testing.T) {
 	if !mockInvClient.ReserveCalled {
 		t.Fatal("expected inventory reservation to be called")
 	}
+	if mockInvClient.ReleaseCalled {
+		t.Fatal("committed order must keep its reservation")
+	}
 	if out.Status != "pending" {
 		t.Errorf("expected status 'pending' awaiting confirmation, got %s", out.Status)
+	}
+}
+
+func TestCreateOrder_ReleasesReservationOnPersistenceFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	persistErr := errors.New("order commit failed")
+	repo := &MockOrderRepository{
+		SaveWithOutboxFunc: func(context.Context, *domain.Order, *domain.OutboxEvent) error {
+			cancel()
+			return persistErr
+		},
+	}
+	inventory := &MockInventoryServiceClient{
+		ReleaseFunc: func(cleanupCtx context.Context, id, reason string) (bool, error) {
+			if cleanupCtx.Err() != nil || id != "order-retry" || reason != "order_creation_failed" {
+				t.Fatalf("unexpected compensation context or arguments: %v, %q, %q", cleanupCtx.Err(), id, reason)
+			}
+			return true, nil
+		},
+	}
+	store, err := domain.NewStore("store-1", "terr-1", "Toko ABC", "Jl. ABC", -6.9, 107.6, 50000000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uc := application.NewCreateOrderUseCase(repo, &MockPriceProvider{}).
+		WithInventory(&MockStoreRepoForOrder{store: store}, &MockWarehouseRepoForOrder{warehouseID: "wh-1"}, inventory)
+
+	out, err := uc.Execute(ctx, application.CreateOrderInput{
+		OrderID: "order-retry",
+		StoreID: "store-1",
+		Channel: "field_visit",
+		Items:   []application.CreateOrderItemInput{{ProductID: "prod-1", Qty: 5}},
+	})
+	if out != nil || !errors.Is(err, persistErr) || !inventory.ReserveCalled || !inventory.ReleaseCalled {
+		t.Fatalf("expected the original error and released reservation, got out=%v err=%v inventory=%+v", out, err, inventory)
 	}
 }
 
@@ -596,5 +653,3 @@ func TestCreateOrder_WithAICreditRisk_SupervisorReview_PendingStatus(t *testing.
 		t.Errorf("expected pending status for supervisor review, got %s", out.Status)
 	}
 }
-
-

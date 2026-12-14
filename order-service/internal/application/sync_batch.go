@@ -224,6 +224,7 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 	// 2. Process Orders
 	for _, o := range input.Orders {
 		var aiDecision string
+		var warehouseID string
 		if strings.TrimSpace(o.LocalID) == "" {
 			continue
 		}
@@ -231,6 +232,9 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 		// Idempotency check: if order already exists, acknowledge and skip
 		existingOrder, err := uc.orderRepo.FindByID(ctx, o.LocalID)
 		if err == nil && existingOrder != nil {
+			if err := uc.confirmAutoApprovedStock(ctx, existingOrder); err != nil {
+				return nil, err
+			}
 			syncedOrders = append(syncedOrders, SyncedOrderResult{
 				LocalID:      o.LocalID,
 				ServerStatus: string(existingOrder.Status),
@@ -382,9 +386,9 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 		// Phase 11: Determine Approval Tier & Governance Level
 		order.DetermineApprovalTier(aiDecision)
 
-		// Distributed Inventory Reservation
+		// Resolve the warehouse before staging the order.
 		if uc.inventoryClient != nil && uc.warehouseRepo != nil {
-			warehouseID, err := uc.warehouseRepo.FindIDByTerritoryID(ctx, store.TerritoryID)
+			warehouseID, err = uc.warehouseRepo.FindIDByTerritoryID(ctx, store.TerritoryID)
 			if err != nil {
 				conflictLog, _ := domain.NewSyncConflictLog(
 					uuid.New().String(),
@@ -405,43 +409,6 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 				continue
 			}
 
-			stockItems := make([]domain.InventoryStockItem, len(order.Items))
-			for i, it := range order.Items {
-				stockItems[i] = domain.InventoryStockItem{
-					ProductID: it.ProductID,
-					Qty:       float64(it.Qty),
-				}
-			}
-
-			success, reason, err := uc.inventoryClient.ReserveStock(ctx, order.ID, warehouseID, stockItems, 900)
-			if err != nil || !success {
-				conflictReason := "insufficient_stock"
-				if reason != "" {
-					conflictReason = reason
-				}
-				conflictLog, _ := domain.NewSyncConflictLog(
-					uuid.New().String(),
-					"order",
-					o.LocalID,
-					input.DeviceID,
-					domain.ConflictTypeStockMismatch,
-					domain.ResolutionManualReview,
-				)
-				if uc.conflictRepo != nil && conflictLog != nil {
-					_ = uc.conflictRepo.Save(ctx, conflictLog)
-				}
-				conflicts = append(conflicts, SyncConflictResult{
-					LocalID:            o.LocalID,
-					Reason:             conflictReason,
-					ResolutionRequired: true,
-				})
-				continue
-			}
-
-			// If Auto-Approved, immediately confirm stock. Otherwise, keep reserved until supervisor approves!
-			if order.ApprovalTier == domain.ApprovalTierAuto {
-				_, _, _ = uc.inventoryClient.ConfirmStock(ctx, order.ID)
-			}
 		}
 
 		// Prepare Outbox Event & Immutable Audit Trail
@@ -494,7 +461,37 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 				return nil, fmt.Errorf("failed to create outbox event: %w", err)
 			}
 
-			if err := uc.orderRepo.SaveWithOutbox(ctx, order, outboxEvent); err != nil {
+			if err := saveNewOrderWithStock(ctx, uc.orderRepo, uc.inventoryClient, warehouseID, order, outboxEvent); err != nil {
+				if errors.Is(err, domain.ErrOrderAlreadyExists) {
+					existing, lookupErr := uc.orderRepo.FindByID(ctx, order.ID)
+					if lookupErr != nil {
+						return nil, fmt.Errorf("failed to read existing order %s: %w", order.ID, lookupErr)
+					}
+					if err := uc.confirmAutoApprovedStock(ctx, existing); err != nil {
+						return nil, err
+					}
+					syncedOrders = append(syncedOrders, SyncedOrderResult{
+						LocalID: o.LocalID, ServerStatus: string(existing.Status),
+					})
+					continue
+				}
+				if reservationErr, ok := err.(*stockReservationError); ok {
+					conflictReason := reservationErr.reason
+					if conflictReason == "" {
+						conflictReason = "insufficient_stock"
+					}
+					conflictLog, _ := domain.NewSyncConflictLog(
+						uuid.New().String(), "order", o.LocalID, input.DeviceID,
+						domain.ConflictTypeStockMismatch, domain.ResolutionManualReview,
+					)
+					if uc.conflictRepo != nil && conflictLog != nil {
+						_ = uc.conflictRepo.Save(ctx, conflictLog)
+					}
+					conflicts = append(conflicts, SyncConflictResult{
+						LocalID: o.LocalID, Reason: conflictReason, ResolutionRequired: true,
+					})
+					continue
+				}
 				return nil, fmt.Errorf("failed to persist order %s with outbox: %w", order.ID, err)
 			}
 
@@ -534,6 +531,9 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 				}
 			}
 
+			if err := uc.confirmAutoApprovedStock(ctx, order); err != nil {
+				return nil, err
+			}
 			syncedOrders = append(syncedOrders, SyncedOrderResult{
 				LocalID:      o.LocalID,
 				ServerStatus: string(order.Status),
@@ -549,4 +549,18 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 		Conflicts:    conflicts,
 		HasConflicts: len(conflicts) > 0,
 	}, nil
+}
+
+func (uc *SyncBatchUseCase) confirmAutoApprovedStock(ctx context.Context, order *domain.Order) error {
+	if uc.inventoryClient == nil || uc.warehouseRepo == nil || order.Status != domain.OrderStatusConfirmed || order.ApprovalTier != domain.ApprovalTierAuto {
+		return nil
+	}
+	success, reason, err := uc.inventoryClient.ConfirmStock(ctx, order.ID)
+	if err != nil {
+		return fmt.Errorf("failed to confirm stock for order %s: %w", order.ID, err)
+	}
+	if !success {
+		return fmt.Errorf("inventory rejected stock confirmation for order %s: %s", order.ID, reason)
+	}
+	return nil
 }
