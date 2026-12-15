@@ -120,7 +120,6 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 	} else if uc.inventoryClient != nil {
 		order.Status = domain.OrderStatusPending
 	} else {
-		// In Phase 0 (without reservation lock), orders default to confirmed
 		order.Confirm()
 	}
 

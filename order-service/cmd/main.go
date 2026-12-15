@@ -136,13 +136,12 @@ func main() {
 	inventoryAddr := getEnv("INVENTORY_GRPC_ADDR", "127.0.0.1:50052")
 	inventoryClient, err := inventoryadapter.NewInventoryGrpcClient(inventoryAddr)
 	if err != nil {
-		log.Printf("[OrderService] Warning: failed to connect to inventory-service at %s: %v", inventoryAddr, err)
-	} else {
-		defer inventoryClient.Close()
-		createOrderUseCase.WithInventory(storeRepo, warehouseRepo, inventoryClient)
-		cancelOrderUseCase.WithInventory(inventoryClient)
-		log.Printf("[OrderService] Connected to InventoryService at %s", inventoryAddr)
+		log.Fatalf("[OrderService] Cannot create inventory client at %s: %v", inventoryAddr, err)
 	}
+	defer inventoryClient.Close()
+	createOrderUseCase.WithInventory(storeRepo, warehouseRepo, inventoryClient)
+	cancelOrderUseCase.WithInventory(inventoryClient)
+	log.Printf("[OrderService] Configured InventoryService client at %s", inventoryAddr)
 
 	// Connect to AI Service via gRPC
 

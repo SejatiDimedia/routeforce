@@ -18,8 +18,11 @@ func (e *stockReservationError) Error() string { return e.cause.Error() }
 func (e *stockReservationError) Unwrap() error { return e.cause }
 
 func saveNewOrderWithStock(ctx context.Context, repo domain.OrderRepository, inventory domain.InventoryServiceClient, warehouseID string, order *domain.Order, event *domain.OutboxEvent) error {
-	if inventory == nil || warehouseID == "" {
+	if inventory == nil {
 		return repo.CreateWithOutbox(ctx, order, event, nil, nil)
+	}
+	if warehouseID == "" {
+		return &stockReservationError{reason: "warehouse_unavailable", cause: errors.New("warehouse unavailable for inventory reservation")}
 	}
 
 	items := make([]domain.InventoryStockItem, len(order.Items))
