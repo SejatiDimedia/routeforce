@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"time"
@@ -16,6 +17,34 @@ type InvoicePostgresRepository struct {
 
 func NewInvoicePostgresRepository(db *sql.DB) *InvoicePostgresRepository {
 	return &InvoicePostgresRepository{db: db}
+}
+
+func (r *InvoicePostgresRepository) WithGenerationLock(ctx context.Context, orderID string, generate func() error) error {
+	conn, err := r.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire invoice lock connection: %w", err)
+	}
+	defer conn.Close()
+
+	// The lock follows the PostgreSQL session so a disconnected worker leaves no stale claim.
+	const lockKey = "hashtextextended('routeforce:invoice-generation:' || $1::text, 0)"
+	discardConn := func() {
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+	}
+	if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock("+lockKey+")", orderID); err != nil {
+		discardConn()
+		return fmt.Errorf("lock invoice generation: %w", err)
+	}
+	defer func() {
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		var unlocked bool
+		if err := conn.QueryRowContext(unlockCtx, "SELECT pg_advisory_unlock("+lockKey+")", orderID).Scan(&unlocked); err != nil || !unlocked {
+			discardConn()
+		}
+	}()
+
+	return generate()
 }
 
 func (r *InvoicePostgresRepository) Create(ctx context.Context, invoice *domain.OrderInvoice) error {

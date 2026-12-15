@@ -236,15 +236,27 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 	}
 
 	isRegenerate := msg.RoutingKey == "invoice.regenerate" || msg.RoutingKey == "order.updated"
+	if err := c.invoiceRepo.WithGenerationLock(ctx, p.OrderID, func() error {
+		return c.generateInvoice(ctx, p.OrderID, isRegenerate)
+	}); err != nil {
+		log.Printf("[InvoiceConsumer] Invoice processing failed for order %s: %v", p.OrderID, err)
+		_ = msg.Nack(false, ctx.Err() != nil)
+		return
+	}
+	_ = msg.Ack(false)
+}
 
-	// 1. Idempotency Check: apakah invoice sudah digenerate sebelumnya? (skip jika bukan regenerasi)
+func (c *InvoiceConsumer) generateInvoice(ctx context.Context, orderID string, isRegenerate bool) error {
+	// Check readiness while holding the per-order lock, including when a second worker was waiting.
 	if !isRegenerate {
-		existing, err := c.invoiceRepo.FindByOrderID(ctx, p.OrderID)
-		if err == nil && existing != nil && existing.Status == domain.InvoiceStatusReady {
+		existing, err := c.invoiceRepo.FindByOrderID(ctx, orderID)
+		if err != nil {
+			return fmt.Errorf("check existing invoice: %w", err)
+		}
+		if existing != nil && existing.Status == domain.InvoiceStatusReady {
 			if _, err := os.Stat(existing.FilePath); err == nil {
-				log.Printf("[InvoiceConsumer] Invoice for order %s already exists and ready (%s), skipping.", p.OrderID, existing.InvoiceNumber)
-				_ = msg.Ack(false)
-				return
+				log.Printf("[InvoiceConsumer] Invoice for order %s already exists and ready (%s), skipping.", orderID, existing.InvoiceNumber)
+				return nil
 			}
 		}
 	}
@@ -255,7 +267,7 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 	const maxRetries = 3
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		order, err = c.orderRepo.FindByID(ctx, p.OrderID)
+		order, err = c.orderRepo.FindByID(ctx, orderID)
 		if err == nil && order != nil {
 			break // ✅ Sukses, keluar dari loop retry
 		}
@@ -265,17 +277,18 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 			break
 		}
 
-		log.Printf("[InvoiceConsumer] [Attempt %d/%d] Fetch order %s failed: %v", attempt, maxRetries, p.OrderID, err)
+		log.Printf("[InvoiceConsumer] [Attempt %d/%d] Fetch order %s failed: %v", attempt, maxRetries, orderID, err)
 		if attempt < maxRetries {
 			// Progressive backoff: jeda 1 detik, 2 detik...
 			time.Sleep(time.Duration(attempt) * time.Second)
 		}
 	}
 
-	if err != nil || order == nil {
-		log.Printf("[InvoiceConsumer] Order %s not found or query failed after retries: %v. Sending to DLQ...", p.OrderID, err)
-		_ = msg.Nack(false, false) // ❌ Menyerah setelah 3x gagal -> masuk DLQ
-		return
+	if err != nil {
+		return fmt.Errorf("fetch order after retries: %w", err)
+	}
+	if order == nil {
+		return domain.ErrOrderNotFound
 	}
 
 	// 3. Ambil data Toko & Sales Rep
@@ -326,9 +339,10 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 		Status:        domain.InvoiceStatusGenerating,
 		CreatedAt:     time.Now().UTC(),
 	}
-	_ = c.invoiceRepo.Create(ctx, invRecord)
+	if err := c.invoiceRepo.Create(ctx, invRecord); err != nil {
+		return err
+	}
 
-	// 5. Render PDF dokumen
 	docData := pdf.InvoiceDocumentData{
 		InvoiceNumber: invoiceNumber,
 		OrderID:       order.ID,
@@ -357,23 +371,18 @@ func (c *InvoiceConsumer) handleDelivery(ctx context.Context, msg amqp.Delivery)
 	}
 
 	if err != nil {
-		log.Printf("[InvoiceConsumer] Permanent PDF failure for order %s after %d retries. Sending to DLQ...", order.ID, maxRetries)
-		_ = c.invoiceRepo.UpdateFailed(ctx, order.ID)
-		_ = msg.Nack(false, false) // ❌ Gagal setelah 3x coba -> masuk DLQ
-		return
+		return errors.Join(fmt.Errorf("render invoice after retries: %w", err), c.invoiceRepo.UpdateFailed(ctx, order.ID))
 	}
 
-	// 6. Update database ke 'ready' dan manual ACK ke RabbitMQ
-	now := time.Now().UTC()
-	if err := c.invoiceRepo.UpdateReady(ctx, order.ID, filePath, fileSize, now); err != nil {
-		log.Printf("[InvoiceConsumer] Warning: failed to update invoice status to ready: %v", err)
+	if err := c.invoiceRepo.UpdateReady(ctx, order.ID, filePath, fileSize, time.Now().UTC()); err != nil {
+		return err
 	}
 
-	_ = msg.Ack(false)
 	actionPrefix := "✅ Successfully generated"
 	if isRegenerate {
 		actionPrefix = "🔄 Successfully regenerated"
 	}
 	log.Printf("[InvoiceConsumer] %s invoice %s for order %s (Size: %d bytes, Path: %s)",
 		actionPrefix, invoiceNumber, order.ID, fileSize, filePath)
+	return nil
 }

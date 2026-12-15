@@ -101,6 +101,10 @@ type mockInvoiceRepo struct {
 	readyCalls        []string
 }
 
+func (m *mockInvoiceRepo) WithGenerationLock(_ context.Context, _ string, generate func() error) error {
+	return generate()
+}
+
 func (m *mockInvoiceRepo) Create(ctx context.Context, inv *domain.OrderInvoice) error {
 	if m.createFunc != nil {
 		return m.createFunc(ctx, inv)
@@ -112,7 +116,7 @@ func (m *mockInvoiceRepo) FindByOrderID(ctx context.Context, orderID string) (*d
 	if m.findByOrderIDFunc != nil {
 		return m.findByOrderIDFunc(ctx, orderID)
 	}
-	return nil, errors.New("not found")
+	return nil, nil
 }
 
 func (m *mockInvoiceRepo) UpdateReady(ctx context.Context, orderID string, filePath string, size int64, at time.Time) error {
@@ -261,6 +265,31 @@ func TestInvoiceConsumer_ValidOrder_AcksSuccess(t *testing.T) {
 	}
 }
 
+func TestInvoiceConsumer_ReadyUpdateFailure_RejectsToDLQ(t *testing.T) {
+	ack := &MockAcknowledger{}
+	orders := &mockOrderRepo{
+		findByIDFunc: func(_ context.Context, id string) (*domain.Order, error) {
+			return &domain.Order{ID: id, CreatedAt: time.Now()}, nil
+		},
+	}
+	invoices := &mockInvoiceRepo{
+		updateReadyFunc: func(context.Context, string, string, int64, time.Time) error {
+			return errors.New("database unavailable")
+		},
+	}
+	consumer := NewInvoiceConsumer("", "", "", t.TempDir(), orders, &mockStoreRepo{}, &mockStaffRepo{}, nil, invoices)
+	consumer.handleDelivery(context.Background(), amqp.Delivery{
+		Acknowledger: ack,
+		DeliveryTag:  1,
+		RoutingKey:   "order.confirmed",
+		Body:         []byte(`{"order_id":"ORD-READY-UPDATE-FAILED"}`),
+	})
+
+	if len(invoices.readyCalls) != 1 || len(ack.AckCalls) != 0 || len(ack.NackCalls) != 1 || ack.NackCalls[0].Requeue {
+		t.Fatalf("expected ready update followed by Nack without requeue, got updates=%v, Ack=%+v, Nack=%+v", invoices.readyCalls, ack.AckCalls, ack.NackCalls)
+	}
+}
+
 // Test 4: Simulasi E2E Live RabbitMQ (apabila RabbitMQ sedang berjalan)
 // Menguji penerbitan pesan racun (poison pill) ke queue kerja,
 // verifikasi consumer me-reject pesan, dan verifikasi pesan mendarat di DLQ dengan metadata x-death.
@@ -352,13 +381,20 @@ func TestInvoiceConsumer_LiveRabbitMQ_DLQ_Simulation(t *testing.T) {
 		t.Fatalf("timed out waiting for message in work queue")
 	}
 
-	// 5. Inspeksi DLQ: pesan HARUS masuk ke routeforce.invoices.dlq
-	dlqMsg, ok, err := ch.Get(dlq, false)
+	// Dead-lettering happens asynchronously after the Nack reaches the broker.
+	deadLetters, err := ch.Consume(dlq, "", false, false, false, false, nil)
 	if err != nil {
-		t.Fatalf("failed to get from DLQ: %v", err)
+		t.Fatalf("failed to consume DLQ: %v", err)
 	}
-	if !ok {
-		t.Fatalf("expected 1 message in DLQ (%s), but queue was empty!", dlq)
+	var dlqMsg amqp.Delivery
+	select {
+	case msg, ok := <-deadLetters:
+		if !ok {
+			t.Fatal("DLQ consumer closed before receiving the message")
+		}
+		dlqMsg = msg
+	case <-ctx.Done():
+		t.Fatalf("timed out waiting for message in DLQ %s", dlq)
 	}
 	_ = ch.Ack(dlqMsg.DeliveryTag, false)
 
@@ -373,4 +409,3 @@ func TestInvoiceConsumer_LiveRabbitMQ_DLQ_Simulation(t *testing.T) {
 		t.Logf("Sukses! Pesan berhasil masuk ke DLQ dengan metadata x-death: %v", xDeath)
 	}
 }
-

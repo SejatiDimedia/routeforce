@@ -27,6 +27,8 @@ type OrderInvoice struct {
 
 // InvoiceRepository adalah outbound port untuk persistensi invoice di database.
 type InvoiceRepository interface {
+	// WithGenerationLock serializes invoice generation for the same order across workers.
+	WithGenerationLock(ctx context.Context, orderID string, generate func() error) error
 	Create(ctx context.Context, invoice *OrderInvoice) error
 	FindByOrderID(ctx context.Context, orderID string) (*OrderInvoice, error)
 	FindByInvoiceNumber(ctx context.Context, invoiceNumber string) (*OrderInvoice, error)
