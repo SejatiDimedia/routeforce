@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,53 @@ import (
 type mockConflictRepoForSync struct {
 	mu        sync.Mutex
 	conflicts []*domain.SyncConflictLog
+}
+
+func TestSyncBatch_CreditRiskFailureLeavesOrderUnsynced(t *testing.T) {
+	orderRepo := newInMemoryOrderRepo()
+	store, _ := domain.NewStore("store-1", "territory-1", "Test Store", "Test Address", -6.9, 107.6, 50000000)
+	uc := application.NewSyncBatchUseCase(newInMemoryVisitRepo(), orderRepo, &MockStoreRepoForOrder{store: store}, &MockPriceProvider{}, &mockConflictRepoForSync{}).
+		WithAI(&MockCreditRiskEvaluator{EvaluateFunc: func(context.Context, string, float64) (*domain.CreditRiskAssessment, error) {
+			return nil, errors.New("service unavailable")
+		}})
+	orderID := "01HZY3K9P2XR8YW3N5G9E7U6Q1"
+	result, err := uc.Execute(context.Background(), application.SyncBatchInput{
+		DeviceID: "device-1",
+		Orders: []application.SyncOrderRecord{{
+			LocalID: orderID, StoreID: store.ID, CreatedAtClient: time.Now(),
+			Items: []application.SyncOrderItem{{ProductID: "product-1", Qty: 1}},
+		}},
+	})
+	if !errors.Is(err, application.ErrCreditRiskUnavailable) || result != nil {
+		t.Fatalf("expected retryable credit risk error, got result=%+v err=%v", result, err)
+	}
+	if len(orderRepo.orders) != 0 || len(orderRepo.outboxEvents) != 0 {
+		t.Fatalf("credit risk failure saved order or event: orders=%d events=%d", len(orderRepo.orders), len(orderRepo.outboxEvents))
+	}
+}
+
+func TestSyncBatch_InventoryFailureLeavesOrderUnsynced(t *testing.T) {
+	orderRepo := newInMemoryOrderRepo()
+	store, _ := domain.NewStore("store-1", "territory-1", "Test Store", "Test Address", -6.9, 107.6, 50000000)
+	uc := application.NewSyncBatchUseCase(newInMemoryVisitRepo(), orderRepo, &MockStoreRepoForOrder{store: store}, &MockPriceProvider{}, &mockConflictRepoForSync{}).
+		WithInventory(&MockWarehouseRepoForOrder{warehouseID: "warehouse-1"}, &MockInventoryServiceClient{
+			ReserveFunc: func(context.Context, string, string, []domain.InventoryStockItem, int) (bool, string, error) {
+				return false, "", errors.New("service unavailable")
+			},
+		})
+	result, err := uc.Execute(context.Background(), application.SyncBatchInput{
+		DeviceID: "device-1",
+		Orders: []application.SyncOrderRecord{{
+			LocalID: "01HZY3K9P2XR8YW3N5G9E7U6Q1", StoreID: store.ID, CreatedAtClient: time.Now(),
+			Items: []application.SyncOrderItem{{ProductID: "product-1", Qty: 1}},
+		}},
+	})
+	if !errors.Is(err, application.ErrInventoryUnavailable) || result != nil {
+		t.Fatalf("expected retryable inventory error, got result=%+v err=%v", result, err)
+	}
+	if len(orderRepo.orders) != 0 || len(orderRepo.outboxEvents) != 0 {
+		t.Fatalf("inventory failure saved order or event: orders=%d events=%d", len(orderRepo.orders), len(orderRepo.outboxEvents))
+	}
 }
 
 func (m *mockConflictRepoForSync) Save(ctx context.Context, c *domain.SyncConflictLog) error {

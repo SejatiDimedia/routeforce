@@ -78,6 +78,7 @@ func (r *OrderRepository) CreateWithOutbox(ctx context.Context, order *domain.Or
 	if err := writeOrderWithOutbox(ctx, tx, order, event, true); err != nil {
 		return err
 	}
+	// The order and event remain uncommitted until the inventory reservation succeeds.
 	if beforeCommit != nil {
 		if reserveErr := beforeCommit(ctx); reserveErr != nil {
 			_ = tx.Rollback()

@@ -13,7 +13,8 @@ import (
 )
 
 var (
-	ErrInvalidInput = errors.New("invalid input data")
+	ErrInvalidInput          = errors.New("invalid input data")
+	ErrCreditRiskUnavailable = errors.New("credit risk evaluation unavailable")
 )
 
 type CreateOrderItemInput struct {
@@ -28,7 +29,7 @@ type CreateOrderInput struct {
 	SalesRepID      *string                `json:"sales_rep_id,omitempty"`
 	VisitID         *string                `json:"visit_id,omitempty"`
 	Channel         string                 `json:"channel"`
-	Status          string                 `json:"status,omitempty"` // optional: defaults to confirmed for Phase 0 compatibility
+	Status          string                 `json:"status,omitempty"`
 	Items           []CreateOrderItemInput `json:"items"`
 	CreatedAtClient time.Time              `json:"created_at_client,omitempty"`
 }
@@ -117,22 +118,24 @@ func (uc *CreateOrderUseCase) Execute(ctx context.Context, input CreateOrderInpu
 
 	if input.Status != "" {
 		order.Status = domain.OrderStatus(input.Status)
-	} else if uc.inventoryClient != nil {
-		order.Status = domain.OrderStatusPending
 	} else {
-		order.Confirm()
+		order.Status = domain.OrderStatusPending
 	}
 
 	// In Phase 10: Evaluate store credit risk via Python AI Service (gRPC)
 	if uc.aiClient != nil && order.TotalAmount > 0 {
 		assessment, err := uc.aiClient.EvaluateCreditRisk(ctx, order.StoreID, order.TotalAmount)
-		if err == nil && assessment != nil {
-			if assessment.Decision == "FORCE_COD" {
-				return nil, fmt.Errorf("%w: %s", domain.ErrCreditRiskRejected, assessment.Reasoning)
-			}
-			if assessment.Decision == "SUPERVISOR_APPROVAL_REQUIRED" {
-				order.Status = domain.OrderStatusPending
-			}
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrCreditRiskUnavailable, err)
+		}
+		if assessment == nil {
+			return nil, fmt.Errorf("%w: empty response", ErrCreditRiskUnavailable)
+		}
+		if assessment.Decision == "FORCE_COD" {
+			return nil, fmt.Errorf("%w: %s", domain.ErrCreditRiskRejected, assessment.Reasoning)
+		}
+		if assessment.Decision == "SUPERVISOR_APPROVAL_REQUIRED" {
+			order.Status = domain.OrderStatusPending
 		}
 	}
 

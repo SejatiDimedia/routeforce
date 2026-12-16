@@ -148,12 +148,11 @@ func main() {
 	aiAddr := getEnv("AI_GRPC_ADDR", "127.0.0.1:50053")
 	aiClient, err := aiadapter.NewAiGrpcClient(aiAddr)
 	if err != nil {
-		log.Printf("[OrderService] Warning: failed to connect to ai-service at %s: %v", aiAddr, err)
-	} else {
-		defer aiClient.Close()
-		createOrderUseCase.WithAI(aiClient)
-		log.Printf("[OrderService] Connected to AIService at %s", aiAddr)
+		log.Fatalf("[OrderService] Cannot create credit risk client at %s: %v", aiAddr, err)
 	}
+	defer aiClient.Close()
+	createOrderUseCase.WithAI(aiClient)
+	log.Printf("[OrderService] Configured AIService client at %s", aiAddr)
 
 	// Transactional Outbox Pattern & Background Publisher Worker
 	outboxRepo := postgresadapter.NewOutboxPostgresRepository(db)

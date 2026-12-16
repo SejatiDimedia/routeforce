@@ -195,7 +195,7 @@ func TestCreateOrder_GeneratesOutboxEvent(t *testing.T) {
 	mockOrderRepo := &MockOrderRepository{}
 	mockPriceProvider := &MockPriceProvider{}
 
-	useCase := application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider)
+	useCase := withTestInventory(application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider), "c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33")
 
 	input := application.CreateOrderInput{
 		StoreID: "c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33",

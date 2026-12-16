@@ -14,15 +14,17 @@ type stockReservationError struct {
 	cause  error
 }
 
+var ErrInventoryUnavailable = errors.New("inventory reservation is unavailable")
+
 func (e *stockReservationError) Error() string { return e.cause.Error() }
 func (e *stockReservationError) Unwrap() error { return e.cause }
 
 func saveNewOrderWithStock(ctx context.Context, repo domain.OrderRepository, inventory domain.InventoryServiceClient, warehouseID string, order *domain.Order, event *domain.OutboxEvent) error {
 	if inventory == nil {
-		return repo.CreateWithOutbox(ctx, order, event, nil, nil)
+		return &stockReservationError{reason: "inventory_unavailable", cause: ErrInventoryUnavailable}
 	}
 	if warehouseID == "" {
-		return &stockReservationError{reason: "warehouse_unavailable", cause: errors.New("warehouse unavailable for inventory reservation")}
+		return &stockReservationError{reason: "warehouse_unavailable", cause: fmt.Errorf("%w: warehouse unavailable", ErrInventoryUnavailable)}
 	}
 
 	items := make([]domain.InventoryStockItem, len(order.Items))
@@ -35,7 +37,7 @@ func saveNewOrderWithStock(ctx context.Context, repo domain.OrderRepository, inv
 		defer cancel()
 		success, reason, err := inventory.ReserveStock(ctx, order.ID, warehouseID, items, 900)
 		if err != nil {
-			return &stockReservationError{reason: reason, cause: fmt.Errorf("failed to call inventory service: %w", err)}
+			return &stockReservationError{reason: "inventory_unavailable", cause: fmt.Errorf("%w: %v", ErrInventoryUnavailable, err)}
 		}
 		if !success {
 			return &stockReservationError{reason: reason, cause: fmt.Errorf("%w: %s", domain.ErrInsufficientStock, reason)}

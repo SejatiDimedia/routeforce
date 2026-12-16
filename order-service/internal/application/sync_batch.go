@@ -359,27 +359,31 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 		// In Phase 10: Evaluate store credit risk via Python AI Service (gRPC)
 		if uc.aiClient != nil && order.TotalAmount > 0 {
 			assessment, err := uc.aiClient.EvaluateCreditRisk(ctx, order.StoreID, order.TotalAmount)
-			if err == nil && assessment != nil {
-				aiDecision = assessment.Decision
-				if assessment.Decision == "FORCE_COD" {
-					conflictLog, _ := domain.NewSyncConflictLog(
-						uuid.New().String(),
-						"order",
-						o.LocalID,
-						input.DeviceID,
-						domain.ConflictType("credit_risk_rejected"),
-						domain.ResolutionManualReview,
-					)
-					if uc.conflictRepo != nil && conflictLog != nil {
-						_ = uc.conflictRepo.Save(ctx, conflictLog)
-					}
-					conflicts = append(conflicts, SyncConflictResult{
-						LocalID:            o.LocalID,
-						Reason:             "credit_risk_rejected: " + assessment.Reasoning,
-						ResolutionRequired: true,
-					})
-					continue
+			if err != nil {
+				return nil, fmt.Errorf("%w: %v", ErrCreditRiskUnavailable, err)
+			}
+			if assessment == nil {
+				return nil, fmt.Errorf("%w: empty response", ErrCreditRiskUnavailable)
+			}
+			aiDecision = assessment.Decision
+			if assessment.Decision == "FORCE_COD" {
+				conflictLog, _ := domain.NewSyncConflictLog(
+					uuid.New().String(),
+					"order",
+					o.LocalID,
+					input.DeviceID,
+					domain.ConflictType("credit_risk_rejected"),
+					domain.ResolutionManualReview,
+				)
+				if uc.conflictRepo != nil && conflictLog != nil {
+					_ = uc.conflictRepo.Save(ctx, conflictLog)
 				}
+				conflicts = append(conflicts, SyncConflictResult{
+					LocalID:            o.LocalID,
+					Reason:             "credit_risk_rejected: " + assessment.Reasoning,
+					ResolutionRequired: true,
+				})
+				continue
 			}
 		}
 
@@ -462,6 +466,9 @@ func (uc *SyncBatchUseCase) Execute(ctx context.Context, input SyncBatchInput) (
 			}
 
 			if err := saveNewOrderWithStock(ctx, uc.orderRepo, uc.inventoryClient, warehouseID, order, outboxEvent); err != nil {
+				if errors.Is(err, ErrInventoryUnavailable) {
+					return nil, err
+				}
 				if errors.Is(err, domain.ErrOrderAlreadyExists) {
 					existing, lookupErr := uc.orderRepo.FindByID(ctx, order.ID)
 					if lookupErr != nil {

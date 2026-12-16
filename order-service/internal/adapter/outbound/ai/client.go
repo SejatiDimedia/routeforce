@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
@@ -43,6 +44,8 @@ func (c *AiGrpcClient) Close() error {
 
 // EvaluateCreditRisk calls the remote Python AI Service to evaluate credit risk for a given store.
 func (c *AiGrpcClient) EvaluateCreditRisk(ctx context.Context, storeID string, orderAmount float64) (*domain.CreditRiskAssessment, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	req := &aiv1.EvaluateCreditRiskRequest{
 		StoreId:     storeID,
 		OrderAmount: orderAmount,

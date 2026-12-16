@@ -73,6 +73,8 @@ func (s *OrderServer) CreateOrder(ctx context.Context, req *orderv1.CreateOrderR
 			errors.Is(err, domain.ErrInvalidQuantity),
 			errors.Is(err, domain.ErrInvalidPrice):
 			return nil, status.Error(codes.InvalidArgument, err.Error())
+		case errors.Is(err, application.ErrInventoryUnavailable), errors.Is(err, application.ErrCreditRiskUnavailable):
+			return nil, status.Error(codes.Unavailable, err.Error())
 		default:
 			return nil, status.Errorf(codes.Internal, "failed to create order: %v", err)
 		}

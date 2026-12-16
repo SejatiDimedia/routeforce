@@ -37,6 +37,9 @@ func (h *SyncHandler) HandleSyncBatch(c *fiber.Ctx) error {
 		if errors.Is(err, application.ErrEmptyDeviceID) {
 			return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		}
+		if errors.Is(err, application.ErrCreditRiskUnavailable) || errors.Is(err, application.ErrInventoryUnavailable) {
+			return c.Status(fiber.StatusServiceUnavailable).JSON(fiber.Map{"error": err.Error()})
+		}
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "internal sync error: " + err.Error()})
 	}
 

@@ -82,6 +82,11 @@ type MockPriceProvider struct {
 	GetPriceFunc func(ctx context.Context, productID string) (float64, error)
 }
 
+func withTestInventory(uc *application.CreateOrderUseCase, storeID string) *application.CreateOrderUseCase {
+	store, _ := domain.NewStore(storeID, "territory-1", "Test Store", "Test Address", -6.9, 107.6, 50000000)
+	return uc.WithInventory(&MockStoreRepoForOrder{store: store}, &MockWarehouseRepoForOrder{warehouseID: "warehouse-1"}, &MockInventoryServiceClient{})
+}
+
 func (m *MockPriceProvider) GetPrice(ctx context.Context, productID string) (float64, error) {
 	if m.GetPriceFunc != nil {
 		return m.GetPriceFunc(ctx, productID)
@@ -98,7 +103,7 @@ func TestCreateOrder_Success(t *testing.T) {
 			return 38000.0, nil
 		},
 	}
-	uc := application.NewCreateOrderUseCase(mockRepo, mockPrice)
+	uc := withTestInventory(application.NewCreateOrderUseCase(mockRepo, mockPrice), "c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33")
 
 	salesRepID := "b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22"
 	input := application.CreateOrderInput{
@@ -125,8 +130,8 @@ func TestCreateOrder_Success(t *testing.T) {
 	if result == nil {
 		t.Fatal("expected result not to be nil")
 	}
-	if result.Status != "confirmed" {
-		t.Errorf("expected status 'confirmed', got '%s'", result.Status)
+	if result.Status != "pending" {
+		t.Errorf("expected status 'pending', got '%s'", result.Status)
 	}
 	if len(result.OrderID) != 26 {
 		t.Errorf("expected 26-char ULID order ID, got '%s'", result.OrderID)
@@ -262,7 +267,7 @@ func TestCreateOrder_RepositoryFailure(t *testing.T) {
 		},
 	}
 	mockPrice := &MockPriceProvider{}
-	uc := application.NewCreateOrderUseCase(mockRepo, mockPrice)
+	uc := withTestInventory(application.NewCreateOrderUseCase(mockRepo, mockPrice), "c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33")
 
 	input := application.CreateOrderInput{
 		StoreID: "c0eebc99-9c0b-4ef8-bb6d-6bb9bd380a33",
@@ -526,6 +531,36 @@ type MockCreditRiskEvaluator struct {
 	Called       bool
 }
 
+func TestCreateOrder_CreditRiskFailureDoesNotSaveOrder(t *testing.T) {
+	repo := &MockOrderRepository{}
+	uc := application.NewCreateOrderUseCase(repo, &MockPriceProvider{}).WithAI(&MockCreditRiskEvaluator{
+		EvaluateFunc: func(context.Context, string, float64) (*domain.CreditRiskAssessment, error) {
+			return nil, errors.New("service unavailable")
+		},
+	})
+
+	_, err := uc.Execute(context.Background(), application.CreateOrderInput{
+		StoreID: "store-1", Channel: "field_visit",
+		Items: []application.CreateOrderItemInput{{ProductID: "product-1", Qty: 1}},
+	})
+	if !errors.Is(err, application.ErrCreditRiskUnavailable) || repo.SavedOrder != nil {
+		t.Fatalf("expected credit risk failure without saving an order, got err=%v order=%v", err, repo.SavedOrder)
+	}
+}
+
+func TestCreateOrder_WithoutInventoryDoesNotSaveOrder(t *testing.T) {
+	repo := &MockOrderRepository{}
+	uc := application.NewCreateOrderUseCase(repo, &MockPriceProvider{})
+
+	_, err := uc.Execute(context.Background(), application.CreateOrderInput{
+		StoreID: "store-1", Channel: "field_visit",
+		Items: []application.CreateOrderItemInput{{ProductID: "product-1", Qty: 1}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "inventory reservation is unavailable") || repo.SavedOrder != nil {
+		t.Fatalf("expected inventory failure without saving an order, got err=%v order=%v", err, repo.SavedOrder)
+	}
+}
+
 func (m *MockCreditRiskEvaluator) EvaluateCreditRisk(ctx context.Context, storeID string, amount float64) (*domain.CreditRiskAssessment, error) {
 	m.Called = true
 	if m.EvaluateFunc != nil {
@@ -559,7 +594,7 @@ func TestCreateOrder_WithAICreditRisk_Approve(t *testing.T) {
 		},
 	}
 
-	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI)
+	uc := withTestInventory(application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI), "store-1")
 
 	salesRepID := "rep-1"
 	out, err := uc.Execute(context.Background(), application.CreateOrderInput{
@@ -636,7 +671,7 @@ func TestCreateOrder_WithAICreditRisk_SupervisorReview_PendingStatus(t *testing.
 		},
 	}
 
-	uc := application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI)
+	uc := withTestInventory(application.NewCreateOrderUseCase(mockOrderRepo, mockPriceProvider).WithAI(mockAI), "store-borderline")
 
 	salesRepID := "rep-1"
 	out, err := uc.Execute(context.Background(), application.CreateOrderInput{
